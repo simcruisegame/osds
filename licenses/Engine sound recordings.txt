@@ -1,7 +1,8 @@
 Engine sound recordings used by OSDS
 ====================================
 
-OSDS ships no third-party audio. From the recordings below it ships only numbers
+OSDS ships no engine recordings of other people (its nature sounds are in
+"NPS nature sounds.txt"). From the recordings below it ships only numbers
 measured from them (engine-order levels in data/sound/reference/*.json), made with
 scripts/engine-sound/cut_loops.py analyze. Licences checked on each Freesound page
 on 18 November 2026.

@@ -1,5 +1,7 @@
 # Granite on Needles Highway, South Dakota
 
+The pictures, raw files and scripts of this study that nothing uses any more are not in the repository now. They are [at the tag v4.3.0](https://github.com/simcruisegame/osds/tree/v4.3.0/lab/landscapes/south-dakota/needles-outcrop).
+
 In **Find a place**, enter **43.84018, -103.53945**. Start west on Needles Highway, approximately 270°. The outcrop enters the left of the stock cockpit about 28 m along this approach.
 
 Three photographs by w_lemay from two handheld camera stations provide parallax. July 28, 2023 frame 149021335 registers the camera and supplies a small granite detail sample. Frame 149021337 was held out from the granite reconstruction, material sampling and shape fit. Six distant matches constrain its camera orientation. Its position was interpolated by capture time between two adjacent registered cameras, about one second away on either side. Local timestamps were interpreted as Mountain Daylight Time.

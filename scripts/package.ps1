@@ -40,6 +40,7 @@ param(
     [string]$EngineDir = $(if ($env:UE_ROOT) { $env:UE_ROOT } else { 'C:\Program Files\Epic Games\UE_5.8' })
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'EditorLock.ps1')
 # The street props, wall photos and road wear are CARLA art that git does not hold. Without it the game starts and
 # quietly draws bare streets (2026-12-15: 78 of 79 props were missing from the 4.0 worktree), so a package stops here.
 $PackRoot = Split-Path -Parent $PSScriptRoot
@@ -63,6 +64,17 @@ if (-not $SkipMaterials -and -not $NoBuild) {
     & (Join-Path $EngineDir 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe') $Project -run=OsdsBuildWorldMaterials -unattended -nop4 -nosplash | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "OsdsBuildWorldMaterials failed ($LASTEXITCODE)" }
 }
+# The packaged game loads the saved low beam: one from before 4.4 (-SkipMaterials) has no EvenRoad, and the near road burns white.
+if (-not $NoBuild) {
+    $Beam = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Join-Path $Root 'Content\Vehicle\Materials\LF_OsdsLowBeam.uasset')))
+    if (-not $Beam.Contains('EvenRoad')) { throw 'LF_OsdsLowBeam.uasset is older than the code: package without -SkipMaterials' }
+    # A missing saved material or cook list shows only in the package: the editor makes them from code.
+    foreach ($Name in 'M_OsdsRealWater', 'M_OsdsThin', 'M_OsdsAnimal', 'M_OsdsOvercast', 'M_OsdsGlassRain', 'DA_OsdsCarlaCookList') {
+        if (-not (Get-ChildItem (Join-Path $Root 'Content\World\Materials'), (Join-Path $Root 'Content\Vehicle\Materials') -Recurse -File -Filter "$Name.uasset")) {
+            throw "$Name.uasset is missing: package without -SkipMaterials"
+        }
+    }
+}
 
 if (-not $NoBuild) {
 # A fresh folder: archiving over an older package keeps its stale files (another configuration's exe).
@@ -72,8 +84,11 @@ if (Test-Path -LiteralPath $Stale) {
     if ($Existing.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing to replace the linked package at $Stale" }
     Remove-Item -LiteralPath $Existing.FullName -Recurse -Force
 }
-# OSDS_MAX_JOBS=3 compiles three files at once, for a PC that is short of memory.
-$Jobs = @(if ($env:OSDS_MAX_JOBS) { "-ubtargs=-MaxParallelActions=$([int]$env:OSDS_MAX_JOBS)" })
+# As many compiles as the free memory allows; OSDS_MAX_JOBS=3 sets the number, 0 leaves it to the build tool.
+$Compiles = Get-CompileCount -GpuTestLimit (Get-LowImpactSettings -GpuTestRunning (Test-GpuTestLockHeld)).MaxParallelActions
+Write-Host $Compiles.Text
+$Jobs = @(if ($Compiles.Limit) { "-ubtargs=-MaxParallelActions=$($Compiles.Limit)" })
+Set-BuildStopsAtFirstError $Root
 Write-Host "BuildCookRun Win64 $Configuration"
 & (Join-Path $EngineDir 'Engine\Build\BatchFiles\RunUAT.bat') BuildCookRun "-project=$Project" -noP4 -platform=Win64 `
     "-clientconfig=$Configuration" -build -cook -map=/Engine/Maps/Entry -stage -pak -prereqs -archive "-archivedirectory=$Out" -unattended -utf8output @Jobs
@@ -114,6 +129,10 @@ if ($LASTEXITCODE -ge 8) { throw "Copying data failed ($LASTEXITCODE)" }
 Get-ChildItem (Join-Path $Game 'data') -Recurse -Filter *.onnx -ErrorAction SilentlyContinue | Where-Object {
     $script:ShippedModels -notcontains ('data/' + $_.FullName.Substring((Join-Path $Game 'data').Length + 1).Replace('\', '/'))
 } | Remove-Item -Force
+# Without these a 4.4 feature is silently absent: the place senses, the nature recordings, the props.
+foreach ($Name in 'knowledge\sense\sense.pack.txt', 'sound\nature\manifest.json', 'knowledge\assets\world-props.json') {
+    if (-not (Test-Path (Join-Path $Game "data\$Name"))) { throw "The package has no data\$Name" }
+}
 foreach ($Model in $script:ShippedModels) {
     $From = Join-Path $Root $Model
     if (-not (Test-Path $From)) { throw "A shipped model is missing: $Model" }
@@ -174,7 +193,7 @@ Copy-Item (Join-Path $Root 'data\LICENSES.md') (Join-Path $Windows 'licenses\Dat
 $Credits = @('OSDS uses these 3D models, changed by OSDS: fitted, rigged, given new materials, maker badges hidden or painted out.',
     'Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ (unless stated).', '')
 $Credits += @(Get-ModelCredits (Get-Content (Join-Path $Root 'licenses\Traffic models.txt') -Encoding utf8)) | ForEach-Object { "- $_" }
-$Credits += '', 'Traffic-signal poles and arms, near trees, guard rails, roadside grass and bushes, road wear masks, facade weathering and brick textures, road-work cones, drums and signs, dumpsters, fences, barriers, billboards, hay bales, boulders, storm drains, yard and paddock props (data\knowledge\assets\carla.json lists each), and the Mini: CARLA simulator content by the CARLA Team (https://carla.org), CC BY 4.0, from bitbucket.org/carla-simulator/carla-content (licenses\CARLA.txt). Some models are scaled or retinted to US sizes and colours.'
+$Credits += '', 'Traffic-signal poles and arms, near trees, guard rails, roadside grass and bushes, road wear masks, facade weathering and brick textures, road-work cones, drums and signs, dumpsters, fences, barriers, billboards, hay bales, boulders, storm drains, yard and paddock props, scaffolds, bollards, concrete blocks and masonry walls (data\knowledge\assets\carla.json and more.json list each), and the Mini: CARLA simulator content by the CARLA Team (https://carla.org), CC BY 4.0, from bitbucket.org/carla-simulator/carla-content (licenses\CARLA.txt). Some models are scaled or retinted to US sizes and colours.'
 $Credits += 'Map data (c) OpenStreetMap contributors (ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/); imagery, textures and the rest: see DATA-SOURCES.md.'
 $Credits += 'Made with Unreal(R) Engine. Unreal(R) is a trademark or registered trademark of Epic Games, Inc.'
 Set-Content -Path (Join-Path $Windows 'CREDITS.txt') -Value $Credits -Encoding utf8

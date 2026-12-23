@@ -776,6 +776,37 @@ bool FOsdsPresentationRigMiniMirrorsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Our own car: named wheels, three mirrors, a screen drawn live, a windshield, and lamps that light.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationRigCarbonCoupeTest, "OSDS.Presentation.Rig.CarbonCoupe", Flags)
+bool FOsdsPresentationRigCarbonCoupeTest::RunTest(const FString& Parameters)
+{
+	FLoaded L;
+	if (!LoadAndRig(*this, TEXT("carboncoupe"), L)) return false;
+	CheckRig(*this, TEXT("carboncoupe"), L);
+	TestTrue(TEXT("the four wheels are found by name"), L.Rigged.bNamedWheels);
+
+	const TArray<FVector4> Mirrors = OsdsCarModelRig::MirrorCentresCm(L.Rigged);
+	if (TestEqual(TEXT("left, cabin and right mirror slots"), Mirrors.Num(), 3))
+	{
+		TestTrue(TEXT("left door mirror has glass"), Mirrors[0].W > 0.0 && Mirrors[0].Y < -80.0);
+		TestTrue(TEXT("cabin mirror has glass"), Mirrors[1].W > 0.0 && FMath::Abs(Mirrors[1].Y) < 5.0 && Mirrors[1].Z > 95.0);
+		TestTrue(TEXT("right door mirror has glass"), Mirrors[2].W > 0.0 && Mirrors[2].Y > 80.0);
+	}
+
+	const FVector EyeCm = FOsdsRigInputs::FromCar(L.Car).DriverEyeM * 100.0;
+	const FOsdsWindscreen Screen = OsdsCarModelRig::WindscreenOf(L.Rigged, EyeCm);
+	TestTrue(TEXT("the windshield is found (rain and wipers)"), Screen.bValid);
+	TestTrue(FString::Printf(TEXT("the windshield is a pane, not a lamp cover too (%.0f cm wide)"), Screen.WidthCm), Screen.WidthCm > 80.0 && Screen.WidthCm < 170.0);
+
+	bool bDialMaterial = false;
+	if (TestTrue(TEXT("the dash screen is drawn live"), L.Profile.Screen.IsSet()))
+	{
+		bDialMaterial = L.Model.Materials.ContainsByPredicate([&L](const FOsdsGltfMaterial& M) { return M.Name == L.Profile.Screen->Material; });
+	}
+	TestTrue(TEXT("the model has the screen's material"), bDialMaterial);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationRolesTest, "OSDS.Presentation.Roles.Guess", Flags)
 bool FOsdsPresentationRolesTest::RunTest(const FString& Parameters)
 {

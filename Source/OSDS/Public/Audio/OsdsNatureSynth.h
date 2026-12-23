@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Audio/OsdsNatureRecordings.h"
 #include "Audio/OsdsRoadNoiseSynth.h"
 
 /** The callers of the countryside (osds.Audio.Nature). */
@@ -54,6 +55,31 @@ namespace OsdsNature
 		double LeafOff = 0.0;
 		/** Fresh water drawn within about 120 m. */
 		bool bWaterNear = false;
+
+		// For the recordings (osds.Audio.NatureRecordings).
+		/** How hard it rains, mm an hour; 0 when nobody said. */
+		double RainMmPerH = 0.0;
+		bool bThunder = false;
+		/** The sea drawn within about 400 m, and how open it is there: 0 a canal, 1 a coast. */
+		bool bSeaNear = false;
+		double SeaOpen = 1.0;
+		/** A narrow river or stream that falls, within about 60 m. */
+		bool bRunningWater = false;
+		/** Farm land, grass or meadow round the ear. */
+		bool bOpenField = false;
+		bool bStopped = false;
+	};
+
+	/** What the hour and the weather let sing, 0..1, before month and place. */
+	struct FBases
+	{
+		double Day = 0.0;
+		double Night = 0.0;
+		double Bird = 0.0;
+		/** Birds at dawn only. */
+		double DawnBird = 0.0;
+		double Insect = 0.0;
+		double Frog = 0.0;
 	};
 
 	struct FLevels
@@ -69,6 +95,9 @@ namespace OsdsNature
 	};
 
 	OSDS_API FLevels LevelsFor(const FConditions& In);
+	OSDS_API FBases BasesFor(const FConditions& In);
+	/** The same with the peaks round sunrise and sunset given (0..1). */
+	OSDS_API FBases BasesAt(const FConditions& In, double Dawn, double Dusk);
 
 	/** Dolbear's law (1897): chirps a minute at an air temperature; 0 at 40 F (4.4 C) and below. */
 	OSDS_API double DolbearChirpsPerMinute(double TemperatureC);
@@ -84,7 +113,7 @@ namespace OsdsNature
 }
 
 /**
- * Birds, crickets, katydids, frogs and a light wind in the leaves, made by code: no recordings. A fixed set of
+ * Birds, crickets, katydids, frogs and a light wind in the leaves, made by code, with FOsdsNaturePlayer's recordings mixed in. A fixed set of
  * callers each sits at a point beside the road and repeats its call; the call is a row of short notes (a sine
  * with a glide, a trill or a rough edge). The car drives past them. Stereo, 22.05 kHz; Render never allocates.
  */
@@ -109,6 +138,8 @@ public:
 		/** Below 0 the engine is off or electric; 0 idle .. 1 at the limiter. */
 		double EngineShare = -1.0;
 		bool bCabin = true;
+		/** The recordings that play too; without a bank only the code-made sounds are heard. */
+		FOsdsNaturePlayer::FInputs Recordings;
 	};
 
 	explicit FOsdsNatureSynth(uint32 Seed = 20261222u);
@@ -117,6 +148,7 @@ public:
 	void Render(float* OutInterleaved, int32 Frames, const FInputs& In);
 
 	int32 NumSinging() const;
+	const FOsdsNaturePlayer& GetPlayer() const { return Player; }
 
 private:
 	struct FSinger
@@ -163,6 +195,7 @@ private:
 	void EarGains(const FSinger& S, const FInputs& In, double& OutL, double& OutR) const;
 
 	FSinger Singers[MaxSingers];
+	FOsdsNaturePlayer Player;
 	uint32 State = 1u;
 	int32 FirstVoice = 0;
 	FVector2d LastEarM = FVector2d::ZeroVector;

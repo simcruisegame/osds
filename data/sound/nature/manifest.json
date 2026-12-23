@@ -1,0 +1,2610 @@
+{
+ "version": 2,
+ "part": "nature sounds",
+ "suggested_folder": "data/sound/nature/",
+ "ship": [
+  "*.wav",
+  "rules.json",
+  "manifest.json"
+ ],
+ "do_not_ship": [
+  "licence-row.json",
+  "_build.json",
+  "_check.json",
+  "contact-*.png"
+ ],
+ "heard_by_a_person": false,
+ "note": "size_m, triangles, textures and collision do not apply to sounds. 'measured' comes from check.py on the finished files.",
+ "total_bytes": 21417146,
+ "items": [
+  {
+   "name": "wind_trees_light",
+   "file": "wind_trees_light.wav",
+   "what": "Wind in pine trees, Lower Geyser Basin, Yellowstone",
+   "named_from": "file name",
+   "kind": "bed",
+   "loop": true,
+   "second_head_s": 1.0,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-040201LowerGeyserBasinWindInTreesBinaural01011.mp3",
+   "source_sha256": "99c01be96dea5aa960175cad7ce7ac7f0d232a6d8a6fe9c03f88e3f73fb95146",
+   "source_cuts_s": [
+    [
+     2,
+     29
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 24.9,
+    "bytes": 1098134,
+    "sha256": "fc33863fcb2da372f6928d63bd005fd2936343c562ca934f5ac6e36f8dd80eff"
+   },
+   "loudness": {
+    "target": "-26 LUFS integrated",
+    "lufs_integrated": -26.0,
+    "lufs_momentary_max": -24.6,
+    "true_peak_dbfs": -11.6,
+    "gain_applied_db": 11.9
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "two_heads": {
+     "second_head_s": 1.0,
+     "lufs": -26.0,
+     "ear_correlation": 0.48,
+     "most_left_right_difference_1s_db": 0.6,
+     "comb": [
+      7.1,
+      18.9
+     ],
+     "peak_dbfs": -14.6
+    },
+    "repeat_best_match_and_count": [
+     0.19,
+     0.0
+    ],
+    "level_range_1s_db": 1.8,
+    "comb_peak_sigma_and_time": [
+     7.1,
+     18.9
+    ],
+    "seam_jump_vs_p99.9_step": 0.11,
+    "seam_change_percentile": 65.2,
+    "seam_level_step_db": 0.5,
+    "usual_level_step_db_p95": 0.9,
+    "quietest_200ms_below_median_db": 1.3,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "wind_light"
+   ],
+   "changed": [
+    "left channel only (the two ears of the recording differ by up to 2 dB)",
+    "high-pass 200 Hz: microphone rumble",
+    "loop, 1.5 s crossfade",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "wind_trees_strong",
+   "file": "wind_trees_strong.wav",
+   "what": "Wind in pine trees, Lower Geyser Basin, Yellowstone",
+   "named_from": "file name",
+   "kind": "bed",
+   "loop": true,
+   "second_head_s": 1.0,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-040201LowerGeyserBasinWindInTreesBinaural01011.mp3",
+   "source_sha256": "99c01be96dea5aa960175cad7ce7ac7f0d232a6d8a6fe9c03f88e3f73fb95146",
+   "source_cuts_s": [
+    [
+     100,
+     134
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 31.98,
+    "bytes": 1410362,
+    "sha256": "1a3f890d16c53ac10e5b70a7fb00e6925e8cef3f73317dcf6a5a91463f94d65a"
+   },
+   "loudness": {
+    "target": "-26 LUFS integrated",
+    "lufs_integrated": -26.0,
+    "lufs_momentary_max": -23.9,
+    "true_peak_dbfs": -11.2,
+    "gain_applied_db": 1.0
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "two_heads": {
+     "second_head_s": 1.0,
+     "lufs": -26.0,
+     "ear_correlation": 0.47,
+     "most_left_right_difference_1s_db": 1.5,
+     "comb": [
+      7.2,
+      7.1
+     ],
+     "peak_dbfs": -14.0
+    },
+    "repeat_best_match_and_count": [
+     0.19,
+     0.0
+    ],
+    "level_range_1s_db": 4.1,
+    "comb_peak_sigma_and_time": [
+     7.1,
+     16.0
+    ],
+    "seam_jump_vs_p99.9_step": 0.24,
+    "seam_change_percentile": 55.3,
+    "seam_level_step_db": 0.1,
+    "usual_level_step_db_p95": 0.8,
+    "quietest_200ms_below_median_db": 2.6,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "wind_strong"
+   ],
+   "changed": [
+    "left channel only (the two ears of the recording differ by up to 2 dB)",
+    "high-pass 200 Hz: microphone rumble",
+    "loop, 1.5 s crossfade",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "dawn_chorus_west",
+   "file": "dawn_chorus_west.wav",
+   "what": "Dawn chorus, Yellowstone",
+   "named_from": "file name",
+   "kind": "bed",
+   "loop": true,
+   "second_head_s": 20.7,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLDawnChorus.mp3",
+   "source_sha256": "e730f8ccfa978ff0c714a82dd94134d60fcb268ee2bf0e66a0691f1f84e3d7aa",
+   "source_cuts_s": [
+    [
+     6.3,
+     26.8
+    ],
+    [
+     35.2,
+     48.7
+    ],
+    [
+     52.1,
+     61.9
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 41.4,
+    "bytes": 1825784,
+    "sha256": "3639ab3652d86c151045f4c94b2125678d01bbf68866d0afb79595f19f3f264f"
+   },
+   "loudness": {
+    "target": "-26 LUFS integrated",
+    "lufs_integrated": -26.0,
+    "lufs_momentary_max": -19.4,
+    "true_peak_dbfs": -9.5,
+    "gain_applied_db": 11.2
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "two_heads": {
+     "second_head_s": 20.7,
+     "lufs": -26.0,
+     "ear_correlation": 0.47,
+     "most_left_right_difference_1s_db": 7.9,
+     "comb": [
+      13.3,
+      9.4
+     ],
+     "peak_dbfs": -12.6
+    },
+    "repeat_best_match_and_count": [
+     0.29,
+     0.1
+    ],
+    "level_range_1s_db": 11.6,
+    "comb_peak_sigma_and_time": [
+     10.5,
+     26.4
+    ],
+    "seam_jump_vs_p99.9_step": 0.1,
+    "seam_change_percentile": 82.7,
+    "seam_level_step_db": 1.2,
+    "usual_level_step_db_p95": 6.3,
+    "quietest_200ms_below_median_db": 8.2,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "dawn_chorus"
+   ],
+   "changed": [
+    "high-pass 2.3 kHz: hum lines at 100-800 Hz, and a loud four-part call at 1.1-2.2 kHz that would mark every round",
+    "left out 26.9-31.0 s (noise floor steps up 4 dB)",
+    "left out three very loud trills",
+    "slow levelling: loud passages come down by 45 % of what they stand over the middle",
+    "three parts joined, loop, 0.8 s crossfades",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": "three joined parts; does the background swell?",
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "songbird_trill_a",
+   "file": "songbird_trill_a.wav",
+   "what": "A songbird's trill out of the dawn chorus",
+   "named_from": "species unknown",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLDawnChorus.mp3",
+   "source_sha256": "e730f8ccfa978ff0c714a82dd94134d60fcb268ee2bf0e66a0691f1f84e3d7aa",
+   "source_cuts_s": [
+    [
+     3.6,
+     4.86
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 1.26,
+    "bytes": 55610,
+    "sha256": "23b982c08e3fe7b7bc6e36e14ae09124fc0af36a83b562d9751857e0ac329fa6"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -29.3,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -15.4,
+    "gain_applied_db": 7.2
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -61.0,
+    "end_db": -75.0,
+    "loud_over_quiet_db_p95_p10": 18.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "trill"
+   ],
+   "changed": [
+    "band 4.3-9 kHz: other birds and hum out",
+    "ends before another bird comes in",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "songbird_trill_b",
+   "file": "songbird_trill_b.wav",
+   "what": "A songbird's trill out of the dawn chorus",
+   "named_from": "species unknown",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLDawnChorus.mp3",
+   "source_sha256": "e730f8ccfa978ff0c714a82dd94134d60fcb268ee2bf0e66a0691f1f84e3d7aa",
+   "source_cuts_s": [
+    [
+     48.95,
+     51.95
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 3.0,
+    "bytes": 132344,
+    "sha256": "cc1d76bdcfff79cf2436189e5946ce8774b7b1490b5a092ecfc02498f5ccf67c"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -28.5,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -16.7,
+    "gain_applied_db": -1.8
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -65.0,
+    "end_db": -84.0,
+    "loud_over_quiet_db_p95_p10": 23.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "trill"
+   ],
+   "changed": [
+    "band 4.3-9 kHz: other birds and hum out",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "chorus_frogs",
+   "file": "chorus_frogs.wav",
+   "what": "Chorus frogs, Yellowstone",
+   "named_from": "file name",
+   "kind": "bed",
+   "loop": true,
+   "second_head_s": 19.235,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-ChorusFrogs.mp3",
+   "source_sha256": "1a3b8a840d39452081b6468dcd0a28eddabd9f22711b95f87046351fea3a4377",
+   "source_cuts_s": [
+    [
+     0.7,
+     40.6
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 38.47,
+    "bytes": 1696570,
+    "sha256": "db5a998eb62a355412669cdc58d39f58d0c51dd1ad9051ce0a534fde63f0e048"
+   },
+   "loudness": {
+    "target": "-26 LUFS integrated",
+    "lufs_integrated": -26.0,
+    "lufs_momentary_max": -20.1,
+    "true_peak_dbfs": -6.4,
+    "gain_applied_db": -0.5
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "two_heads": {
+     "second_head_s": 19.235,
+     "lufs": -26.0,
+     "ear_correlation": 0.47,
+     "most_left_right_difference_1s_db": 5.5,
+     "comb": [
+      13.8,
+      4.4
+     ],
+     "peak_dbfs": -9.7
+    },
+    "repeat_best_match_and_count": [
+     0.5,
+     2.2
+    ],
+    "level_range_1s_db": 6.5,
+    "comb_peak_sigma_and_time": [
+     14.5,
+     4.4
+    ],
+    "seam_jump_vs_p99.9_step": 0.11,
+    "seam_change_percentile": 99.8,
+    "seam_level_step_db": 6.2,
+    "usual_level_step_db_p95": 7.3,
+    "quietest_200ms_below_median_db": 6.0,
+    "voice_like": 3,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "chorus_frogs"
+   ],
+   "changed": [
+    "high-pass 900 Hz: rumble",
+    "loop, 0.6 s crossfade",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "stream",
+   "file": "stream.wav",
+   "what": "Stream, Muir Woods",
+   "named_from": "file name: MUWO",
+   "kind": "point",
+   "loop": true,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-StreamMUWO.mp3",
+   "source_sha256": "4d55ce7e299b7d2d9ab50aee2d28233f05662886cbb57e792aa210d39dd73744",
+   "source_cuts_s": [
+    [
+     0.25,
+     4.85
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 30.0,
+    "bytes": 1323044,
+    "sha256": "003df8c26af23582ad840a54db92cdd81a29fabfb2ef081cb1d95081bdd081dc"
+   },
+   "loudness": {
+    "target": "-26 LUFS integrated",
+    "lufs_integrated": -26.0,
+    "lufs_momentary_max": -25.3,
+    "true_peak_dbfs": -8.6,
+    "gain_applied_db": -9.0
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "repeat_best_match_and_count": [
+     0.4,
+     0.1
+    ],
+    "level_range_1s_db": 0.4,
+    "comb_peak_sigma_and_time": [
+     7.9,
+     27.5
+    ],
+    "seam_jump_vs_p99.9_step": 0.07,
+    "seam_change_percentile": 82.4,
+    "seam_level_step_db": 1.0,
+    "usual_level_step_db_p95": 1.1,
+    "quietest_200ms_below_median_db": 1.1,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "stream"
+   ],
+   "changed": [
+    "the original is about 5 s: 1.2 s pieces in random order, each at its own speed (+-9 %), with 40 % of the power from code-made noise of the same spectrum",
+    "high-pass 80 Hz",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": "40 % code-made noise; pieces at other speeds",
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "surf",
+   "file": "surf.wav",
+   "what": "Ocean, Olympic National Park",
+   "named_from": "file name",
+   "kind": "point",
+   "loop": true,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-OceanOlympicNP.mp3",
+   "source_sha256": "372d12d439a03b5ca1e4eb87b0c7305e352f0a3492adecf99636cfc3813d92f4",
+   "source_cuts_s": [
+    [
+     0.9,
+     6.0
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 27.0,
+    "bytes": 1190744,
+    "sha256": "19d182406f94b7e34d61e1606a5aa96006c1b6da5dfcc81700eaacd7327e415b"
+   },
+   "loudness": {
+    "target": "-26 LUFS integrated",
+    "lufs_integrated": -26.0,
+    "lufs_momentary_max": -22.5,
+    "true_peak_dbfs": -10.1,
+    "gain_applied_db": -8.8
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "repeat_best_match_and_count": [
+     0.2,
+     0.1
+    ],
+    "level_range_1s_db": 7.0,
+    "comb_peak_sigma_and_time": [
+     5.5,
+     7.1
+    ],
+    "seam_jump_vs_p99.9_step": 0.21,
+    "seam_change_percentile": 96.8,
+    "seam_level_step_db": 2.0,
+    "usual_level_step_db_p95": 1.5,
+    "quietest_200ms_below_median_db": 3.7,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "surf"
+   ],
+   "changed": [
+    "gull whistles at 1.1-2.6 kHz pulled down to the noise round them (10.1 % of the band)",
+    "high-pass 60 Hz",
+    "the original is about 5 s: 1.2 s pieces in random order, each at its own speed (+-9 %), with 60 % of the power from code-made noise of the same spectrum",
+    "the slow swell (+-4 dB, about 9 s) is made by us",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": "60 % code-made noise: does it still sound like water?",
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "rain_near",
+   "file": "rain_near.wav",
+   "what": "Rain, Devils Postpile",
+   "named_from": "file name: DEPO",
+   "kind": "bed",
+   "loop": true,
+   "second_head_s": 12.0,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-RainDEPO.mp3",
+   "source_sha256": "8f349402462580e1faca6a51bc13fea4655698624966e976195d2b2fd08a5337",
+   "source_cuts_s": [
+    [
+     0.35,
+     4.55
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 24.0,
+    "bytes": 1058444,
+    "sha256": "b48262449326e89e433f0a9a80b63b46c36d0488e19a6b4c305ec90d57c48f10"
+   },
+   "loudness": {
+    "target": "-26 LUFS integrated",
+    "lufs_integrated": -26.0,
+    "lufs_momentary_max": -25.7,
+    "true_peak_dbfs": -10.8,
+    "gain_applied_db": 23.1
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "two_heads": {
+     "second_head_s": 12.0,
+     "lufs": -26.0,
+     "ear_correlation": 0.47,
+     "most_left_right_difference_1s_db": 0.1,
+     "comb": [
+      6.3,
+      19.1
+     ],
+     "peak_dbfs": -14.1
+    },
+    "repeat_best_match_and_count": [
+     0.23,
+     0.0
+    ],
+    "level_range_1s_db": 0.2,
+    "comb_peak_sigma_and_time": [
+     6.4,
+     9.1
+    ],
+    "seam_jump_vs_p99.9_step": 0.36,
+    "seam_change_percentile": 77.3,
+    "seam_level_step_db": 0.2,
+    "usual_level_step_db_p95": 0.5,
+    "quietest_200ms_below_median_db": 0.3,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "rain_near"
+   ],
+   "changed": [
+    "high-pass 180 Hz: recorder hum",
+    "the original is about 5 s: 1.2 s pieces in random order, each at its own speed (+-9 %), with 50 % of the power from code-made noise of the same spectrum",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": "50 % code-made noise",
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "rain_steady",
+   "file": "rain_steady.wav",
+   "what": "Steady rain, from a thunderstorm at Yellowstone",
+   "named_from": "file name and spectrum",
+   "kind": "bed",
+   "loop": true,
+   "second_head_s": 13.945,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-Thunderandbirds140704.mp3",
+   "source_sha256": "e5d88deaa66591b41a7f0b7a0f6c84d0f688375227767db316906eff0b646032",
+   "source_cuts_s": [
+    [
+     23,
+     53
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 27.89,
+    "bytes": 1229992,
+    "sha256": "23c886c00e73a87a75d2c26a127083f2e95006c77f10b455a965a48b329d2687"
+   },
+   "loudness": {
+    "target": "-26 LUFS integrated",
+    "lufs_integrated": -26.0,
+    "lufs_momentary_max": -25.2,
+    "true_peak_dbfs": -4.2,
+    "gain_applied_db": 13.5
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "two_heads": {
+     "second_head_s": 13.945,
+     "lufs": -26.0,
+     "ear_correlation": 0.47,
+     "most_left_right_difference_1s_db": 0.8,
+     "comb": [
+      7.3,
+      27.1
+     ],
+     "peak_dbfs": -7.9
+    },
+    "repeat_best_match_and_count": [
+     0.18,
+     0.1
+    ],
+    "level_range_1s_db": 1.1,
+    "comb_peak_sigma_and_time": [
+     6.9,
+     13.1
+    ],
+    "seam_jump_vs_p99.9_step": 0.02,
+    "seam_change_percentile": 95.3,
+    "seam_level_step_db": 0.4,
+    "usual_level_step_db_p95": 0.7,
+    "quietest_200ms_below_median_db": 0.8,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "rain_steady"
+   ],
+   "changed": [
+    "high-pass 2.5 kHz: distant thunder",
+    "bird chips at 3.7 and 6.5 kHz pulled down to the rain round them (2.8 % of the band)",
+    "level evened out: the rain eased by 0.10 dB a second",
+    "180-2300 Hz is code-made noise, set to the balance of the near rain: the recording's own lows were lost with the thunder",
+    "loop, 0.8 s crossfade",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": "lows are code-made; does the join near 2.3 kHz show?",
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "cricket",
+   "file": "cricket.wav",
+   "what": "Cricket",
+   "named_from": "file name",
+   "kind": "point",
+   "loop": true,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-Cricket.mp3",
+   "source_sha256": "e15a0818d8476a0d8dfb7293cf8d3072a897adc21901d0985108b181fa856081",
+   "source_cuts_s": [
+    [
+     5.2,
+     24.5
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 14.81,
+    "bytes": 653164,
+    "sha256": "f504feb318b440642f47e6380ff8f2c6ae12bc2ac408e2a9877d0bd82f88dd4a"
+   },
+   "loudness": {
+    "target": "-26 LUFS integrated",
+    "lufs_integrated": -26.0,
+    "lufs_momentary_max": -23.9,
+    "true_peak_dbfs": -12.7,
+    "gain_applied_db": 22.0
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "repeat_best_match_and_count": [
+     0.33,
+     0.1
+    ],
+    "level_range_1s_db": 3.2,
+    "comb_peak_sigma_and_time": [
+     11.4,
+     9.6
+    ],
+    "seam_jump_vs_p99.9_step": 0.06,
+    "seam_change_percentile": 71.6,
+    "seam_level_step_db": 4.0,
+    "usual_level_step_db_p95": 7.6,
+    "quietest_200ms_below_median_db": 7.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "cricket"
+   ],
+   "changed": [
+    "channel 2 only (the two do not match)",
+    "bands 3.9-5.4 and 8-9.6 kHz: 120 Hz mains hum and wide noise out",
+    "loop, length moved to fit the chirps",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "green_treefrog",
+   "file": "green_treefrog.wav",
+   "what": "Green tree frogs, Everglades",
+   "named_from": "file name",
+   "kind": "point",
+   "loop": true,
+   "second_head_s": null,
+   "maker": "National Park Service / Theresa Thom",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-GreenTreeFrogEvergladesNP.mp3",
+   "source_sha256": "3004b02bd1793db81f5e6ddfe2f805dbd587af3c0d03edbedec2ad23e92660dd",
+   "source_cuts_s": [
+    [
+     0.05,
+     9.85
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 8.04,
+    "bytes": 354608,
+    "sha256": "66d3959f0363c4e0b568c7f1eb68dd139b89741a30d98b7e574a5d085593d1d7"
+   },
+   "loudness": {
+    "target": "-26 LUFS integrated",
+    "lufs_integrated": -26.0,
+    "lufs_momentary_max": -23.9,
+    "true_peak_dbfs": -11.5,
+    "gain_applied_db": 4.9
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "repeat_best_match_and_count": [
+     0.68,
+     7.5
+    ],
+    "level_range_1s_db": 3.4,
+    "comb_peak_sigma_and_time": [
+     15.4,
+     6.2
+    ],
+    "seam_jump_vs_p99.9_step": 0.05,
+    "seam_change_percentile": 98.1,
+    "seam_level_step_db": 8.0,
+    "usual_level_step_db_p95": 17.0,
+    "quietest_200ms_below_median_db": 11.7,
+    "voice_like": 1,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "green_treefrog"
+   ],
+   "changed": [
+    "click at 9.9 s cut",
+    "loop, length moved to fit the calls",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "robin_a",
+   "file": "robin_a.wav",
+   "what": "American robin, Yellowstone",
+   "named_from": "file name code AMRO",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLAMRO20160506SM3.mp3",
+   "source_sha256": "7a2700bbe2233505ccf592e9e06a4b196a0feb4d2d7a4773ed5f2f110696a001",
+   "source_cuts_s": [
+    [
+     0.4,
+     3.6
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 3.2,
+    "bytes": 141164,
+    "sha256": "2780c90ca104d2cf7364651c45108251f88a7d5c23a4ddd8bc675ba1e112cf5f"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -30.1,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -14.7,
+    "gain_applied_db": 16.7
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -82.0,
+    "end_db": -94.0,
+    "loud_over_quiet_db_p95_p10": 32.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "robin"
+   ],
+   "changed": [
+    "channel 2 only",
+    "band 1.75-3.7 kHz: rumble, hiss and a call at 1-1.7 kHz out",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "robin_b",
+   "file": "robin_b.wav",
+   "what": "American robin, Yellowstone",
+   "named_from": "file name code AMRO",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLAMRO20160506SM3.mp3",
+   "source_sha256": "7a2700bbe2233505ccf592e9e06a4b196a0feb4d2d7a4773ed5f2f110696a001",
+   "source_cuts_s": [
+    [
+     7.7,
+     13.8
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 6.1,
+    "bytes": 269054,
+    "sha256": "6cbc2610bd2dd95e6a35e574b15f62a291f8749f0ad1025f678c2da7616a5b3f"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -29.6,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -14.2,
+    "gain_applied_db": 16.1
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -74.0,
+    "end_db": -96.0,
+    "loud_over_quiet_db_p95_p10": 26.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "robin"
+   ],
+   "changed": [
+    "channel 2 only",
+    "band 1.75-3.7 kHz: rumble, hiss and a call at 1-1.7 kHz out",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "robin_c",
+   "file": "robin_c.wav",
+   "what": "American robin, Yellowstone",
+   "named_from": "file name code AMRO",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLAMRO20160506SM3.mp3",
+   "source_sha256": "7a2700bbe2233505ccf592e9e06a4b196a0feb4d2d7a4773ed5f2f110696a001",
+   "source_cuts_s": [
+    [
+     18.0,
+     23.6
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 5.6,
+    "bytes": 247004,
+    "sha256": "ff4e7836de780793cd25d69cc376ac5c125b566be8448c28367e6a96972bd174"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -29.7,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -14.4,
+    "gain_applied_db": 16.3
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -67.0,
+    "end_db": -95.0,
+    "loud_over_quiet_db_p95_p10": 26.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "robin"
+   ],
+   "changed": [
+    "channel 2 only",
+    "band 1.75-3.7 kHz: rumble, hiss and a call at 1-1.7 kHz out",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "robin_d",
+   "file": "robin_d.wav",
+   "what": "American robin, Yellowstone",
+   "named_from": "file name code AMRO",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLAMRO20160506SM3.mp3",
+   "source_sha256": "7a2700bbe2233505ccf592e9e06a4b196a0feb4d2d7a4773ed5f2f110696a001",
+   "source_cuts_s": [
+    [
+     26.2,
+     30.6
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 4.4,
+    "bytes": 194084,
+    "sha256": "aca4db7fc2da13484c99680fc079830abf56b5b9e4f7323052dce9f5fd0a2249"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -30.5,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -15.7,
+    "gain_applied_db": 15.6
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -71.0,
+    "end_db": -94.0,
+    "loud_over_quiet_db_p95_p10": 27.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "robin"
+   ],
+   "changed": [
+    "channel 2 only",
+    "band 1.75-3.7 kHz: rumble, hiss and a call at 1-1.7 kHz out",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "meadowlark_a",
+   "file": "meadowlark_a.wav",
+   "what": "Western meadowlark, Yellowstone",
+   "named_from": "file name code WEME",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLWEME20150425ms.mp3",
+   "source_sha256": "529faf4ab833ecddf7ee820c3fdecc52ff7bbdb20e1be7f7114af3ed0cd09ed6",
+   "source_cuts_s": [
+    [
+     2.05,
+     3.75
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 1.7,
+    "bytes": 75014,
+    "sha256": "3eef83ea655fffd7a3c1dc4c0564ebe05a23ffe86f0acd6f106a25ae419840b7"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -28.8,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -16.8,
+    "gain_applied_db": -1.9
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -78.0,
+    "end_db": -95.0,
+    "loud_over_quiet_db_p95_p10": 36.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "meadowlark"
+   ],
+   "changed": [
+    "high-pass 1.45 kHz: running water",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "meadowlark_b",
+   "file": "meadowlark_b.wav",
+   "what": "Western meadowlark, Yellowstone",
+   "named_from": "file name code WEME",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLWEME20150425ms.mp3",
+   "source_sha256": "529faf4ab833ecddf7ee820c3fdecc52ff7bbdb20e1be7f7114af3ed0cd09ed6",
+   "source_cuts_s": [
+    [
+     11.55,
+     13.25
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 1.7,
+    "bytes": 75014,
+    "sha256": "d3978deec45a235543e6706774ee6bb27e2874a9b10294d1bea6ffa24531875e"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -28.9,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -16.1,
+    "gain_applied_db": -1.4
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -71.0,
+    "end_db": -96.0,
+    "loud_over_quiet_db_p95_p10": 34.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "meadowlark"
+   ],
+   "changed": [
+    "high-pass 1.45 kHz: running water",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "meadowlark_c",
+   "file": "meadowlark_c.wav",
+   "what": "Western meadowlark, Yellowstone",
+   "named_from": "file name code WEME",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLWEME20150425ms.mp3",
+   "source_sha256": "529faf4ab833ecddf7ee820c3fdecc52ff7bbdb20e1be7f7114af3ed0cd09ed6",
+   "source_cuts_s": [
+    [
+     21.05,
+     22.8
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 1.75,
+    "bytes": 77218,
+    "sha256": "0f0f12320a19a5aca40c0562ca4da667f13d56b50c9b7e03713658600c4f0d58"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -29.5,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -16.1,
+    "gain_applied_db": -5.0
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -79.0,
+    "end_db": -96.0,
+    "loud_over_quiet_db_p95_p10": 37.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "meadowlark"
+   ],
+   "changed": [
+    "high-pass 1.45 kHz: running water",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "redwing_a",
+   "file": "redwing_a.wav",
+   "what": "Red-winged blackbird, Yellowstone",
+   "named_from": "file name",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLredwingedblackbird20150427.mp3",
+   "source_sha256": "8633d725a7908bcf6e8d7ade2b02aaf2b5b8816bee92f24a1595a91f05c4da24",
+   "source_cuts_s": [
+    [
+     4.75,
+     5.85
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 1.1,
+    "bytes": 48552,
+    "sha256": "019633131674b38663ca8f5b3a4e45293bb077a362e975f76fc8a103f08a8c73"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -28.2,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -18.8,
+    "gain_applied_db": 1.6
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -69.0,
+    "end_db": -91.0,
+    "loud_over_quiet_db_p95_p10": 30.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "redwing"
+   ],
+   "changed": [
+    "channel 2 only",
+    "high-pass 1.1 kHz: wind rumble",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "redwing_b",
+   "file": "redwing_b.wav",
+   "what": "Red-winged blackbird, Yellowstone",
+   "named_from": "file name",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLredwingedblackbird20150427.mp3",
+   "source_sha256": "8633d725a7908bcf6e8d7ade2b02aaf2b5b8816bee92f24a1595a91f05c4da24",
+   "source_cuts_s": [
+    [
+     9.72,
+     10.85
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 1.13,
+    "bytes": 49876,
+    "sha256": "655988146be2b8aff23b282bc03aaadd707b2b8b9b7c37941c8b5d5b1c292b28"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -27.8,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -14.3,
+    "gain_applied_db": 4.0
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -65.0,
+    "end_db": -96.0,
+    "loud_over_quiet_db_p95_p10": 25.0,
+    "voice_like": 1,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "redwing"
+   ],
+   "changed": [
+    "channel 2 only",
+    "high-pass 1.1 kHz: wind rumble",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "redwing_c",
+   "file": "redwing_c.wav",
+   "what": "Red-winged blackbird, Yellowstone",
+   "named_from": "file name",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLredwingedblackbird20150427.mp3",
+   "source_sha256": "8633d725a7908bcf6e8d7ade2b02aaf2b5b8816bee92f24a1595a91f05c4da24",
+   "source_cuts_s": [
+    [
+     16.0,
+     17.65
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 1.65,
+    "bytes": 72808,
+    "sha256": "0dc2a04aecafc165af4bced05bfa8ffea0d9dd761495a6a083d1ebc9e02c6438"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -29.6,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -19.0,
+    "gain_applied_db": -0.9
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -67.0,
+    "end_db": -95.0,
+    "loud_over_quiet_db_p95_p10": 31.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "redwing"
+   ],
+   "changed": [
+    "channel 2 only",
+    "high-pass 1.1 kHz: wind rumble",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "raven_a",
+   "file": "raven_a.wav",
+   "what": "Raven, Black Sand Basin, Yellowstone",
+   "named_from": "file name",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-RavenBlackSandBasin.mp3",
+   "source_sha256": "538acbc56806cf8f716c8c1cb91497a6ebf01904a64a497654f62eff797fbf13",
+   "source_cuts_s": [
+    [
+     3.85,
+     4.35
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 0.5,
+    "bytes": 22092,
+    "sha256": "957469e823cb1e5b0d1e1e47440b5af2e29c43cc450d27117cbaa1ababd46b68"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -27.0,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -11.9,
+    "gain_applied_db": 7.1
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -71.0,
+    "end_db": -94.0,
+    "loud_over_quiet_db_p95_p10": 45.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "raven"
+   ],
+   "changed": [
+    "high-pass 380 Hz: rumble",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "raven_b",
+   "file": "raven_b.wav",
+   "what": "Raven, Black Sand Basin, Yellowstone",
+   "named_from": "file name",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-RavenBlackSandBasin.mp3",
+   "source_sha256": "538acbc56806cf8f716c8c1cb91497a6ebf01904a64a497654f62eff797fbf13",
+   "source_cuts_s": [
+    [
+     4.93,
+     6.1
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 1.17,
+    "bytes": 51640,
+    "sha256": "4a20be30e35dd21fbd0a7364be4b74fa20a98900c85c1762dd69c3cfcb3cba6c"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -27.5,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -12.9,
+    "gain_applied_db": 6.5
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -67.0,
+    "end_db": -94.0,
+    "loud_over_quiet_db_p95_p10": 39.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "raven"
+   ],
+   "changed": [
+    "high-pass 380 Hz: rumble",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "raven_c",
+   "file": "raven_c.wav",
+   "what": "Raven, Black Sand Basin, Yellowstone",
+   "named_from": "file name",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-RavenBlackSandBasin.mp3",
+   "source_sha256": "538acbc56806cf8f716c8c1cb91497a6ebf01904a64a497654f62eff797fbf13",
+   "source_cuts_s": [
+    [
+     6.52,
+     8.98
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 2.46,
+    "bytes": 108530,
+    "sha256": "f30ce3bf57c9b27f4bd209adacbc46ecc25f15d83e12848ec0ab1a9e395ea832"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -27.9,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -10.3,
+    "gain_applied_db": 4.9
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -69.0,
+    "end_db": -93.0,
+    "loud_over_quiet_db_p95_p10": 38.0,
+    "voice_like": 1,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "raven"
+   ],
+   "changed": [
+    "high-pass 380 Hz: rumble",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "gull_a",
+   "file": "gull_a.wav",
+   "what": "Gull",
+   "named_from": "file name",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/audiovideo/588a7add-3839-4eb9-86f1-66cfd867224a.mp3",
+   "source_sha256": "2111fef320305ea601338b7ee2e0b9641af9d87c3ec258869f03be12c5fd51f2",
+   "source_cuts_s": [
+    [
+     0.1,
+     2.44
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 2.34,
+    "bytes": 103238,
+    "sha256": "0e2456b54a3a240dd137be887c62afd25ff330a222a220ae9f865371dcb302c6"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -28.6,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -14.7,
+    "gain_applied_db": -12.6
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -74.0,
+    "end_db": -75.0,
+    "loud_over_quiet_db_p95_p10": 21.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "gull"
+   ],
+   "changed": [
+    "high-pass 850 Hz: wind and surf rumble",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "gull_b",
+   "file": "gull_b.wav",
+   "what": "Gull",
+   "named_from": "file name",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/audiovideo/588a7add-3839-4eb9-86f1-66cfd867224a.mp3",
+   "source_sha256": "2111fef320305ea601338b7ee2e0b9641af9d87c3ec258869f03be12c5fd51f2",
+   "source_cuts_s": [
+    [
+     2.44,
+     4.5
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 2.06,
+    "bytes": 90890,
+    "sha256": "1eceb555c34419677ed35aef078353948ed8d3ad90bb08a471aa3a0be7918940"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -28.3,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -15.5,
+    "gain_applied_db": -11.9
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -64.0,
+    "end_db": -86.0,
+    "loud_over_quiet_db_p95_p10": 23.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "gull"
+   ],
+   "changed": [
+    "high-pass 850 Hz: wind and surf rumble",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "geese_flyover",
+   "file": "geese_flyover.wav",
+   "what": "Canada geese, Yellowstone",
+   "named_from": "file name code CAGE",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLCAGE20160914T04ms.mp3",
+   "source_sha256": "bf5411f912aca8096341112c3f5f1ecd35c7d9b51e3dc9eab5433b490fd41a09",
+   "source_cuts_s": [
+    [
+     4.95,
+     22
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 17.05,
+    "bytes": 751948,
+    "sha256": "448397e639f47cd49c439c4b9aa8b72135a7a51dfc23726bdbb06191a54131c3"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -36.8,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -10.2,
+    "gain_applied_db": -0.9
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -96.0,
+    "end_db": -96.0,
+    "loud_over_quiet_db_p95_p10": 27.0,
+    "voice_like": 20,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "geese"
+   ],
+   "changed": [
+    "channel 1 only",
+    "buzzing at 1.7-3.5 s and from 61.4 s cut",
+    "high-pass 380 Hz",
+    "fades 0.4 s and 6 s",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": "a faint voice cannot be ruled out",
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "geese_far",
+   "file": "geese_far.wav",
+   "what": "Canada geese, Yellowstone",
+   "named_from": "file name code CAGE",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLCAGE20160914T04ms.mp3",
+   "source_sha256": "bf5411f912aca8096341112c3f5f1ecd35c7d9b51e3dc9eab5433b490fd41a09",
+   "source_cuts_s": [
+    [
+     26,
+     39.5
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 13.5,
+    "bytes": 595394,
+    "sha256": "6f8cc2d3c8754bb2e94704616b7fbbcd8c2d8a7a44e1e87daf2af37a74899764"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -33.3,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -16.9,
+    "gain_applied_db": 12.4
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -96.0,
+    "end_db": -97.0,
+    "loud_over_quiet_db_p95_p10": 26.0,
+    "voice_like": 19,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "geese"
+   ],
+   "changed": [
+    "channel 1 only",
+    "high-pass 380 Hz",
+    "fades 1.5 s and 3 s",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": "a faint voice cannot be ruled out",
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "coyote_howl_a",
+   "file": "coyote_howl_a.wav",
+   "what": "Coyotes, Yellowstone",
+   "named_from": "file name",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLCoyotes150315.mp3",
+   "source_sha256": "03431aad9e97da5520176bdfb09e48d0c179a260826c56a52f7af14ec82b0f1f",
+   "source_cuts_s": [
+    [
+     2.65,
+     8.75
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 6.1,
+    "bytes": 269054,
+    "sha256": "c7b30612d799096ac115372cdcc42105973b438f2d0c0cd1dc442a2d5c7722e0"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -29.0,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -19.9,
+    "gain_applied_db": -6.6
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -93.0,
+    "end_db": -96.0,
+    "loud_over_quiet_db_p95_p10": 30.0,
+    "voice_like": 4,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "coyote"
+   ],
+   "changed": [
+    "high-pass 330 Hz: rumble",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "coyote_howl_b",
+   "file": "coyote_howl_b.wav",
+   "what": "Coyotes, Yellowstone",
+   "named_from": "file name",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLCoyotes150315.mp3",
+   "source_sha256": "03431aad9e97da5520176bdfb09e48d0c179a260826c56a52f7af14ec82b0f1f",
+   "source_cuts_s": [
+    [
+     8.8,
+     14.75
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 5.95,
+    "bytes": 262438,
+    "sha256": "a78330a63998d480213ed4ecfe86f4573022968edabe717c1dace8625651239d"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -31.7,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -16.3,
+    "gain_applied_db": -1.3
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -82.0,
+    "end_db": -97.0,
+    "loud_over_quiet_db_p95_p10": 21.0,
+    "voice_like": 4,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "coyote"
+   ],
+   "changed": [
+    "high-pass 330 Hz: rumble",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "coyote_pack_long",
+   "file": "coyote_pack_long.wav",
+   "what": "Coyotes, Yellowstone",
+   "named_from": "file name",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLCoyotes150315.mp3",
+   "source_sha256": "03431aad9e97da5520176bdfb09e48d0c179a260826c56a52f7af14ec82b0f1f",
+   "source_cuts_s": [
+    [
+     14.8,
+     50.0
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 35.2,
+    "bytes": 1552364,
+    "sha256": "c8493f2d3e182f808bfde293e9f642f87448e62508623fd0d4c1a6831f400f90"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -32.2,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -15.6,
+    "gain_applied_db": -7.6
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -82.0,
+    "end_db": -97.0,
+    "loud_over_quiet_db_p95_p10": 21.0,
+    "voice_like": 40,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "coyote"
+   ],
+   "changed": [
+    "high-pass 330 Hz: rumble",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": "a faint voice cannot be ruled out",
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "coyote_pack_a",
+   "file": "coyote_pack_a.wav",
+   "what": "Coyotes, Yellowstone",
+   "named_from": "file name",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLCoyotes150315.mp3",
+   "source_sha256": "03431aad9e97da5520176bdfb09e48d0c179a260826c56a52f7af14ec82b0f1f",
+   "source_cuts_s": [
+    [
+     50.95,
+     56.3
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 5.35,
+    "bytes": 235978,
+    "sha256": "42651f1ea78d00141932101c7fed9002d282bb7f451b3088e0a4137c3a30cafc"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -29.3,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -15.0,
+    "gain_applied_db": 4.9
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -78.0,
+    "end_db": -96.0,
+    "loud_over_quiet_db_p95_p10": 25.0,
+    "voice_like": 6,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "coyote"
+   ],
+   "changed": [
+    "high-pass 330 Hz: rumble",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "coyote_pack_b",
+   "file": "coyote_pack_b.wav",
+   "what": "Coyotes, Yellowstone",
+   "named_from": "file name",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLCoyotes150315.mp3",
+   "source_sha256": "03431aad9e97da5520176bdfb09e48d0c179a260826c56a52f7af14ec82b0f1f",
+   "source_cuts_s": [
+    [
+     57.0,
+     65.0
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 8.0,
+    "bytes": 352844,
+    "sha256": "5396e8eebff1f1fd75680d085d2a400f930732ee1e01c496da24e0b4a9eee82e"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -33.4,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -17.8,
+    "gain_applied_db": -7.2
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -89.0,
+    "end_db": -97.0,
+    "loud_over_quiet_db_p95_p10": 42.0,
+    "voice_like": 9,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "coyote"
+   ],
+   "changed": [
+    "high-pass 330 Hz: rumble",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "grasshopper_flight",
+   "file": "grasshopper_flight.wav",
+   "what": "Grasshopper in flight, Yosemite",
+   "named_from": "file name; 'in flight' is a guess from the 25-a-second clicks",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-GrasshopperYOSE.mp3",
+   "source_sha256": "72272b83ccac579a402516aa8d4a82ceb58faef78571abfb2bad9e371b76fcf7",
+   "source_cuts_s": [
+    [
+     0.45,
+     2.85
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 2.4,
+    "bytes": 105884,
+    "sha256": "5af6c4921e4565c27f4a0d30b4ca58e52fd4fb9d680bcd344e8370bbf0832413"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -31.9,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -4.8,
+    "gain_applied_db": -3.5
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -94.0,
+    "end_db": -96.0,
+    "loud_over_quiet_db_p95_p10": 27.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "grasshopper"
+   ],
+   "changed": [
+    "high-pass 900 Hz",
+    "fades 0.2 s and 0.4 s",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "thunder_mid",
+   "file": "thunder_mid.wav",
+   "what": "Thunder",
+   "named_from": "file name",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-Thunder.mp3",
+   "source_sha256": "54d6a7fc85b5c7b0c65dd36ff3c5f398d698c37e733bfc98a234a6724c2d0a49",
+   "source_cuts_s": [
+    [
+     2.35,
+     38
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 35.65,
+    "bytes": 1572208,
+    "sha256": "7a43cbf655746d876b3cd5414c99b04e47fa6d7a308dffe74da5c9805aff7188"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -34.5,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -12.0,
+    "gain_applied_db": -10.9
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -87.0,
+    "end_db": -97.0,
+    "loud_over_quiet_db_p95_p10": 29.0,
+    "voice_like": 8,
+    "steady_line_hz": [
+     26,
+     27,
+     28
+    ],
+    "thumps": 0
+   },
+   "where": [
+    "thunder_mid"
+   ],
+   "changed": [
+    "two thumps at 12.8 and 13.8 s (one reaches full scale) pulled down to the thunder round them",
+    "band 28 Hz-3.4 kHz: drops and hiss out",
+    "9 s fade",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": "two repaired thumps near 10-12 s",
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "thunder_far_a",
+   "file": "thunder_far_a.wav",
+   "what": "Thunder, Yellowstone",
+   "named_from": "file name",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-Thunderandbirds140704.mp3",
+   "source_sha256": "e5d88deaa66591b41a7f0b7a0f6c84d0f688375227767db316906eff0b646032",
+   "source_cuts_s": [
+    [
+     74.5,
+     84
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 9.5,
+    "bytes": 418994,
+    "sha256": "0cdad4f215ff8a7c0f8ac43ad2fd4933ba51b0b3d36977be0e5d3becd8310a13"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -31.4,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -12.5,
+    "gain_applied_db": -1.8
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -96.0,
+    "end_db": -96.0,
+    "loud_over_quiet_db_p95_p10": 32.0,
+    "voice_like": 0,
+    "steady_line_hz": [
+     39,
+     41,
+     42
+    ],
+    "thumps": 0
+   },
+   "where": [
+    "thunder_far"
+   ],
+   "changed": [
+    "band 32 Hz-1.7 kHz: birds and rain out",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": "steady 39-42 Hz line: thunder or a far engine?",
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "thunder_far_b",
+   "file": "thunder_far_b.wav",
+   "what": "Thunder, Yellowstone",
+   "named_from": "file name",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-Thunderandbirds140704.mp3",
+   "source_sha256": "e5d88deaa66591b41a7f0b7a0f6c84d0f688375227767db316906eff0b646032",
+   "source_cuts_s": [
+    [
+     118.5,
+     130.5
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 12.0,
+    "bytes": 529244,
+    "sha256": "28dd7ad97c23e536c34c0da744ed63ace5e45fc8d270ed7bee18ebaf234ec26f"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -32.5,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -12.3,
+    "gain_applied_db": -2.6
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -97.0,
+    "end_db": -96.0,
+    "loud_over_quiet_db_p95_p10": 29.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "thunder_far"
+   ],
+   "changed": [
+    "band 32 Hz-1.7 kHz: birds and rain out",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "thunder_far_c",
+   "file": "thunder_far_c.wav",
+   "what": "Thunder, Yellowstone",
+   "named_from": "file name",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-Thunderandbirds140704.mp3",
+   "source_sha256": "e5d88deaa66591b41a7f0b7a0f6c84d0f688375227767db316906eff0b646032",
+   "source_cuts_s": [
+    [
+     146.3,
+     160.3
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 14.0,
+    "bytes": 617444,
+    "sha256": "b1b2262153617869a28f346595424b9bdf3ffe263dacdd8e17b9c718abd9d680"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -31.2,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -12.5,
+    "gain_applied_db": -4.2
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -96.0,
+    "end_db": -97.0,
+    "loud_over_quiet_db_p95_p10": 24.0,
+    "voice_like": 0,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "thunder_far"
+   ],
+   "changed": [
+    "band 32 Hz-1.7 kHz: birds and rain out",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": null,
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  },
+  {
+   "name": "thunder_far_d",
+   "file": "thunder_far_d.wav",
+   "what": "Thunder, Yellowstone",
+   "named_from": "file name",
+   "kind": "accent",
+   "loop": false,
+   "second_head_s": null,
+   "maker": "National Park Service",
+   "licence": "US public domain",
+   "licence_from": "the NPS page's rights statement, read 2026-12-23 (licenses/NPS nature sounds.txt)",
+   "source": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-Thunderandbirds140704.mp3",
+   "source_sha256": "e5d88deaa66591b41a7f0b7a0f6c84d0f688375227767db316906eff0b646032",
+   "source_cuts_s": [
+    [
+     160.0,
+     171.3
+    ]
+   ],
+   "format": {
+    "container": "WAV",
+    "codec": "PCM 16-bit",
+    "rate_hz": 22050,
+    "channels": 1,
+    "seconds": 11.3,
+    "bytes": 498374,
+    "sha256": "28cb271e83a8ddb6298bec8c4e05982ee9341470478cb1f74194fe3dd113a71e"
+   },
+   "loudness": {
+    "target": "-26 LUFS in the loudest 0.4 s",
+    "lufs_integrated": -30.9,
+    "lufs_momentary_max": -26.0,
+    "true_peak_dbfs": -12.5,
+    "gain_applied_db": -3.7
+   },
+   "measured": {
+    "dc": 0.0,
+    "full_scale_samples": 0,
+    "start_db": -97.0,
+    "end_db": -97.0,
+    "loud_over_quiet_db_p95_p10": 27.0,
+    "voice_like": 4,
+    "steady_line_hz": [],
+    "thumps": 0
+   },
+   "where": [
+    "thunder_far"
+   ],
+   "changed": [
+    "band 32 Hz-1.7 kHz: birds and rain out",
+    "gain, 22.05 kHz, 16 bit with dither"
+   ],
+   "heard_by_a_person": false,
+   "listen_for": "four voice-like spots",
+   "size_m": null,
+   "triangles": null,
+   "textures": null,
+   "collision": null
+  }
+ ]
+}

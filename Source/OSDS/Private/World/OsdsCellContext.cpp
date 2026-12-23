@@ -4,6 +4,7 @@
 
 #include <atomic>
 
+#include "Environment/OsdsTimeOfDay.h"
 #include "Gameplay/OsdsPreferences.h"
 
 #include "HAL/PlatformTime.h"
@@ -169,18 +170,26 @@ FString FOsdsTileContext::Describe(int32 MaxCells) const
 namespace OsdsSeason
 {
 	static const TCHAR* PreferenceKey = TEXT("season");
+	/** The player has saved none: First() answers, each time, so osds.Time.MyClock counts while the game runs. */
+	static constexpr int32 NoneSaved = -2;
 	static std::atomic<int32> Chosen{ -1 };
+
+	int32 First(bool bFixedStart)
+	{
+		return OsdsTimeOfDay::IsMyClockOn() && !bFixedStart ? Today : Summer;
+	}
 
 	int32 Get()
 	{
 		// Read once: tile builders ask from worker threads.
 		int32 S = Chosen.load();
-		if (S < 0)
+		if (S == -1)
 		{
-			S = GIsAutomationTesting ? Summer : OsdsPreferences::GetInt(PreferenceKey, Summer, Summer, Count - 1);
+			S = GIsAutomationTesting ? Summer : OsdsPreferences::GetInt(PreferenceKey, NoneSaved, Summer, Count - 1);
 			Chosen.store(S);
 		}
-		return S;
+		// A player's drive has today's season until he chooses one; scripts, films and tests keep the green summer.
+		return S == NoneSaved ? First(OsdsTimeOfDay::IsFixedStart()) : S;
 	}
 
 	void Set(int32 Season)
@@ -205,11 +214,16 @@ namespace OsdsSeason
 
 namespace OsdsCellContext
 {
-	int32 CurrentMonth()
+	int32 ChosenMonth()
 	{
 		int32 M = 0;
 		if (FParse::Value(FCommandLine::Get(), TEXT("OsdsMonth="), M) && M >= 1 && M <= 12) return M;
-		M = OsdsSeason::MonthOf(OsdsSeason::Get());
+		return OsdsSeason::MonthOf(OsdsSeason::Get());
+	}
+
+	int32 CurrentMonth()
+	{
+		const int32 M = ChosenMonth();
 		return M > 0 ? M : FDateTime::Now().GetMonth();
 	}
 

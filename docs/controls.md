@@ -2,6 +2,8 @@
 
 Plug in a controller or use the keyboard. Both work at any time.
 
+**Which controllers work:** Xbox controllers, and others that Windows sees as one (the game reads them through XInput). PlayStation controllers may need a helper program that makes them look like an Xbox controller. We have not tested a PlayStation controller.
+
 ![Xbox controller: right trigger go, left trigger brake, left stick steer, B handbrake, Y camera, RB and LB shift, Menu opens the menu, View puts you back on the road.](images/guide/controller.svg)
 
 ![Keyboard: W go, S brake, A and D steer, H handbrake, Space full brake, E and Q shift, T automatic or manual, C camera, R back on the road, Tab menu, slash find a place.](images/guide/keyboard.svg)
@@ -13,6 +15,7 @@ Plug in a controller or use the keyboard. Both work at any time.
 | Handbrake | H | B |
 | Camera | C | Y |
 | Back on the road or track (hold: restart) | R | View |
+| Wipers: automatic, off, low, high | B | In the menu |
 | Start a stalled engine | I | D-pad left |
 | Menu | Tab or Esc | Menu |
 | Find a place | / | In the menu |

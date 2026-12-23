@@ -11,6 +11,7 @@
  * Plays FOsdsNatureSynth (stereo, 22.05 kHz) round the player: birds, insects, frogs, leaves. The driven car
  * owns it and calls UpdateNature each frame; once a second it reads the sky, the weather and the tile under the
  * ear. Without them it is silent. osds.Audio.Nature 0 turns it off; the World volume covers it.
+ * osds.Audio.NatureRecordings adds the recordings of data/sound/nature, loaded once on a worker thread.
  */
 UCLASS(ClassGroup = OSDS, meta = (BlueprintSpawnableComponent))
 class OSDS_API UOsdsNatureComponent : public USynthComponent
@@ -38,8 +39,14 @@ private:
 	FCriticalSection InputsLock;
 	FOsdsNatureSynth::FInputs Latest;
 
+	/** The nearest shore and stream round the ear, from the drawn water of the tiles about it. */
+	void ReadWater(const class AOsdsWorldStreamer& Streamer, const struct FOsdsWorldFrame& Frame, const FVector& EarCm, OsdsNature::FConditions& Out);
+
 	OsdsNature::FLevels Levels;
+	FOsdsNaturePlayer::FInputs Recordings;
 	double NextReadAt = 0.0;
+	double EarSpeedMps = 0.0;
+	FVector2d LastEarM = FVector2d::ZeroVector;
 	/** The share of a tile's ground under buildings, kept while the ear stays on the tile. */
 	const struct FOsdsTileBuild* BuiltOf = nullptr;
 	FIntPoint BuiltTile = FIntPoint::ZeroValue;

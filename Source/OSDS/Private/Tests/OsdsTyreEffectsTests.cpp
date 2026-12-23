@@ -6,6 +6,10 @@
 
 #include "Gameplay/OsdsRacingLine.h"
 #include "Gameplay/OsdsTyreEffects.h"
+#include "HAL/IConsoleManager.h"
+#include "Tests/VehicleBenchWorld.h"
+#include "Vehicle/CarDefinition.h"
+#include "Vehicle/OsdsVehicleSim.h"
 #include "Vehicle/OsdsVehicleTelemetry.h"
 
 namespace
@@ -97,6 +101,111 @@ bool FOsdsTyreEffectsRulesTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTyreEffectsWaterTest, "OSDS.Gameplay.TyreEffects.Water", EffectFlags)
+bool FOsdsTyreEffectsWaterTest::RunTest(const FString&)
+{
+	using namespace OsdsTyreFx;
+	IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Fx.TyreSpray"));
+	if (!TestNotNull(TEXT("the spray switch"), Switch)) return false;
+	const int32 SwitchWas = Switch->GetInt();
+	Switch->SetWithCurrentPriority(1);
+
+	// A lake bed on a dry day: the ground counts as grass, which gave faint dust.
+	const FTyreWater Dry;
+	FOsdsWheelTelemetry Wheel = Loaded();
+	Wheel.SurfaceKind = static_cast<uint8>(EOsdsSurfaceKind::Grass);
+	const FThrown Land = Thrown(Wheel, 15.0, 0.0, 0.0, Dry);
+	TestTrue(TEXT("dry grass still gives dust"), Land.Kind == EKind::Dust && Land.Strength > 0.03);
+	Wheel.WaterDepthM = 0.2;
+	const FThrown Lake = Thrown(Wheel, 15.0, 0.0, 0.0, Dry);
+	TestTrue(FString::Printf(TEXT("in a lake it throws water (%.2f)"), Lake.Strength), Lake.Kind == EKind::Splash && Lake.Strength > 0.9 && Lake.PerSecond > 0.0);
+	TestTrue(TEXT("less when slow"), Thrown(Wheel, 3.0, 0.0, 0.0, Dry).Strength < Lake.Strength);
+	TestTrue(TEXT("a wheel spinning on the spot throws it too"), Thrown(Wheel, 0.0, 8.0, 0.0, Dry).Strength > 0.3);
+	TestEqual(TEXT("a wheel at rest does not"), Thrown(Wheel, 0.0, 0.0, 0.0, Dry).Strength, 0.0);
+	TestTrue(TEXT("a wheel wholly under water throws nothing up"), Splash(2.0, 15.0) == 0.0 && Splash(0.5, 15.0) > 0.9);
+	Wheel.WaterDepthM = 0.02;
+	const FThrown Shallow = Thrown(Wheel, 15.0, 0.0, 0.0, Dry);
+	TestTrue(TEXT("less where it is shallow, never dust"), Shallow.Kind == EKind::Splash && Shallow.Strength > 0.1 && Shallow.Strength < Lake.Strength);
+	Switch->SetWithCurrentPriority(0);
+	const FThrown Off = Thrown(Wheel, 15.0, 0.0, 0.0, Dry);
+	TestTrue(TEXT("switched off: no water, and no dust either"), Off.Kind != EKind::Dust && Off.Strength == 0.0);
+	Switch->SetWithCurrentPriority(1);
+
+	// Out of it onto a dry road at 10 m/s.
+	FTyreWater Water;
+	TestFalse(TEXT("a tyre starts dry"), Water.IsWet());
+	Water.Step(0.2, 0.1, 0.01);
+	Wheel = Loaded();
+	const FThrown First = Thrown(Wheel, 10.0, 0.0, 0.0, Water);
+	TestTrue(FString::Printf(TEXT("the first metre still sprays, a little (%.2f)"), First.Strength), First.Kind == EKind::Spray && First.Strength > 0.2 && First.Strength < Lake.Strength);
+	Wheel.SurfaceKind = static_cast<uint8>(EOsdsSurfaceKind::Gravel);
+	TestTrue(TEXT("on gravel too, not dust"), Thrown(Wheel, 10.0, 0.0, 0.0, Water).Kind == EKind::Spray);
+	Wheel = Loaded();
+	double Last = First.Strength;
+	for (int32 I = 0; I < 50; ++I)
+	{
+		Water.Step(0.0, 0.1, 0.01);
+		const double Now = Thrown(Wheel, 10.0, 0.0, 0.0, Water).Strength;
+		TestTrue(TEXT("it fades with every metre"), Now < Last);
+		Last = Now;
+	}
+	for (int32 I = 0; I < 60; ++I) Water.Step(0.0, 0.1, 0.01);
+	TestEqual(TEXT("after 11 m the road is dry again"), Thrown(Wheel, 10.0, 0.0, 0.0, Water).Strength, 0.0);
+	TestTrue(TEXT("but the tyre still drips"), Water.IsWet() && Water.DripShare() > 0.5);
+	for (int32 I = 0; I < 300; ++I) Water.Step(0.0, 0.0, 0.01);
+	TestFalse(TEXT("a few seconds later it is dry"), Water.IsWet());
+	Switch->SetWithCurrentPriority(SwitchWas);
+
+	// A reset is seen by the car's own move (its tyres may be in the air); driving fast at a low frame rate is not one.
+	TestTrue(TEXT("put back on the road 20 m away"), WasPlaced(FVector::ZeroVector, FVector(2000.0, 0.0, 0.0), FVector::ZeroVector, 1.0 / 60.0));
+	TestFalse(TEXT("250 km/h at 10 frames a second is driving"), WasPlaced(FVector::ZeroVector, FVector(700.0, 0.0, 0.0), FVector(7000.0, 0.0, 0.0), 0.1));
+
+	// A drip falls, and is gone at about the ground.
+	FRandomStream Random(7);
+	UOsdsTyreEffects::FPuff Drop = UOsdsTyreEffects::Make(EKind::Drip, EOsdsSurfaceKind::Asphalt, 1.0, FVector::ZeroVector, FVector::ZeroVector, Random);
+	const double From = Drop.AtCm.Z;
+	TestTrue(TEXT("a drip is small"), Drop.EndM < 0.1f);
+	while (Drop.AgeS < Drop.LifeS) Drop.Step(1.f / 60.f, FVector::ZeroVector);
+	TestTrue(FString::Printf(TEXT("it falls (%.0f to %.0f cm)"), From, Drop.AtCm.Z), From > 30.0 && Drop.AtCm.Z < 0.5 * From && Drop.AtCm.Z > -5.0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWheelWaterDepthTest, "OSDS.Vehicle.WheelWaterDepth", EffectFlags)
+bool FOsdsWheelWaterDepthTest::RunTest(const FString&)
+{
+	// Each wheel reports the water over its own ground: here the left side stands in 0.2 m, the right on land.
+	FOsdsCarDefinition Car;
+	if (!OsdsLoadBenchCar(*this, TEXT("nb1999"), Car)) return false;
+	FOsdsVehicleSim Sim;
+	Sim.Initialize(Car);
+	Sim.ResetState();
+	FOsdsBodyState Body;
+	Body.PositionM = -Sim.GetReferenceOriginLocalM();
+	Body.CenterOfMassM = Body.PositionM + Sim.GetCenterOfMassLocalM();
+	double LeftDepthM = 0.2;
+	auto Bed = [&LeftDepthM](const FVector3d& StartM, const FVector3d& EndM, FOsdsGroundHit& OutHit)
+	{
+		if (StartM.Z < 0.0 || EndM.Z > 0.0) return false;
+		OutHit.PointM = FMath::Lerp(StartM, EndM, StartM.Z / (StartM.Z - EndM.Z));
+		OutHit.NormalM = FVector3d::UnitZ();
+		OutHit.SurfaceKind = static_cast<uint8>(EOsdsSurfaceKind::Grass);
+		OutHit.WaterDepthM = OutHit.PointM.Y < 0.0 ? LeftDepthM : 0.0;
+		return true;
+	};
+	FOsdsVehicleControls Controls;
+	FOsdsBodyForces Forces;
+	Sim.Step(1.0 / 360.0, 1, Controls, Body, Bed, Forces);
+	for (int32 I = 0; I < 4; ++I)
+	{
+		TestTrue(TEXT("the wheel stands on the bed"), Sim.State.Wheels[I].bContact);
+		TestEqual(TEXT("and knows how deep it is"), Sim.State.Wheels[I].WaterDepthM, I % 2 == 0 ? 0.2 : 0.0);
+	}
+	LeftDepthM = 0.0;
+	Sim.Step(1.0 / 360.0, 1, Controls, Body, Bed, Forces);
+	TestEqual(TEXT("out of the water: none"), Sim.State.Wheels[0].WaterDepthM, 0.0);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTyreEffectsBudgetTest, "OSDS.Gameplay.TyreEffects.Budget", EffectFlags)
 bool FOsdsTyreEffectsBudgetTest::RunTest(const FString&)
 {
@@ -111,7 +220,7 @@ bool FOsdsTyreEffectsBudgetTest::RunTest(const FString&)
 	// A puff's life: it grows, it fades to nothing, and the air takes it over.
 	FRandomStream Random(7);
 	const FVector Wind(300.0, 0.0, 0.0);
-	for (const EKind Kind : { EKind::Spray, EKind::Smoke, EKind::Dust })
+	for (const EKind Kind : { EKind::Spray, EKind::Smoke, EKind::Dust, EKind::Splash })
 	{
 		UOsdsTyreEffects::FPuff P = UOsdsTyreEffects::Make(Kind, EOsdsSurfaceKind::Gravel, 1.0, FVector::ZeroVector, FVector(0.0, 3000.0, 0.0), Random);
 		const float StartSize = P.SizeM();

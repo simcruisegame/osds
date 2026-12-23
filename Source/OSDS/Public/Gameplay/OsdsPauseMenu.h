@@ -25,12 +25,13 @@ enum class EOsdsMenuRow : uint8
 	// Drive
 	Continue, Restart, WhereTo, PlanRoute, FamousRoads, RaceTracks, Race, Traffic, Atlas, Quit, SportJet, GetUpdate, Logbook,
 	// Your car
-	Car, Transmission, Stability, Tune, Lights, AddCar,
+	Car, Transmission, Stability, Tune, Lights, Wipers, AddCar,
 	// Seat & view
 	Lens, HeadMotion, ScreenSize, EyeDistance, Seat,
 	// Settings
-	Sound, MasterVolume, EngineVolume, WorldVolume, HudLevel, HudMap, TrackHelpers, PhysicsView, SpeedUnits, Rumble, StickSpeed, StickResponse, StickDeadZone, Trigger, Graphics, Upscaler, FrameGen, Season, UpdateCheck, StartScreen,
-	KeepPlaces, PlacesSpace, ClearPlaces, CreditsLegal, Controls,
+	Sound, MasterVolume, EngineVolume, WorldVolume, HudLevel, HudMap, TrackHelpers, PhysicsView, SpeedUnits, Rumble, StickSpeed, StickResponse, StickDeadZone, Trigger, Graphics, Upscaler, FrameGen, Season, UpdateCheck, Version, StartScreen,
+	KeepPlaces, PlacesSpace, ClearPlaces, CreditsLegal, Controls, WheelSetup,
+	TimeOfDay,
 	// Not a row: X on the Drive page while a route is on.
 	EndRoute,
 	Count,
@@ -56,7 +57,9 @@ struct FOsdsMenuState
 {
 	FString Place;
 	FString Where;
-	/** "Version 3.1.0 is available (you have 3.0.0)"; empty when there is nothing newer or no answer. */
+	/** "OSDS 4.4.0", the version this is: on every page. */
+	FString Version;
+	/** "OSDS 4.5.0 is ready. You have 4.4.0."; empty when there is nothing newer or no answer. */
 	FString NewVersion;
 	TMap<EOsdsMenuRow, FOsdsMenuValue> Values;
 	bool bRoute = false;
@@ -100,7 +103,7 @@ public:
 	};
 	static constexpr int32 NumPages = 4;
 	static const TArray<FRowInfo>& Rows(int32 Page);
-	/** The Drive page gets a last row "Get the new version" while a newer release is known. Set before the menu is made. */
+	/** The Drive page gets a last row "Update OSDS" while a newer release is known. Set before the menu is made. */
 	static void SetUpdateOffered(bool bOffered);
 	static FString PageName(int32 Page);
 
@@ -181,10 +184,14 @@ public:
 		FString DetailTitle;
 	};
 	DECLARE_DELEGATE_OneParam(FOnChoose, int32);
+	/** A row, and -1 for Left or 1 for Right. */
+	DECLARE_DELEGATE_TwoParams(FOnAdjust, int32, int32);
 
 	SLATE_BEGIN_ARGS(SOsdsListMenu) : _Row(0), _Backdrop(1.f), _bPad(true), _bChooseWithCard(false) {}
 		SLATE_ARGUMENT(FString, Title)
 		SLATE_ARGUMENT(FString, Help)
+		/** In place of Help: a line that changes while the list is up (a download's progress). */
+		SLATE_ATTRIBUTE(FText, LiveHelp)
 		/** A small line above the pad hints (the race tracks' not-affiliated line). */
 		SLATE_ARGUMENT(FString, Footer)
 		SLATE_ARGUMENT(TArray<FItem>, Items)
@@ -196,6 +203,8 @@ public:
 		/** The rows have a card and are still choices (the race results): the hint for A stays. */
 		SLATE_ARGUMENT(bool, bChooseWithCard)
 		SLATE_EVENT(FOnChoose, OnChoose)
+		/** Left and Right on a row (the laps of a race). It changes rows with SetItem and does not close the list: a held stick or key goes on. */
+		SLATE_EVENT(FOnAdjust, OnAdjust)
 		SLATE_EVENT(FSimpleDelegate, OnBack)
 	SLATE_END_ARGS()
 
@@ -208,6 +217,9 @@ public:
 	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 	void Navigate(OsdsTheme::ENav Nav);
 	int32 GetSelected() const { return Selected; }
+	/** A row's new note and value, shown at once (only in a list with OnAdjust). */
+	void SetItem(int32 Index, const FString& Note, const FString& Value);
+	const FItem* GetItem(int32 Index) const { return Items.IsValidIndex(Index) ? &Items[Index] : nullptr; }
 	/** The pad hints at the bottom. */
 	static TArray<OsdsTheme::FHint> GetPadHints();
 	int32 NumItems() const { return Items.Num(); }
@@ -226,6 +238,9 @@ private:
 	bool bSyncing = false;
 	OsdsTheme::FStickRepeat Stick;
 	FOnChoose OnChoose;
+	FOnAdjust OnAdjust;
+	/** What the rows of a list with OnAdjust show: kept as FText, so an unchanged row is not laid out again. */
+	TArray<FText> ShownNotes, ShownValues;
 	FSimpleDelegate OnBack;
 };
 

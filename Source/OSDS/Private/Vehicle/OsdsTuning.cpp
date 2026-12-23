@@ -471,7 +471,8 @@ FOsdsTuning::FEstimate FOsdsTuning::EstimatePerformance(const FOsdsCarDefinition
 		const double Transfer = Effective * Accel * Car.CenterOfGravityHeightM / FMath::Max(Car.WheelbaseM, 1.0);
 		const double Load = Mass * G * Share + (bRwd ? Transfer : bFwd ? -Transfer : 0.0);
 		Force = FMath::Min(Force, Mu * Grip * FMath::Max(Load, 0.0));
-		const double Drag = 0.5 * 1.204 * Car.DragAreaM2 * Speed * Speed + Car.RollingResistanceCoefficient * Mass * G;
+		const double Drag = 0.5 * 1.204 * Car.DragAreaM2 * Speed * Speed + OsdsDynamics::RollingCoefficient(Car) * Mass * G +
+			OsdsDynamics::SpeedDragN(Car, Speed);
 		Accel = (Force - Drag) / Effective;
 		if (Speed <= 0.0 && Accel < 0.0) Accel = 0.0;
 		Speed += Accel * Dt;

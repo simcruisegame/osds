@@ -258,6 +258,9 @@ Assert-That ((Get-HitchTimeText $Froze) -eq '640 ms at 0.4 s, 120 ms at -1.5 s (
 Assert-That ((Get-HitchTimeText ('{"hitches_over_100ms": 2}' | ConvertFrom-Json)) -eq '') 'a result from before the times has none'
 $Loaded = '{"hitches_over_100ms": 0, "loading_hitches": 2, "loading_hitch_times": [{"at_s": -1.3, "ms": 640}, {"at_s": -0.2, "ms": 195}]}' | ConvertFrom-Json
 Assert-That ((Get-LoadingFreezeText $Loaded) -eq '2 freezes behind the loading screen (not judged), the longest 640 ms 1.3 s before it went') 'the loading freezes are reported apart'
+$Named = '{"hitches_over_100ms": 1, "hitch_times": [{"at_s": 3.5, "ms": 809, "cause": "car texture x3 780 ms"}], "loading_hitches": 1, "loading_hitch_times": [{"at_s": -9.0, "ms": 640, "cause": "tree model 600 ms"}]}' | ConvertFrom-Json
+Assert-That ((Get-HitchTimeText $Named) -eq '809 ms at 3.5 s; the longest: car texture x3 780 ms') 'the longest freeze says what it was'
+Assert-That ((Get-LoadingFreezeText $Named) -eq '1 freezes behind the loading screen (not judged), the longest 640 ms 9 s before it went: tree model 600 ms') 'so does the longest behind the loading screen'
 Assert-That ((Get-LoadingFreezeText $Froze) -eq '' -and (Get-HitchTimeText $Loaded) -eq '') 'loading freezes and freezes in the drive do not mix'
 
 # The photo scans: one list for the package, the pre-flight and the game.

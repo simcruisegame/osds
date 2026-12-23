@@ -125,11 +125,37 @@ if (Kind > 0.5 && Kind < 1.5)
 {
 	// Base coat flakes (mica/aluminium) under a clear coat with orange peel.
 	const float Cell = 0.055;
-	float Id;
-	float3 Tilt = Nz.Flake(P / Cell, Id);
-	float Fl = Det.y * SC_FADE(Cell);
+	float Id = 0.5;
+	float3 Tilt = 0;
+	float Seen = SC_FADE(Cell);
+	float Lv = log2(Fp * 2.2 / Cell);
+	[branch] if (Wx.w > 0.5 && Lv > 0.0)
+	{
+		// Too far for single flakes: clumps of them, always two pixels wide or more, so the metal keeps its depth and
+		// nothing sparkles at random. A clump of n x n flakes varies n times less; the eye's glints are kept at 2.2
+		// times that (estimate). The mean stays the paint's own colour. Two hashes, not 27: cheaper than one flake.
+		float S0 = Cell * exp2(floor(Lv)), Mix = frac(Lv);
+		float3 q0 = floor(P / S0), q1 = floor(P / (S0 * 2.0));
+		Id = lerp(Nz.H(q0 + 17.0), Nz.H(q1 + 17.0), Mix);
+		Tilt = lerp(Nz.H3(q0 + 5.0), Nz.H3(q1 + 5.0), Mix) * 2.0 - 1.0;
+		float Clumps = min(1.0, 2.2 * exp2(-Lv)) * saturate((7.0 - Lv) * 0.5);
+		// Over the first doubling of distance the single flakes pass into the clumps, so no line shows on the paint.
+		[branch] if (Lv < 1.0)
+		{
+			float IdF;
+			float3 One = Nz.Flake(P / Cell, IdF);
+			Tilt = lerp(One, Tilt, Lv);
+			Id = lerp(IdF, Id, Lv);
+		}
+		Seen = lerp(Seen, Clumps, saturate(Lv));
+	}
+	else [branch] if (Seen * Det.y > 0.0 || Wx.w < 0.5)
+	{
+		Tilt = Nz.Flake(P / Cell, Id);
+	}
+	float Fl = Det.y * Seen;
 	Bot = Tilt * 0.32 * Fl;
-	Rg = sqrt(Rg * Rg + Det.y * 0.05 * (1.0 - SC_FADE(Cell)));
+	Rg = sqrt(Rg * Rg + Det.y * 0.05 * (1.0 - Seen));
 	BaseC *= lerp(1.0, 0.82 + 0.36 * Id, Fl * 0.6);
 	const float Peel = 0.32;
 	Top = Nz.G(P / Peel) * 0.010 * Det.z * SC_FADE(Peel);
@@ -275,8 +301,9 @@ if (Kind > 0.5 && Kind < 1.5)
 		float Run = Nz.V(float3(P.x / 2.4, P.y / 2.4, P.z / 45.0));
 		Film = Film * Film * (0.35 + 0.8 * Big) * (0.75 + 0.5 * Run);
 		float Dust = saturate(NL.z) * saturate(Big * 1.6 - 0.55) * 0.16;
-		float Grime = saturate(Film * 0.7 + Dust);
-		BaseC = lerp(BaseC, float3(0.135, 0.115, 0.088), Grime * 0.62);
+		// Wx: how wet, how dusty (1 = as the car came), and whether it is this richer paint at all.
+		float Grime = saturate((Film * 0.7 + Dust) * Wx.y);
+		BaseC = lerp(BaseC, float3(0.135, 0.115, 0.088) * (1.0 - 0.45 * Wx.x), Grime * 0.62);
 		Rg = lerp(Rg, 0.8, Grime * 0.6);
 		Cc *= 1.0 - 0.6 * Grime;
 		Ccr = lerp(Ccr + 0.03 * Big, 0.4, Grime);
@@ -284,6 +311,38 @@ if (Kind > 0.5 && Kind < 1.5)
 		float3 Ci = floor(P / 0.55);
 		float Chip = step(0.9955 - 0.006 * saturate((70.0 - P.z) / 50.0), Nz.H(Ci + 3.0)) * step(length(frac(P / 0.55) - 0.5), 0.42) * Cf * saturate((95.0 - P.z) / 30.0);
 		BaseC = lerp(BaseC, float3(0.17, 0.165, 0.16), Chip * 0.8); Cc *= 1.0 - Chip;
+		[branch] if (Wx.x > 0.01 && NL.z > -0.35)
+		{
+			// Rain on clear coat stands as beads, large ones and small ones between them, on the sides drawn out by their
+			// weight. They go one by one and shrink as the paint dries. Far off they are a fine unrest in the reflection.
+			// Laid out in the plane the panel faces most, on two turned grids, so no rows show.
+			float3 An = abs(NL);
+			float3 AxisA = An.x > max(An.y, An.z) ? float3(0, 1, 0) : float3(1, 0, 0);
+			float3 AxisB = An.z >= max(An.x, An.y) ? float3(0, 1, 0) : float3(0, 0, 1);
+			float Lay = saturate(NL.z * 1.6);
+			float2 On = float2(dot(P, AxisA), dot(P, AxisB) * lerp(0.6, 1.0, Lay));
+			float Bead = 0.0;
+			float3 Slope = 0;
+			for (int b = 0; b < 2; b++)
+			{
+				float2 Turn = b == 0 ? float2(0.848, 0.530) : float2(0.927, -0.375);
+				float CellB = b == 0 ? 0.95 : 0.52;
+				float2 Q = float2(dot(On, Turn), dot(On, float2(-Turn.y, Turn.x))) / CellB;
+				float3 Hq = Nz.H3(float3(floor(Q), 11.0 + b));
+				float Rb = CellB * (0.12 + 0.2 * Hq.x * Hq.x) * (0.55 + 0.45 * Wx.x);
+				float2 dq = (frac(Q) - 0.5 - (Hq.yz - 0.5) * 0.36) * CellB;
+				float h2 = Rb * Rb - dot(dq, dq);
+				float Here = step(frac(Hq.x * 7.13 + Hq.y), 0.85 * Wx.x) * step(0.0, h2) * SC_FADE(CellB * 0.45) * (1.0 - Bead);
+				float2 dp = dq.x * Turn + dq.y * float2(-Turn.y, Turn.x);
+				Slope += Here * (AxisA * dp.x + AxisB * dp.y) / -sqrt(max(h2, 0.12 * Rb * Rb));
+				Bead += Here;
+			}
+			float Unrest = Wx.x * (1.0 - SC_FADE(0.4));
+			Top += Nz.G(P * float3(1.0, 1.0, lerp(0.25, 1.0, Lay)) / 1.8) * 0.09 * SC_FADE(1.8) * Unrest;
+			Top = Top * (1.0 - Bead) + Slope;
+			Cc = lerp(Cc, 1.0, 0.9 * Bead + 0.6 * Unrest);
+			Ccr = lerp(Ccr, 0.02, Bead); Ccr = lerp(Ccr, max(0.09, Ccr * 0.7), Unrest);
+		}
 	}
 }
 else if (Kind > 1.5 && Kind < 3.5)
@@ -448,6 +507,7 @@ return Base.rgb * Tex;
 		AddInput(Surface, TEXT("Det"), Det, 5);
 		AddInput(Surface, TEXT("Flags"), Flags, 5);
 		AddInput(Surface, TEXT("Ext"), Ext, 5);
+		AddInput(Surface, TEXT("Wx"), Vector(Material, TEXT("Weather"), FLinearColor(0.f, 1.f, 0.f, 0.f), 1650), 5);
 		AddInput(Surface, TEXT("TBase"), BaseTex, 5);
 		AddInput(Surface, TEXT("TORM"), OrmTex, 5);
 		AddOutput(Surface, TEXT("Metallic"), CMOT_Float1);
@@ -638,6 +698,7 @@ UMaterialInterface* OsdsCarMaterials::GetMaster(EOsdsCarMaster Master)
 	{
 		return Masters[Index].Get();
 	}
+	OSDS_HITCH_SCOPE("car material: the shared one");
 	// A saved copy (cooked games, or after OSDS.SaveCarMaterials) wins.
 	const FString Path = FString::Printf(TEXT("/Game/Vehicles/Materials/%s.%s"), MasterNames[Index], MasterNames[Index]);
 	UMaterialInterface* Loaded = nullptr;
@@ -758,6 +819,7 @@ UMaterialInstanceDynamic* OsdsCarMaterials::MakeInstance(UObject* Outer, EOsdsCa
 {
 	using namespace OsdsCarMaterialsPrivate;
 	using R = EOsdsCarMaterialRole;
+	OSDS_HITCH_SCOPE("car materials");
 	const FOsdsGltfMaterial* Author = Model.Materials.IsValidIndex(MaterialIndex) ? &Model.Materials[MaterialIndex] : nullptr;
 	const EOsdsCarMaster Master = MasterFor(Role, Author);
 	UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(GetMaster(Master), Outer);

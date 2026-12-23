@@ -17,7 +17,7 @@ struct FOsdsWheelTelemetry;
 /** What a tyre throws up, from the tyre's own state. Pure rules, 0 (nothing) to 1 (all it can). */
 namespace OsdsTyreFx
 {
-	enum class EKind : uint8 { Spray, Smoke, Dust };
+	enum class EKind : uint8 { Spray, Smoke, Dust, Splash, Drip };
 
 	/** How fast the rubber slides over the road (m/s): the spin or the lock along the wheel, and the slide across it. */
 	OSDS_API double SlideMps(const FOsdsWheelTelemetry& Wheel, double ForwardMps, double TyreRadiusM);
@@ -30,6 +30,44 @@ namespace OsdsTyreFx
 
 	/** Dust off loose ground: gravel and dirt, little off grass, none once rain has wetted it. */
 	OSDS_API double Dust(EOsdsSurfaceKind Kind, double SpeedMps, double SlidingMps, double Wet);
+
+	/** Water thrown up by a wheel in a lake or stream DepthM deep, at the faster of the car's speed and the tread's
+	 *  slide. None from a wheel wholly under water. */
+	OSDS_API double Splash(double DepthM, double BusyMps);
+
+	/** Whether a move is farther than the speed explains: a reset or a respawn, not driving. */
+	OSDS_API bool WasPlaced(const FVector& From, const FVector& To, const FVector& VelocityCm, double DeltaS);
+
+	/** The water a tyre still carries out of a lake or stream. Zero is a dry tyre. Changes nothing but the picture. */
+	struct OSDS_API FTyreWater
+	{
+		/** How long it drips (s) and over how much tread it still sprays (m, about five turns of the wheel). Both are
+		 *  estimates: no measurement was found. */
+		static constexpr double DripS = 4.0;
+		static constexpr double CarryM = 10.0;
+
+		double LeftS = 0.0;
+		double LeftM = 0.0;
+
+		bool IsWet() const { return LeftS > 0.0; }
+		/** 1 as it leaves the water, 0 once dry: the drips by time, the spray by tread rolled. */
+		double DripShare() const { return LeftS / DripS; }
+		double CarryShare() const { return LeftM / CarryM; }
+		/** One frame: filled in water, else TreadM of tread and DeltaS of time drier. */
+		void Step(double DepthM, double TreadM, double DeltaS);
+	};
+
+	/** What one tyre on the ground throws up now: one kind, how much of it, and how many puffs a second. */
+	struct FThrown
+	{
+		EKind Kind = EKind::Dust;
+		double Strength = 0.0;
+		double PerSecond = 0.0;
+	};
+
+	/** Picks it: water in a lake or stream (never dust), then what the tyre carried out, then the road's own spray,
+	 *  rubber smoke or dust. Reads the osds.Fx switches; game thread. */
+	OSDS_API FThrown Thrown(const FOsdsWheelTelemetry& Wheel, double SpeedMps, double SlidingMps, double RoadWet, const FTyreWater& Water);
 
 	/** How much to shrink every puff so that together they cover at most Budget full screens (1: as they are). */
 	OSDS_API double CoverageScale(double CoveredScreens, double Budget);
@@ -91,6 +129,8 @@ private:
 	{
 		FVector At = FVector::ZeroVector;
 		double Owed = 0.0;
+		double DripsOwed = 0.0;
+		OsdsTyreFx::FTyreWater Water;
 		bool bHas = false;
 	};
 	struct FSource
@@ -98,6 +138,8 @@ private:
 		TWeakObjectPtr<AOsdsVehicle> Vehicle;
 		TWeakObjectPtr<AOsdsTrafficCar> Traffic;
 		FTrace Wheels[4];
+		/** Where the car was last frame: a reset is seen even while its tyres are in the air. */
+		FVector CarAt = FVector::ZeroVector;
 		double DistanceCm = 0.0;
 		AActor* Actor() const;
 	};

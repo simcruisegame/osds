@@ -1,0 +1,42 @@
+{
+ "version": 1,
+ "note": "Seasons: a set of races in one kind of car, with a points table kept on the player's PC (Saved/OSDS/season.json). OSDS's own seasons with plain names, not a real series' calendar or points. 'cars' counts the cars against the player; 'laps' are where each race starts, the player changes them.",
+ "points": [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+ "seasons": [
+  {
+   "id": "stock-ovals",
+   "title": "Stock car season",
+   "car": "nextgenstock",
+   "cars_name": "stock cars",
+   "cars": 11,
+   "races": [
+    { "track": "martinsville", "laps": 28 },
+    { "track": "homestead", "laps": 18 },
+    { "track": "phoenix", "laps": 20 },
+    { "track": "bristol", "laps": 32 },
+    { "track": "nashville", "laps": 19 },
+    { "track": "talladega", "laps": 11 }
+   ]
+  },
+  {
+   "id": "gt-roads",
+   "title": "Road course season",
+   "car": "gt1",
+   "cars_name": "GT cars",
+   "cars": 9,
+   "races": [
+    { "track": "limerock", "laps": 11 },
+    { "track": "barber", "laps": 7 },
+    { "track": "midohio", "laps": 7 },
+    { "track": "lagunaseca", "laps": 7 },
+    { "track": "watkinsglen", "laps": 6 },
+    { "track": "roadamerica", "laps": 5 }
+   ]
+  }
+ ],
+ "cite": {
+  "points": "(estimate) OSDS's own: one point a place from the last of 12 cars, and a little more for the first three",
+  "laps": "(estimate) about ten minutes a race",
+  "cars": "(estimate) 11 is the most race cars the game runs; 9 on the road courses, not measured yet"
+ }
+}

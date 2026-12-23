@@ -11,11 +11,14 @@
 #include "Gameplay/OsdsPlayerController.h"
 #include "Gameplay/OsdsRaceMenu.h"
 #include "Gameplay/OsdsRaceSubsystem.h"
+#include "HAL/IConsoleManager.h"
 
 using namespace OsdsTheme;
 
 namespace
 {
+	TAutoConsoleVariable<int32> CVarHudRaceWhy(TEXT("osds.Hud.RaceWhy"), 1, TEXT("1: under a caution the race card says why and in how many laps it goes on. 0: only what to do, as 4.3."));
+
 	FString GapText(double S)
 	{
 		return FString::Printf(TEXT("%.1f s"), FMath::Max(S, 0.0));
@@ -125,7 +128,8 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 	const int32 Pos = Race->GetPlayerPosition();
 	const int32 Count = All.Num();
 
-	FString Big, Small, Note;
+	FString Big, Small, Note, Why;
+	const bool bSayWhy = CVarHudRaceWhy.GetValueOnGameThread() != 0;
 	int32 FlagKind = 0;
 	ERaceFlag Flag = ERaceFlag::None;
 	if (Phase == EOsdsRacePhase::Waiting)
@@ -148,6 +152,12 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 				? FString::Printf(TEXT("PACE LAP · %.0f MPH · HOLD YOUR PLACE"), Race->GetStartPlan().PaceMps / OsdsRaceStart::MphToMps)
 				: FString(TEXT("PACE CAR IN · GREEN IN THE ZONE"));
 			Note = Race->GetSteadyLine();
+			if (Race->GetPlayerFlag() == EOsdsFlag::Yellow)
+			{
+				Small = TEXT("YELLOW FLAG · ONE MORE PACE LAP");
+				FlagKind = ControlFlagBase + int32(EOsdsFlag::Yellow);
+				if (bSayWhy) Why = TEXT("Cars crashed. The green comes after one more lap.");
+			}
 		}
 		else if (Phase == EOsdsRacePhase::Finished)
 		{
@@ -178,6 +188,7 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 					: Rc.IsLastLap() ? (Rc.IsSafetyCar() ? TEXT("SC IN THIS LAP") : TEXT("ONE TO GO")) : Rc.IsSafetyCar() ? TEXT("SAFETY CAR") : TEXT("CAUTION");
 				Small = FString::Printf(TEXT("%s · %s"), What, *LapText);
 				FlagKind = ControlFlagBase + int32(Seen == EOsdsFlag::None ? EOsdsFlag::Yellow : Seen);
+				if (bSayWhy) Why = Rc.GetNeutralText();
 			}
 			else if (Seen != EOsdsFlag::None && Seen != EOsdsFlag::Green && !Race->IsPlayerOnLastLap())
 			{
@@ -212,12 +223,13 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 	const FVector2D BigSize = MeasureTabular(Big, EWeight::Black, 40.f);
 	const FVector2D SmallSize = MeasureTabular(Small, EWeight::Bold, 26.f);
 	const FVector2D NoteSize = Note.IsEmpty() ? FVector2D::ZeroVector : MeasureTabular(Note, EWeight::SemiBold, 22.f);
+	const FVector2D WhySize = Why.IsEmpty() ? FVector2D::ZeroVector : MeasureTabular(Why, EWeight::SemiBold, 22.f);
 	const float RowH = P(58.f);
 	const float FlagW = P(33.f), FlagH = P(24.f);
 	if (FlagKind == 0 && Flag != ERaceFlag::None) FlagKind = int32(Flag);
 	const float FlagRoom = FlagKind == 0 ? 0.f : FlagW + P(14.f);
-	const float W = FMath::Max(float(BigSize.X) + P(18.f) + float(SmallSize.X) + FlagRoom, float(NoteSize.X)) + P(36.f);
-	const float H = RowH + (Note.IsEmpty() ? 0.f : NoteSize.Y + P(12.f));
+	const float W = FMath::Max(float(BigSize.X) + P(18.f) + float(SmallSize.X) + FlagRoom, float(FMath::Max(NoteSize.X, WhySize.X))) + P(36.f);
+	const float H = RowH + (Note.IsEmpty() ? 0.f : NoteSize.Y + P(12.f)) + (Why.IsEmpty() ? 0.f : float(WhySize.Y) + P(Note.IsEmpty() ? 12.f : 2.f));
 	// From the driver's seat the rear-view mirror hangs under the lap card: the race card goes beside
 	// the lap card, to its left, not under it (a two-line lap card pushed it onto the mirror).
 	const bool bBeside = IsCockpitView(Hud) && Top > 0.f && LapCardLeftX > 0.f;
@@ -228,6 +240,7 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 	TextAt(Small, EWeight::Bold, 26.f, X + P(18.f) + BigSize.X + P(18.f), Y + (RowH - SmallSize.Y) * 0.5f, White(), 0, true);
 	if (FlagKind != 0) DrawRaceFlag(FlagKind, X + P(18.f) + BigSize.X + P(18.f) + SmallSize.X + P(14.f), Y + (RowH - FlagH) * 0.5f, FlagW, FlagH);
 	if (!Note.IsEmpty()) TextAt(Note, EWeight::SemiBold, 22.f, X + P(18.f), Y + RowH - P(4.f), White(), 0, true, false);
+	if (!Why.IsEmpty()) TextAt(Why, EWeight::SemiBold, 22.f, X + P(18.f), Y + RowH - P(4.f) + (Note.IsEmpty() ? 0.f : float(NoteSize.Y) + P(2.f)), White(), 0, true, false);
 	return FMath::Max(Top, Y + H);
 }
 

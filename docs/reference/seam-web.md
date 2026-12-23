@@ -30,15 +30,35 @@ replaced by one resolved paved mesh (`osds.World.SeamWeb.Mesh`):
    Each yielding piece keeps its own shape and takes one smooth correction that meets its owner's edge
    and eases out at about 4 % (at least over 2 m), solved piece by piece with over-relaxed Gauss-Seidel.
    Shared rows and the Tile's edge are fixed.
-   A region fails if the join changes a yielding piece's grade by more than 12 % (estimate), if a fixed row
-   stands over 2 cm off the main road, or after `osds.World.SeamWeb.LimitMs`. It then keeps its old pieces
-   and is logged. The time limit depends on the machine, so a slow PC can fail a region that a fast one makes.
+   A region fails if the join changes a yielding piece's grade by more than 30 % (estimate; it was 12 %), if a fixed row
+   stands over 50 cm off the main road (estimate; it was 2 cm: under that the main road's surface stays; the next Tile's end of that row is not moved), or after `osds.World.SeamWeb.LimitWork`. It then keeps its old pieces
+   and is logged. The limit counts work, not time, so every PC makes the same ground (a clock of 300 ms, up to 4.4, did not).
 6. The faces go into the road layer (so the collision is this mesh), each face owned by the road
    under its centre: that road's markings survive on it, others are cut. Curbs, walks and
    shoulders on the region's edge follow its new heights; a ribbon end's skirt inside it goes.
 
 Driveways, parking lots and plazas are not part of a region: driveways are their own (concrete) mesh,
 clipped by ownership; lots and plazas are the ground's paving channel.
+
+## Roads that cross: over, under or join
+
+Bridge decks are left out of the regions, so what goes over what is settled before the web runs, in the road network
+(`osds.World.Crossings`, `Source/OSDS/Public/World/OsdsCrossings.h`). At every place where two centre lines cross:
+
+1. **The map's level decides** (OpenStreetMap `layer`; a bridge without one is 1, the ground 0). If the plain road below
+   measures 4.5 m or more above the bridge (estimate), the tag is taken as wrong and the heights decide.
+2. **On one level, the heights decide:** 3 m apart for plain roads, 1.5 m for two bridges (estimate).
+3. **No tag and no height:** a motorway's main lanes are never crossed at grade. The other road goes over (estimate)
+   and gets a deck, unless the motorway is higher. This needs the helper's `road_levels`.
+4. **Everything else joins**, and so does a road that ends at the crossing.
+
+The upper road is raised to 5.5 m from surface to surface: 14 ft of headroom (AASHTO Green Book, local roads) and a 1.2 m
+deck. The rise eases in along the road, adding 8 % of grade at most (estimate); where one road has several crossings the
+highest climb counts at each place, not their sum. It never moves the road below, a junction or the Tile's edge. Where that leaves less than 3.2 m (estimate) the two join on one level, never half and half, and the
+log counts it. What stays over and under with less than 13 ft 6 in (4.11 m, the lowest truck height limit of the states,
+FHWA) of air below the deck is counted in the same line as "too low for a truck". Not handled: a road that crosses over itself, and a climb
+that would have to go on into the next Tile.
+Tests: `OSDS.World.Crossings.*`, `lab/check-crossings.mjs`.
 
 ## Who owns the ground, and what may stand on it
 
@@ -68,7 +88,10 @@ buildings, before the plan), trees and the street dressing.
 3. **Ground meets the edge.** The terrain is cut out under every upward-facing paved face and its
    cut edge takes the pavement's edge height exactly; the terrain around eases back to the
    conditioned DEM within two grid cells, with at most a 1:4 fill (estimate). The vertical skirts
-   that used to hide the gap are dropped, except at a bridge and at a road's genuinely open end.
+   that used to hide the gap are dropped, except at a bridge, at a road's genuinely open end and at a walk's back over
+   another road's flush edge or verge. With `EdgeBlend` every edge up to three times as far as the nearest has a say in
+   the height, and nothing climbs a curb's end, which has its own upright face. Ground is lifted as a narrow strip only
+   with paving across from its nearest edge; a road alone keeps its ditch.
    `FOsdsTileBuild::TerrainHeightAt` reads the cut and graded triangles (`WebGround`), so what
    stands on the ground stands on what is drawn, and the collision is the drawn mesh.
 
@@ -126,10 +149,13 @@ Chicago's median; that is not proven.
 |---|---|---|
 | `osds.World.SeamWeb` | 1 | The Tile skips the whole pass, including span collection. |
 | `osds.World.SeamWeb.Mesh` | 1 | Carriageways that meet keep their own meshes (then only clipped). |
-| `osds.World.SeamWeb.LimitMs` | 300 | A region may take as long as it needs. |
+| `osds.World.SeamWeb.LimitWork` | 150 (million steps; Miami's largest region takes 66, 1 to 5 s of background work on a busy PC) | A region may take as long as it needs. |
 | `osds.World.SeamWeb.Audit` | 0 | The counters below are not made. |
 | `osds.World.SeamWeb.Pave` | 1 | Paved surfaces are not clipped against each other. |
 | `osds.World.SeamWeb.Ground` | 1 | The terrain is not cut or joined; the skirts stay. |
+| `osds.World.SeamWeb.GroundNear` | 1 | Some points on the very border of a cut ground cell get the height from before the cut. |
+| `osds.World.SeamWeb.VergeJoin` | 1 | The outer edge of a road's verge keeps the height of the ground from before the cut, also right beside a sidewalk or another road's edge: a wall of up to about 25 cm (45 cm at worst) between them, as in 4.3. |
+| `osds.World.SeamWeb.EdgeBlend` | 1 | Ground and verges follow the nearest paved edge alone, with a step where the nearest one changes, and an alley's edge climbs to a sidewalk that ends beside it. |
 | `osds.World.SeamWeb.Tracks` | 1 (acts with `SeamWeb`, `Pave` and `Ground` on) | Banked ovals are built as without the web, then clipped. |
 | `osds.World.OvalApron` | 0 (4.3: not yet seen in game) | Ground starts at an oval's bottom line. |
 | `osds.World.SeamWeb.Paint` | 1 | Markings are not clipped. |
@@ -201,5 +227,5 @@ been measured on real Tiles yet; the web must not ship on by default before it h
   little with the order; and a Tile does not see the next one's roads, so a road along the edge or a junction on
   it can still differ. When a Tile is installed, its finished roads are held
   against each finished Tile beside it, whatever order they were built in (`OsdsTileBuilder::CheckBorder`): the ends
-  that meet, the ends with no road across, and the edges of roads along the border. One `seams with` line a border, a
+  that meet, the ends with no road across, the edges of roads along the border, and the ground of both on it. One `seams with` line a border, a
   warning over 2 cm.

@@ -3,6 +3,7 @@
 #include "World/OsdsBuildWorldMaterialsCommandlet.h"
 #include "World/OsdsBrush.h"
 #include "OsdsThin.h"
+#include "World/OsdsRealWater.h"
 
 #include "Materials/Material.h"
 #include "HAL/FileManager.h"
@@ -13,6 +14,7 @@
 #include "UObject/SavePackage.h"
 #include "World/OsdsBridges.h"
 #include "World/OsdsGuardRails.h"
+#include "World/OsdsPeople.h"
 #include "World/OsdsRegionalTerrain.h"
 #include "World/OsdsSignals.h"
 #include "World/OsdsTrees.h"
@@ -23,6 +25,7 @@
 #include "Engine/PrimaryAssetLabel.h"
 #include "World/OsdsStreetProps.h"
 #include "Engine/StaticMesh.h"
+#include "Environment/OsdsHaze.h"
 #include "Environment/OsdsRain.h"
 #include "Gameplay/OsdsTyreEffects.h"
 #include "Gameplay/OsdsTyreMarks.h"
@@ -31,6 +34,7 @@
 #include "Presentation/OsdsCarClock.h"
 #include "Presentation/OsdsCarMaterialLibrary.h"
 #include "Presentation/OsdsCarMirror.h"
+#include "Presentation/OsdsGlassRain.h"
 #include "Presentation/OsdsLowBeamPattern.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsMaterials, Log, All);
@@ -133,6 +137,7 @@ int32 UOsdsBuildWorldMaterialsCommandlet::Main(const FString& Params)
 			TEXT("/Game/Carla/Static/FX/Decals/Road/Cracks/Textures/T_DecRodCrack02_msk.T_DecRodCrack02_msk") }) Paths.Add(Decal);
 		// Engine assets loaded by name at run time (the streamer's horizon ground).
 		Paths.Add(TEXT("/Engine/BasicShapes/Plane.Plane"));
+		Paths.Add(TEXT("/Engine/BasicShapes/Sphere.Sphere")); // the overcast sky
 		Paths.Add(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 		for (const FString& Path : Paths)
 		{
@@ -195,10 +200,13 @@ int32 UOsdsBuildWorldMaterialsCommandlet::Main(const FString& Params)
 	SaveCopy(OsdsUiPanel::GetMaterial(), TEXT("/Game/World/Materials/M_OsdsUiPanel"));
 	SaveCopy(FOsdsDunk::GetMaterial(), TEXT("/Game/World/Materials/M_OsdsDunk"));
 	SaveCopy(OsdsCarMirror::Get(), TEXT("/Game/Vehicle/Materials/M_OsdsCarMirror"));
+	SaveCopy(OsdsGlassRain::GetMaterial(), FPackageName::ObjectPathToPackageName(FString(OsdsGlassRain::MaterialPath())));
 	SaveCopy(OsdsLowBeamPattern::Get(), TEXT("/Game/Vehicle/Materials/LF_OsdsLowBeam"));
 	SaveCopy(OsdsRain::GetMaterial(), FPackageName::ObjectPathToPackageName(FString(OsdsRain::MaterialPath())));
+	SaveCopy(OsdsOvercast::GetMaterial(), FPackageName::ObjectPathToPackageName(FString(OsdsOvercast::MaterialPath())));
 	SaveCopy(UOsdsTyreEffects::GetMaterial(), FPackageName::ObjectPathToPackageName(FString(UOsdsTyreEffects::MaterialPath())));
 	SaveCopy(UOsdsTyreMarks::GetMaterial(), FPackageName::ObjectPathToPackageName(FString(UOsdsTyreMarks::MaterialPath())));
+	SaveCopy(OsdsRealWater::Material(), FPackageName::ObjectPathToPackageName(FString(OsdsRealWater::MaterialPath())));
 	SaveCopy(OsdsThin::Material(), FPackageName::ObjectPathToPackageName(FString(OsdsThin::MaterialPath())));
 	SaveCopy(OsdsBrush::MarkMaster(), FPackageName::ObjectPathToPackageName(OsdsBrush::MarkMaterialPath()));
 	SaveCopy(OsdsBrush::ThingMaster(), FPackageName::ObjectPathToPackageName(OsdsBrush::ThingMaterialPath()));
@@ -224,6 +232,9 @@ int32 UOsdsBuildWorldMaterialsCommandlet::Main(const FString& Params)
 	// Guard rails (World/OsdsGuardRails).
 	SaveCopy(AOsdsGuardRails::BuildMaterial(GetTransientPackage(), TEXT("M_OsdsGuardRailBuild"), RF_Transient),
 		FPackageName::ObjectPathToPackageName(AOsdsGuardRails::MaterialPath()));
+	// People beside the road (World/OsdsPeople).
+	SaveCopy(AOsdsPeople::BuildMaterial(GetTransientPackage(), TEXT("M_OsdsPersonBuild"), RF_Transient),
+		FPackageName::ObjectPathToPackageName(AOsdsPeople::MaterialPath()));
 	// Traffic signals (World/OsdsSignals).
 	SaveCopy(AOsdsSignals::BuildMaterial(GetTransientPackage(), TEXT("M_OsdsSignalBuild"), RF_Transient),
 		FPackageName::ObjectPathToPackageName(AOsdsSignals::MaterialPath()));

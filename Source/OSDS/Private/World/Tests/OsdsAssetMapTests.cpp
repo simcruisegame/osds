@@ -10,6 +10,8 @@
 #include "Misc/ScopeExit.h"
 #include "HAL/IConsoleManager.h"
 #include "Dom/JsonObject.h"
+#include "Engine/StaticMesh.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "World/OsdsAssetDressing.h"
@@ -18,6 +20,29 @@
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
+
+// A check of the data: every placed CARLA model a car is meant to hit has a shape of its own, but for the two that get a box when a tile
+// is installed (OsdsWorldTile.cpp, MakePropComponent). It does not check that box; a drive into a dumpster would.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsAssetMapCollisionTest, "OSDS.World.AssetMap.Collision",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FOsdsAssetMapCollisionTest::RunTest(const FString& Parameters)
+{
+	if (OsdsCarlaCatalog::MapEntries() == 0) { AddWarning(TEXT("the CARLA art is not in this checkout: not checked")); return true; }
+	const TArray<FOsdsCarlaEntry>& All = OsdsCarlaCatalog::Entries();
+	int32 Checked = 0;
+	for (int32 i = 0; i < All.Num(); ++i)
+	{
+		if (!All[i].bCollide || All[i].bFurniture || All[i].Where.IsEmpty()) continue;
+		UStaticMesh* Mesh = OsdsCarlaCatalog::Mesh(i);
+		if (!TestNotNull(FString::Printf(TEXT("%s loads"), *All[i].Key), Mesh)) continue;
+		const UBodySetup* Body = Mesh->GetBodySetup();
+		const bool bShape = Body && Body->AggGeom.GetElementCount() > 0;
+		TestTrue(FString::Printf(TEXT("%s: has a shape, or is known to need the box"), *All[i].Key), bShape || All[i].Key == TEXT("SM_Dumpster") || All[i].Key == TEXT("SM_DebrisContainer"));
+		++Checked;
+	}
+	TestTrue(FString::Printf(TEXT("models checked (%d)"), Checked), Checked > 40);
+	return true;
+}
 
 // The asset map's rows: the "place" block and the tier are read, and the place type of a road side follows its
 // class, edge and land use (docs/asset-map.md).
@@ -224,6 +249,29 @@ bool FOsdsAssetMapFileTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("problems in the asset map"), Bad, 0);
 	TestTrue(TEXT("every asset of the content is in the map (4,404 when this was written)"), Assets->Num() >= 4000);
+	// The rows kept by hand beside it (4.4): all of them are models of this build, each with a place and a footprint, and the switch hides them.
+	if (OsdsCarlaCatalog::MapEntries() > 0)
+	{
+		int32 More = 0, NoPlace = 0;
+		for (const FOsdsCarlaEntry& E : OsdsCarlaCatalog::Entries())
+		{
+			if (!E.bMore) continue;
+			++More;
+			NoPlace += E.Where.IsEmpty() || E.Places.IsEmpty() || E.RadiusM <= 0.0 || (E.Where == TEXT("wall_line") && E.LengthM < 0.5);
+		}
+		TestTrue(FString::Printf(TEXT("the rows of more.json are in the catalogue (%d)"), More), More >= 30);
+		TestEqual(TEXT("rows of more.json without a place, a footprint or a wall's length"), NoPlace, 0);
+		IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.AssetDressing.More"));
+		if (TestNotNull(TEXT("the switch"), Switch))
+		{
+			const int32 Was = Switch->GetInt();
+			ON_SCOPE_EXIT { Switch->Set(Was, ECVF_SetByCode); };
+			Switch->Set(0, ECVF_SetByCode);
+			TestEqual(TEXT("0: nothing behind the walks"), OsdsCarlaCatalog::FindWhere(TEXT("behind_walk"), TEXT("suburb"), TEXT("north")).Num(), 0);
+			Switch->Set(1, ECVF_SetByCode);
+			TestTrue(TEXT("1: things behind the walks of a suburb"), OsdsCarlaCatalog::FindWhere(TEXT("behind_walk"), TEXT("suburb"), TEXT("north")).Num() > 0);
+		}
+	}
 	AddInfo(FString::Printf(TEXT("asset map: %d assets, %d placeable rows; catalogue: %d rows from the map in this build"),
 		Assets->Num(), Entries->Num(), OsdsCarlaCatalog::MapEntries()));
 	return true;

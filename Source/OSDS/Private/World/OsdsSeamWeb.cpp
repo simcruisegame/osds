@@ -30,11 +30,18 @@ namespace
 		TEXT("Seam Web: one paved surface owns the ground; lower ones are clipped to its edge and stitched."));
 	TAutoConsoleVariable<int32> CVarGround(TEXT("osds.World.SeamWeb.Ground"), 1,
 		TEXT("Seam Web: terrain is cut under pavement and joined to its edges; the old skirts go."));
+	TAutoConsoleVariable<int32> CVarGroundNear(TEXT("osds.World.SeamWeb.GroundNear"), 1,
+		TEXT("1 (default): a point on the very border of a cut ground cell has the cut ground's height, in new tiles. 0: some such points get the ground from before the cut, as in 4.3."));
+	TAutoConsoleVariable<int32> CVarVerge(TEXT("osds.World.SeamWeb.VergeJoin"), 1,
+		TEXT("1 (default): beside a sidewalk or another road's edge the outer edge of a road's verge rises or falls to it as the ground there does, in new tiles. 0: it keeps the height of the ground from before the cut, as in 4.3 (steps of up to 45 cm)."));
+	TAutoConsoleVariable<int32> CVarBlend(TEXT("osds.World.SeamWeb.EdgeBlend"), 1,
+		TEXT("1 (default): the ground and a road's verge pass smoothly from one paved edge to the next, and a flush road edge stays level where a sidewalk ends beside it, in new tiles. 0: each point follows its nearest edge alone, with steps where that changes."));
 	TAutoConsoleVariable<int32> CVarPaint(TEXT("osds.World.SeamWeb.Paint"), 1,
 		TEXT("Seam Web: markings only on their own surviving road; no street markings in a race venue."));
-	TAutoConsoleVariable<int32> CVarFair(TEXT("osds.World.SeamWeb.Fair"), 0, // off until seen in game (4.3)
+	// Fair and Mask are off: with Ground and both of them on, Chicago's median had dark ragged gaps (docs/reference/seam-web.md).
+	TAutoConsoleVariable<int32> CVarFair(TEXT("osds.World.SeamWeb.Fair"), 0,
 		TEXT("Seam Web: smooth sawtooth road edges and the material boundaries that share them."));
-	TAutoConsoleVariable<int32> CVarMask(TEXT("osds.World.SeamWeb.Mask"), 0, // off until seen in game (4.3)
+	TAutoConsoleVariable<int32> CVarMask(TEXT("osds.World.SeamWeb.Mask"), 0,
 		TEXT("Seam Web: parking and plaza areas in the ground's paving channel, its edges smoothed."));
 	TAutoConsoleVariable<int32> CVarMesh(TEXT("osds.World.SeamWeb.Mesh"), 1,
 		TEXT("Seam Web: where carriageways meet (junctions, merges, bends between ways, cul-de-sacs), one resolved paved mesh."));
@@ -42,19 +49,22 @@ namespace
 	TAutoConsoleVariable<int32> CVarTracks(TEXT("osds.World.SeamWeb.Tracks"), 1,
 		TEXT("Seam Web: on a banked oval, pit roads, links, aprons and streets lie at the oval's own height and end at the lap's edge. 0: tracks as without the web."));
 
-	TAutoConsoleVariable<float> CVarLimit(TEXT("osds.World.SeamWeb.LimitMs"), 300.f,
-		TEXT("Seam Web: a paved region that takes longer than this (ms) keeps its old pieces and is logged; 0: no limit."));
+	// Counted, not timed: with a clock (300 ms, up to 4.4) a busy PC gave up regions a quiet one made, so one tile came out two ways.
+	TAutoConsoleVariable<float> CVarLimit(TEXT("osds.World.SeamWeb.LimitWork"), 150.f,
+		TEXT("Seam Web: a paved region that takes more work than this (million steps, the same count on every PC) keeps its old pieces and is logged; 0: no limit."));
 	TAutoConsoleVariable<int32> CVarAudit(TEXT("osds.World.SeamWeb.Audit"), 0,
 		TEXT("1: count overlaps, holes, steps and stray paint on every newly built Tile and log them (slow; also with osds.World.SeamWeb 0)."));
 
 	struct FParts
 	{
-		bool bPave = true, bGround = true, bPaint = true, bFair = true, bMask = true, bMesh = true;
+		bool bPave = true, bGround = true, bVerge = true, bBlend = true, bPaint = true, bFair = true, bMask = true, bMesh = true;
 		static FParts Read()
 		{
 			FParts P;
 			P.bPave = CVarPave.GetValueOnAnyThread() != 0;
 			P.bGround = CVarGround.GetValueOnAnyThread() != 0;
+			P.bVerge = P.bGround && CVarVerge.GetValueOnAnyThread() != 0;
+			P.bBlend = P.bGround && CVarBlend.GetValueOnAnyThread() != 0;
 			P.bPaint = CVarPaint.GetValueOnAnyThread() != 0;
 			P.bFair = CVarFair.GetValueOnAnyThread() != 0;
 			P.bMask = CVarMask.GetValueOnAnyThread() != 0;
@@ -112,6 +122,11 @@ namespace
 	// Two paved surfaces nearer in height than this are one level and share an owner; farther apart they are a road and
 	// one that crosses over it. One rule for every pair, whether or not the map tags a bridge (estimate).
 	constexpr double LevelCm = 150.0;
+
+	/** A sidewalk with its curb and gutter, or a raised median: it stands over what lies beside it. */
+	bool IsKerb(const FSpan& S) { return S.Layer == EOsdsTileLayer::Concrete && S.Kind == EKind::Side; }
+	/** A road's flush edge or gravel shoulder, or the verge past it. */
+	bool IsFlush(const FSpan& S) { return S.Layer == EOsdsTileLayer::Asphalt && (S.Kind == EKind::Side || S.Kind == EKind::Grade); }
 
 	// All geometry below is Tile-local cm. Keep numerical tolerances well below a render float's ULP.
 	constexpr double Eps = 1.e-5;
@@ -187,6 +202,7 @@ namespace
 		bool bDeck;
 		int32 Offset;
 		int32 Seen = 0;
+		uint8 Ends = 0; // a kerb's: bit K for the edge from corner K that is its strip's end. The builder closed it with an upright face.
 
 		FFace(const FOsdsMeshData& M, const int32* V, const FSpan& S, bool bBridge)
 			: P{ M.Positions[V[0]], M.Positions[V[1]], M.Positions[V[2]] }, Span(&S), bDeck(bBridge), Offset(M.Indices.Num())
@@ -400,15 +416,41 @@ namespace
 		}
 	};
 
+	/**
+	 * May a verge's outer edge be moved here? Not on a banked oval's own ground, where it is on the oval's one surface already.
+	 * That is asked at the place itself: bOneGround only says that the web resolves tracks and is true on every Tile, so as the
+	 * question it kept the join off in every town (Miami Beach, 2026-12-23: 74 of the 74 verge steps that could be compared had not moved).
+	 */
+	bool VergeMoves(const FOsdsRoadNetwork& Roads, const FFace& Source, FPoint P, bool bVerge)
+	{
+		return bVerge && Source.Span->Kind == EKind::Grade && !(Roads.bOneGround && Roads.OvalGround(P / 100.0) >= 0);
+	}
+
 	// The terrain at an exposed edge takes its exact height. Ease the surrounding fill back to
 	// the conditioned DEM within two grid cells, keeping the existing shared Seam samples.
-	double JoinHeight(FGrid& Grid, const FOsdsRoadNetwork& Roads, const FFace& Source, FPoint P, double Cell, double Side)
+	// So does a road's verge (EKind::Grade) at its outer edge, with bVerge. The builder laid that edge on its own ground, held
+	// some 8 cm under the paving; the ground beside it now goes up to the paving's edge. A sidewalk's back 4 cm from a verge's
+	// corner stood 24 cm over it, and the ground between was a wall (Alton Road, Miami Beach: 0.471 to 0.713 m).
+	// With EdgeBlend it passes smoothly from one edge's height to the next, and nothing beside a kerb's closed end climbs it.
+	double JoinHeight(FGrid& Grid, const FOsdsRoadNetwork& Roads, const FFace& Source, FPoint P, double Cell, double Side, const FParts& Parts)
 	{
 		double Z = Source.Height(P);
 		const bool bGround = Source.Span->Kind == EKind::Terrain;
 		const bool bRoad = Source.Span->Kind == EKind::Ribbon || Source.Span->Kind == EKind::Junction;
 		const bool bSeam = FMath::Min(FMath::Min(P.X, P.Y), FMath::Min(Side - P.X, Side - P.Y)) < Eps;
-		const double Reach = bGround && !bSeam ? 2.0 * Cell : (bRoad && !bSeam ? 200.0 : Eps); // approach length (estimate)
+		const bool bSoft = !bSeam && VergeMoves(Roads, Source, P, Parts.bVerge);
+		// A verge is 1.5 m wide. Under that it never sees its own road's edge, and paving further off leaves the ground room to rise.
+		constexpr double VergeReachCm = 140.0;
+		const double Reach = bGround && !bSeam ? 2.0 * Cell : (bRoad && !bSeam ? 200.0 : (bSoft ? VergeReachCm : Eps)); // approach length (estimate)
+		const bool bBlend = Parts.bBlend && !bSeam && (bGround || bSoft);
+		// A kerb's end has its own upright face, so the ground and the verge there stay down, and a road's flush edge never climbs
+		// a kerb at all: a sidewalk's end 5 cm inside an alley's edge pulled that edge up to the walk, 16 cm over half a metre.
+		constexpr double KerbCm = 5.0;
+		const bool bEdge = Parts.bBlend && Source.Span->Layer == EOsdsTileLayer::Asphalt && Source.Span->Kind == EKind::Side;
+		auto StaysDown = [&](const FFace& F, int32 I, double EdgeZ)
+		{
+			return (bEdge || bBlend) && IsKerb(*F.Span) && EdgeZ > Z + KerbCm && (bEdge || (F.Ends >> I & 1));
+		};
 		double Best = 0.0, Target = Z;
 		FPoint Edge = P;
 		const FSpan* Owner = nullptr;
@@ -429,8 +471,12 @@ namespace
 					const FPoint A = F.XY(I), D = F.XY(I+1) - A;
 					const double T = FMath::Clamp(FPoint::DotProduct(P - A, D) / FMath::Max(D.SizeSquared(), Eps * Eps), 0.0, 1.0);
 					const double Dist = (P - (A + D * T)).SizeSquared();
-					if (Dist >= Best || (F.Span == Source.Span && Dist > Eps * Eps)) continue;
-					Target = FMath::Lerp(F.P[I].Z, F.P[(I+1)%3].Z, T);
+					// Its own span, and for a verge a bridge's deck and the next Tile's lap (the ground here does not go up to that),
+					// count only where they touch the point.
+					if (Dist >= Best || ((F.Span == Source.Span || (bSoft && (F.bDeck || F.Span->bBeyond))) && Dist > Eps * Eps)) continue;
+					const double EdgeZ = FMath::Lerp(F.P[I].Z, F.P[(I+1)%3].Z, T);
+					if (StaysDown(F, I, EdgeZ)) continue;
+					Target = EdgeZ;
 					Owner = F.Span;
 					Edge = A + D * T;
 					Best = Dist;
@@ -438,7 +484,28 @@ namespace
 			});
 		}
 		if (!Owner) return Z;
-		if (Best <= Eps * Eps) return Target;
+		// Between a road's flush edge and a walk that ends close beside it the verge climbs at 1:4 (estimate), not in one wall along
+		// the edge. The walk's own back face shows there (ShowsBack).
+		double Bank = TNumericLimits<double>::Max();
+		if (bBlend && bSoft && IsKerb(*Owner))
+		{
+			double Near = FMath::Square(100.0);
+			Grid.Visit(FBox2d(P, P).ExpandBy(100.0), [&](const FFace& F)
+			{
+				if (F.bDeck || F.Span->bBeyond || F.Span->Layer != EOsdsTileLayer::Asphalt || F.Span->Kind != EKind::Side) return;
+				if (F.Box.ComputeSquaredDistanceToPoint(P) >= Near || FMath::Abs(F.Near(P) - Target) >= LevelCm) return;
+				for (int32 I = 0; I < 3; ++I)
+				{
+					const FPoint A = F.XY(I), D = F.XY(I+1) - A;
+					const double T = FMath::Clamp(FPoint::DotProduct(P - A, D) / FMath::Max(D.SizeSquared(), Eps * Eps), 0.0, 1.0);
+					const double Dist = (P - (A + D * T)).SizeSquared();
+					if (Dist >= Near) continue;
+					Near = Dist;
+					Bank = FMath::Lerp(F.P[I].Z, F.P[(I+1)%3].Z, T) + 0.25 * FMath::Sqrt(Dist);
+				}
+			});
+		}
+		if (Best <= Eps * Eps) return FMath::Min(Target, Bank);
 		// On a banked oval's ground every piece is on the oval's one surface already. Held to 8 % beside an edge it
 		// stood up to 16 cm off it where the bank rounds off (24 degrees into level over 4 m).
 		if (bRoad && Roads.bOneGround && Roads.Ribbons.IsValidIndex(Source.Span->Ribbon) && Roads.Ribbons[Source.Span->Ribbon].bOnOval
@@ -451,7 +518,66 @@ namespace
 			if (OvalW >= 0.999) return Z;
 		}
 		const double D = FMath::Sqrt(Best);
-		if (bGround && !bSeam && Z < Target)
+		if (bBlend)
+		{
+			// Every edge up to three times as far as the nearest has a say, less the farther it is. With the nearest alone, two
+			// points a hand apart took the heights of two edges: a wall in the open ground halfway between a road and a walk.
+			// Ground also looks for paving on its other side. One search serves both.
+			const double Near = FMath::Min(3.0 * D, Reach), Far = bGround ? Reach - D : 0.0;
+			if (Near > D + 0.1)
+			{
+				struct FFoot { FPoint Away; double Z, Long; }; // the nearest point of a face that counts here, and its height
+				TArray<FFoot, TInlineAllocator<64>> Feet;
+				const double Wide = FMath::Max(Near, Far);
+				Grid.Visit(FBox2d(P, P).ExpandBy(Wide), [&](const FFace& F)
+				{
+					if (F.bDeck || F.Box.ComputeSquaredDistanceToPoint(P) >= Wide * Wide) return;
+					if (bGround ? F.Span->bBeyond && !F.Span->bFloor
+						: F.Span->bBeyond || F.Span == Source.Span || FMath::Abs(F.Near(P) - Z) >= LevelCm) return;
+					double Least = Wide * Wide;
+					FFoot Foot{ FPoint::ZeroVector, 0.0, -1.0 };
+					for (int32 I = 0; I < 3; ++I)
+					{
+						const FPoint A = F.XY(I), Run = F.XY(I+1) - A;
+						const double T = FMath::Clamp(FPoint::DotProduct(P - A, Run) / FMath::Max(Run.SizeSquared(), Eps * Eps), 0.0, 1.0);
+						const FPoint Q = P - (A + Run * T);
+						if (Q.SizeSquared() >= Least) continue;
+						const double H = FMath::Lerp(F.P[I].Z, F.P[(I+1)%3].Z, T);
+						if (StaysDown(F, I, H)) continue;
+						Least = Q.SizeSquared();
+						Foot = { Q, H, FMath::Sqrt(Least) };
+					}
+					if (Foot.Long >= 0.0) Feet.Add(Foot);
+				});
+				double Sum = 0.0, Weights = 0.0;
+				for (const FFoot& Foot : Feet)
+				{
+					if (Foot.Long >= Near) continue;
+					const double W = FMath::Square(1.0 - FMath::Max(Foot.Long - D, 0.0) / (Near - D));
+					Sum += W * Foot.Z;
+					Weights += W;
+				}
+				if (Weights > 0.0) Target = Sum / Weights;
+				// Ground with paving on two opposite sides (a median, the gap beside a pit road). The builder lowered it to keep it under
+				// the paving; cut out of it, that would be a row of pits. It lies at most 5 % under the edges (estimate: a flush median's
+				// own drain). How far it is shut in comes and goes gradually: a yes or no here was a step of up to 18 cm.
+				if (bGround && Z < Target)
+				{
+					// Only paving on the far side of the nearest edge shuts it in. Asked by compass direction alone, a straight road did
+					// so by itself (its edge far to the left against its edge far to the right) and filled its own ditch in patches.
+					const FPoint Off = (P - Edge) / D;
+					double In = 0.0;
+					for (const FFoot& Foot : Feet)
+					{
+						if (Foot.Long >= Far || Foot.Long <= Eps || FMath::Abs(Foot.Z - Target) >= LevelCm) continue;
+						const double Room = FMath::Min((Far - Foot.Long) / (0.1 * Reach), 1.0);
+						In = FMath::Max(In, Room * FMath::Clamp((-FPoint::DotProduct(Foot.Away, Off) / Foot.Long - 0.4) / 0.2, 0.0, 1.0));
+					}
+					Z = FMath::Lerp(Z, FMath::Max(Z, Target - 0.05 * D), In);
+				}
+			}
+		}
+		else if (bGround && !bSeam && Z < Target)
 		{
 			// A narrow strip between two paved edges (a median, the gap beside a pit road). The builder lowered the ground
 			// there to keep it under the paving; cut out of it, that would be a row of pits. It runs from edge to edge,
@@ -479,17 +605,35 @@ namespace
 				Z = FMath::Max(Z, FMath::Lerp(Target, FarZ, D / (D + D2)) - 0.05 * FMath::Min(D, D2));
 			}
 		}
-		const double U = D / Reach;
+		// A verge fades as the ground beside it does, or the two part again half a metre from a walk.
+		const double U = D / (bSoft ? FMath::Max(2.0 * Cell, Reach) : Reach);
 		// Allow the existing shoulder's drainage and crown. Limit the residual correction on
 		// the first row, fading to the existing profile with zero derivative at the far end.
-		const double Rise = D * (bGround ? 0.25 : 0.08); // (estimate) 1:4 fill, 8% approach
-		return FMath::Lerp(FMath::Clamp(Z, Target - Rise, Target + Rise), Z, U * U * (3.0 - 2.0 * U));
+		const double Rise = D * (bGround || bSoft ? 0.25 : 0.08); // (estimate) 1:4 fill, 8% approach
+		return FMath::Min(FMath::Lerp(FMath::Clamp(Z, Target - Rise, Target + Rise), Z, U * U * (3.0 - 2.0 * U)), Bank);
 	}
 
 	// A cutter can end halfway along a surviving edge. Insert its samples in order so
 	// a crown or bank break between the two ends cannot leave a vertical crack.
-	void Stitch(FOsdsTileBuild& B, FGrid& Grid, const FFace& F)
+	void Stitch(FOsdsTileBuild& B, FGrid& Grid, const FFace& F, bool bBlend)
 	{
+		// Corner J of Other lies on edge K of F, at another height. Is there an upright face between the two (a kerb's end, or a walk's
+		// back beside a flush edge)? Then they are not one edge: joined, the lower one would climb the kerb.
+		auto Faced = [&F](int32 K, const FFace& Other, int32 J)
+		{
+			const bool bKerb = IsKerb(*F.Span);
+			if (bKerb == IsKerb(*Other.Span)) return false;
+			const FSpan& Low = bKerb ? *Other.Span : *F.Span;
+			if (IsFlush(Low)) return true;
+			if (Low.Kind != EKind::Terrain) return false;
+			if (bKerb) return (F.Ends >> K & 1) != 0;
+			const FPoint D = F.XY(K+1) - F.XY(K);
+			for (const int32 E : { J, (J + 2) % 3 })
+			{
+				if ((Other.Ends >> E & 1) && FMath::Abs(Cross(D, Other.XY(E == J ? J + 1 : E) - F.XY(K))) <= 1.e-3 * D.Size()) return true;
+			}
+			return false;
+		};
 		struct FKnot { double Along; FVector P; };
 		TArray<FKnot, TInlineAllocator<4>> Knots;
 		const FBox2d Box = F.Box.ExpandBy(Eps);
@@ -499,8 +643,9 @@ namespace
 			// The ground is never joined to a deck; pavement only to pavement on its own level.
 			const bool bGround = Other.Span->Kind == EKind::Terrain || F.Span->Kind == EKind::Terrain;
 			if (bGround && (Other.bDeck || F.bDeck)) return;
-			for (const FVector& P : Other.P)
+			for (int32 J = 0; J < 3; ++J)
 			{
+				const FVector& P = Other.P[J];
 				if (!Box.IsInsideOrOn(FPoint(P))) continue;
 				for (int32 K = 0; K < 3; ++K)
 				{
@@ -511,6 +656,7 @@ namespace
 					if (T <= 1.e-7 || T >= 1.0 - 1.e-7) continue;
 					const double H = FMath::Lerp(F.P[K].Z, F.P[(K+1)%3].Z, T);
 					if (FMath::Abs(P.Z - H) < 0.001 || (!bGround && (FMath::Abs(P.Z - H) >= LevelCm || !SameLevel(F, Other)))) continue;
+					if (bBlend && FMath::Abs(P.Z - H) > 1.0 && Faced(K, Other, J)) continue;
 					if (!Knots.ContainsByPredicate([&](const FKnot& Q) { return FPoint(Q.P).Equals(FPoint(P), Eps); }))
 						Knots.Add({ K + T, P });
 				}
@@ -852,6 +998,60 @@ namespace
 			return Covered(Mid + N * 5.0) && Covered(Mid - N * 5.0);
 		}
 
+		/** Does this part of a walk's back skirt stand over a road's flush edge or its verge? Elsewhere the ground comes up to the walk. */
+		bool ShowsBack(const FOsdsMeshData& M, const FSpan& S, const int32* V)
+		{
+			if (!Parts.bBlend || S.Layer != EOsdsTileLayer::Concrete || S.Columns != 2) return false;
+			const int32 Row = (FMath::Min3(V[0], V[1], V[2]) - S.FirstVertex) / 2;
+			if (Row < 0 || Row + 1 >= S.Rows) return false;
+			const FVector A = M.Positions[S.FirstVertex + 2 * Row], C = M.Positions[S.FirstVertex + 2 * Row + 2];
+			const FPoint Out = (FPoint(M.Positions[S.FirstVertex + 2 * Row + 1]) - FPoint(A)).GetSafeNormal(); // the foot is 2 cm further out
+			FBox2d Box(ForceInit);
+			Box += FPoint(A); Box += FPoint(C);
+			bool bShows = false;
+			Grid.Visit(Box.ExpandBy(1.5), [&](const FFace& F)
+			{
+				if (bShows || F.bDeck || F.Span->bBeyond || !IsFlush(*F.Span)) return;
+				for (const double T : { 0.02, 0.25, 0.5, 0.75, 0.98 })
+				{
+					const FVector Top = FMath::Lerp(A, C, T);
+					const FPoint P = FPoint(Top) + Out;
+					if (F.Weights(P).GetMin() < -1.e-6) continue;
+					const double Under = Top.Z - F.Near(P);
+					bShows |= Under > 1.0 && Under < LevelCm;
+				}
+			});
+			return bShows;
+		}
+
+		/** Which edges of a kerb's face are its strip's end. A built face knows by its rows, a cut one by the built face's edges. */
+		static uint8 EndsOf(const FSpan& S, const int32* V)
+		{
+			uint8 Ends = 0;
+			if (!IsKerb(S) || S.Columns <= 0 || S.Rows < 2) return Ends;
+			for (int32 K = 0; K < 3; ++K)
+			{
+				const int32 Row = (V[K] - S.FirstVertex) / S.Columns;
+				if (Row == (V[(K+1) % 3] - S.FirstVertex) / S.Columns && (Row == 0 || Row == S.Rows - 1)) Ends |= uint8(1 << K);
+			}
+			return Ends;
+		}
+		static uint8 EndsOf(const FFace& Made, const FFace& Source)
+		{
+			uint8 Ends = 0;
+			for (int32 K = 0; Source.Ends && K < 3; ++K)
+			{
+				if (!(Source.Ends >> K & 1)) continue;
+				const FPoint A = Source.XY(K), D = Source.XY(K+1) - A;
+				const double Tol = 1.e-3 * D.Size();
+				for (int32 I = 0; I < 3; ++I)
+				{
+					if (FMath::Abs(Cross(D, Made.XY(I) - A)) <= Tol && FMath::Abs(Cross(D, Made.XY(I+1) - A)) <= Tol) Ends |= uint8(1 << I);
+				}
+			}
+			return Ends;
+		}
+
 		void Resolve(const FSpan& S, const int32* Indices)
 		{
 			FOsdsMeshData& M = B.Layer(S.Layer);
@@ -888,11 +1088,12 @@ namespace
 					});
 					bOpenEnd = Incident == 1;
 				}
-				if (bDeck || bOpenEnd) M.Indices.Append(V, 3);
+				if (bDeck || bOpenEnd || ShowsBack(M, S, V)) M.Indices.Append(V, 3);
 				return;
 			}
 
-			const FFace Source(M, V, S, bDeck);
+			FFace Source(M, V, S, bDeck);
+			Source.Ends = EndsOf(S, V);
 			// Only faces that look up own ground. A curb's face, a fascia or a deck's underside
 			// (in plan a line, or wound the other way) stays as it was built.
 			if (Source.Area2() >= -Eps)
@@ -989,6 +1190,7 @@ namespace
 			for (const FPoly& Poly : Pieces)
 			{
 				TArray<int32, TInlineAllocator<8>> Ring;
+				bool bMoved = false; // a verge's piece that is no longer where the builder laid it
 				for (FPoint Q : Poly)
 				{
 					int32 OriginalId = INDEX_NONE;
@@ -1002,7 +1204,8 @@ namespace
 						}
 					}
 					const double Z = bPaint ? Painted[PieceIndex]->Height(Q) + S.LiftCm
-						: JoinHeight(Grid, B.Roads, Source, Q, Cell, B.TileSizeM * 100.0);
+						: JoinHeight(Grid, B.Roads, Source, Q, Cell, B.TileSizeM * 100.0, Parts);
+					bMoved |= FMath::Abs(Z - Source.Height(Q)) > 1.0 && VergeMoves(B.Roads, Source, Q, Parts.bVerge);
 					const int32 Id = Vertex(M, Source, V, FVector(Q, Z));
 					if (OriginalId != INDEX_NONE) GroundVertices[OriginalId] = Id;
 					Ring.Add(Id);
@@ -1011,10 +1214,14 @@ namespace
 				for (int32 J = 2; J < Ring.Num(); ++J)
 				{
 					const int32 Face[] = { Ring[0], Ring[J-1], Ring[J] };
-					const FFace Made(M, Face, S, bDeck);
+					FFace Made(M, Face, S, bDeck);
+					Made.Ends = EndsOf(Made, Source);
 					if (Made.Area2() >= -Eps) continue;
 					M.Indices.Append(Face, 3);
 					if (!bGround && !bPaint) Grid.Add(Made);
+					// Grass asks TerrainHeightAt, which knows the ground from before the cut here: a tuft on a verge that
+					// rose to a sidewalk would stand buried under it.
+					if (bMoved) B.PlantedTops.Add(Made.P[0] * 0.01, Made.P[1] * 0.01, Made.P[2] * 0.01);
 					if (bGround && (bTouch || Face[0] != V[0] || Face[1] != V[1] || Face[2] != V[2])) GroundCuts.Add(Made);
 				}
 			}
@@ -1123,7 +1330,8 @@ namespace
 		const double EaseSlope = 0.01 * OsdsTransitions::PavedJoins().MaxRolloverPct;
 		auto BlendFor = [EaseSlope](double StepCm) { return FMath::Max(200.0, StepCm / EaseSlope); };
 		auto ExtendFor = [&BlendFor](double StepCm) { return FMath::Clamp(2.0 * BlendFor(StepCm) - 100.0, 300.0, 3000.0); };
-		const double LimitMs = CVarLimit.GetValueOnAnyThread();
+		const float LimitM = CVarLimit.GetValueOnAnyThread();
+		const int64 LimitWork = LimitM > 0.f ? FMath::Max<int64>(1, static_cast<int64>(LimitM * 1.e6)) : 0;
 
 		struct FElem { int32 Span; int32 Cell; TArray<int32> Slots; TArray<FFace> Faces; FBox2d Box = FBox2d(ForceInit); double StepCm = 0.0; bool bInv = false; };
 		TArray<FElem> Elems;
@@ -1284,7 +1492,9 @@ namespace
 			OsdsPaveRegion::FIn In;
 			In.GapCm = GapCm;
 			In.SideCm = B.TileSizeM * 100.0;
-			In.LimitMs = LimitMs;
+			In.LimitWork = LimitWork;
+			// Refused, the pieces keep their steps (45 cm at the worst, Miami Beach): a short 30 % (estimate) is better to drive on than a wall.
+			In.MaxBend = 0.30;
 			double StepCm = 0.0;
 			for (int32 Id : Members) StepCm = FMath::Max(StepCm, Elems[Id].StepCm);
 			In.BlendCm = BlendFor(StepCm);
@@ -1330,8 +1540,8 @@ namespace
 				++Stats.Failed;
 				FBox2d Box(ForceInit);
 				for (int32 Id : Members) Box += Elems[Id].Box;
-				const FString& Line = B.SeamWebFailures.Add_GetRef(FString::Printf(TEXT("%s, %d pieces at %s"),
-					Out.Fail ? Out.Fail : TEXT("could not be meshed"), Members.Num(), *Place(B, Box.GetCenter())));
+				const FString& Line = B.SeamWebFailures.Add_GetRef(FString::Printf(TEXT("%s (step %.0f cm, bend %.0f %%), %d pieces at %s"),
+					Out.Fail ? Out.Fail : TEXT("could not be meshed"), StepCm, Out.WorstBend * 100.0, Members.Num(), *Place(B, Box.GetCenter())));
 				UE_LOG(LogTemp, Warning, TEXT("SeamWeb Tile %d_%d: a paved region keeps its old pieces: %s"), B.Tile.X, B.Tile.Y, *Line);
 				continue;
 			}
@@ -1591,7 +1801,27 @@ bool FGround::Height(int32 Cell, FVector2d P, double& OutM) const
 		OutM = T.A.Z + U * (T.B.Z - T.A.Z) + V * (T.C.Z - T.A.Z);
 		return true;
 	}
-	return false;
+	// On no face: the border of a cut cell is no hole. Only a question in a cut cell that found nothing pays for this.
+	double Best = NearM;
+	bool bFound = false;
+	for (auto It = Cells.CreateConstKeyIterator(Cell); It && NearM > 0.0; ++It)
+	{
+		const FTriangle& T = It.Value();
+		const FVector3f Corners[] = { T.A, T.B, T.C };
+		for (int32 K = 0; K < 3; ++K)
+		{
+			const FVector3f& From = Corners[K];
+			const FVector3f& To = Corners[(K + 1) % 3];
+			const FPoint At(From.X, From.Y), D(To.X - From.X, To.Y - From.Y);
+			const double S = FMath::Clamp(FPoint::DotProduct(P - At, D) / FMath::Max(D.SizeSquared(), 1.e-12), 0.0, 1.0);
+			const double Off = FPoint::Distance(P, At + D * S);
+			if (Off >= Best) continue;
+			Best = Off;
+			bFound = true;
+			OutM = From.Z + S * (To.Z - From.Z);
+		}
+	}
+	return bFound;
 }
 
 void Apply(FOsdsTileBuild& B, FInputs& Inputs)
@@ -1637,7 +1867,11 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 	Inputs.Spans.StableSort([&](const FSpan& A, const FSpan& C)
 	{
 		const int32 ScoreA = Rules.Score(A, B.Roads), ScoreC = Rules.Score(C, B.Roads);
-		return ScoreA != ScoreC ? ScoreA > ScoreC : IsLap(A) && !IsLap(C);
+		if (ScoreA != ScoreC) return ScoreA > ScoreC;
+		if (IsLap(A) != IsLap(C)) return IsLap(A);
+		// A walk before a flush edge, whichever road was built first. The other way round the walk was cut back 5 cm and sank to
+		// the edge, and its end face stayed standing alone.
+		return Parts.bBlend && IsKerb(A) && !IsKerb(C);
 	});
 
 	// The asphalt shader bites up to 12 cm out of its outer edge (#129). The ground now
@@ -1722,7 +1956,7 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 	for (const FFace& F : Web.Grid.Faces)
 	{
 		if (F.Span->bBeyond) continue; // not drawn here
-		Stitch(B, Web.Grid, F);
+		Stitch(B, Web.Grid, F, Parts.bBlend);
 		// The faces a stitch adds are parts of F, so they are what F is.
 		FWeb::FTypes& T = Web.Types[static_cast<int32>(F.Span->Layer)];
 		if (!T.bOn) continue;
@@ -1732,6 +1966,7 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 	if ((!Web.GroundCuts.IsEmpty() || !Web.GroundUnder.IsEmpty()) && B.TerrainN > 0)
 	{
 		TSharedRef<FGround, ESPMode::ThreadSafe> Patch = MakeShared<FGround, ESPMode::ThreadSafe>();
+		if (CVarGroundNear.GetValueOnAnyThread() == 0) Patch->NearM = 0.0;
 		auto Keep = [&](int32 I)
 		{
 			const FVector A = Terrain.Positions[Terrain.Indices[I]] * 0.01;

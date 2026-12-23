@@ -1,6 +1,8 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Misc/AutomationTest.h"
+#include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInterface.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -31,6 +33,19 @@ bool FOsdsLowBeamPatternTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("under 1 % high above the road"), Relative(5.0, 0.0) < 0.01 && Relative(5.0, 10.0) < 0.01);
 	// The foreground is dimmer than the throw, so the near road does not dazzle the driver.
 	TestTrue(TEXT("foreground dimmer than the hot spot"), Relative(-15.0, 0.0) < 0.5 * Relative(-1.4, 2.5));
+	// On a flat road 0.6 m under the lamp, lux = I sin^3 / h^2: 3.4 m ahead against 11.4 m ahead.
+	auto RoadLux = [](double DownDeg, bool bEven) { return 15000.0 * Relative(-DownDeg, 0.0, bEven) * FMath::Pow(FMath::Sin(FMath::DegreesToRadians(DownDeg)), 3.0) / 0.36; };
+	TestTrue(TEXT("the near road does not burn out: under 5 times the road 11 m ahead"), RoadLux(10.0, true) < 5.0 * RoadLux(3.0, true));
+	TestTrue(TEXT("... which it did before"), RoadLux(10.0, false) > 5.0 * RoadLux(3.0, false));
+	TestTrue(TEXT("the far road keeps its light"), Relative(-2.0, 0.0, true) == Relative(-2.0, 0.0, false));
+	TestNotNull(TEXT("osds.Lamps.EvenRoad exists"), IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Lamps.EvenRoad")));
+	// The switch sets this parameter on the lamp's material. A packaged game loads a saved copy (OsdsBuildWorldMaterials):
+	// one saved before 4.4 has no such parameter, and the old beam stays. None is made where nothing can be drawn.
+	if (const UMaterialInterface* Beam = OsdsLowBeamPattern::Get())
+	{
+		float Even = -1.f;
+		TestTrue(TEXT("the beam's material has EvenRoad, on"), Beam->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("EvenRoad")), Even) && Even == 1.f);
+	}
 	return true;
 }
 

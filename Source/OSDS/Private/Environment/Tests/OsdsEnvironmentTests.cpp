@@ -14,6 +14,7 @@
 #include "Environment/OsdsPerfSampler.h"
 #include "Environment/OsdsSolarPosition.h"
 #include "Environment/OsdsWeather.h"
+#include "Gameplay/OsdsTrackLights.h"
 #include "Misc/AutomationTest.h"
 #include "OsdsUpscaler.h"
 
@@ -454,6 +455,7 @@ bool FOsdsSkyActorTest::RunTest(const FString&)
 		const IConsoleVariable* ShadowCVar = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Look.ShadowContrast"));
 		TestTrue(TEXT("shadow contrast setting exists"), ShadowCVar != nullptr);
 		if (ShadowCVar) { TestEqual(TEXT("daylight shadow contrast"), Day.LocalExposureShadowContrastScale, ShadowCVar->GetFloat(), 1e-3f); }
+		TestFalse(TEXT("noon needs no MegaLights"), Env->IsSkyDarkForLamps());
 		TestEqual(TEXT("daylight exposure bias"), Day.AutoExposureBias, Env->ExposureCompensation + Env->DaylightCompensation);
 
 		// The level's own sun is turned off, the environment's stays on; a level-scoped pass does the same.
@@ -472,6 +474,16 @@ bool FOsdsSkyActorTest::RunTest(const FString&)
 		TestEqual(TEXT("night white balance"), Night.WhiteTemp, 6500.0f);
 		TestEqual(TEXT("night shadow contrast"), Night.LocalExposureShadowContrastScale, 0.7f);
 		TestEqual(TEXT("night exposure bias"), Night.AutoExposureBias, Env->ExposureCompensation);
+
+		// Under an oval's floodlights the eye closes, but the sky is as dark: MegaLights must stay on, for that is where the
+		// most lamps are.
+		TestTrue(TEXT("a moonlit night is dark enough for MegaLights"), Env->IsSkyDarkForLamps());
+		const bool bMegaBefore = Night.bMegaLights;
+		Env->SetArtificialIlluminanceLux(OsdsTrackLights::AdaptLux);
+		TestTrue(FString::Printf(TEXT("floodlit reference EV100 %.2f is past the limit of 6"), Env->GetReferenceEV100()), Env->GetReferenceEV100() > 6.0f);
+		TestTrue(TEXT("a floodlit oval at night still wants MegaLights"), Env->IsSkyDarkForLamps());
+		TestTrue(TEXT("and the floodlights do not switch them"), Env->Camera->Settings.bMegaLights == bMegaBefore);
+		Env->SetArtificialIlluminanceLux(0.0);
 	}
 
 	GEngine->DestroyWorldContext(World);

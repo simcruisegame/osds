@@ -2,6 +2,7 @@
 
 #include "World/OsdsTrees.h"
 #include "World/OsdsHitch.h"
+#include "World/OsdsWind.h"
 #include "Rendering/OsdsShaderSafety.h"
 #include "Environment/OsdsEnvironment.h"
 #include "Environment/OsdsEnvironmentSubsystem.h"
@@ -18,6 +19,7 @@
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
+#include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionConstant.h"
@@ -26,7 +28,6 @@
 #include "Materials/MaterialExpressionLocalPosition.h"
 #include "Materials/MaterialExpressionTransform.h"
 #include "Materials/MaterialExpressionCameraPositionWS.h"
-#include "Materials/MaterialExpressionDistance.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
 #include "Materials/MaterialExpressionShadowReplace.h"
 #include "Materials/MaterialExpressionScalarParameter.h"
@@ -39,12 +40,14 @@
 #include "Materials/MaterialExpressionVertexInterpolator.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Presentation/OsdsGltfModel.h"
 #include "Knowledge/OsdsClimate.h"
 #include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsCellContext.h"
 #include "World/OsdsGeo.h"
+#include "World/OsdsLots.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTileDetail.h"
@@ -69,18 +72,45 @@ namespace
 	TAutoConsoleVariable<float> CVarTreeDetail(TEXT("osds.Trees.Detail"), 0.5f, // 1 cost 2.4 ms p95 on the Dragon at High and looked the same
 		TEXT("Scales the distances (33 m, 92 m) at which tree crowns change to fewer leaf cards; below 1 draws fewer triangles. 0.3 to 1.5, read when the trees load."));
 
+	TAutoConsoleVariable<int32> CVarTreeSteps(TEXT("osds.Start.TreeSteps"), 1,
+		TEXT("1: a place's near tree models load off the game thread and are built one a frame, and the start waits for them; 0: all in one frame, as in 4.3. Read at the start of a place."));
 	TAutoConsoleVariable<int32> CVarTreeModels(TEXT("osds.Trees.Models"), 2,
 		TEXT("CARLA tree models as the near trees: 0 none (our own trees only), 1 in place of the nearest level (about 16 m), 2 (default) of the two nearest (about 46 m). Read when the trees load."));
 
-	float LodSwitch(int32 i) { return LodSwitchCm[i] * FMath::Clamp(CVarTreeDetail.GetValueOnGameThread(), 0.3f, 1.5f); }
+	TAutoConsoleVariable<int32> CVarOne(TEXT("osds.Trees.One"), 1,
+		TEXT("1: a tree is one shape, our far crown, at every distance: it never changes on the way to it. 2: the same with the leaves as large and the trunk as thin as our far trees always had, about half the triangles (to compare the cost). 0: a near model or nearer levels take over close by (osds.Trees.Models, Detail, WholeFade, StickyM and StickyOutM only matter then). Read when the trees load."));
+
+	TAutoConsoleVariable<int32> CVarFarShadows(TEXT("osds.Trees.FarShadows"), 1,
+		TEXT("1 (default): trees past 92 m cast shadows on the Ultra preset; 0: never (read when the trees load)."));
+
+	/** How often the trees look round (s). */
+	constexpr float TreeTickS = 0.5f;
+	TAutoConsoleVariable<int32> CVarWholeFade(TEXT("osds.Trees.WholeFade"), 1,
+		TEXT("1: when a tree changes to its nearer or farther level, one of the two is always drawn whole; 0: they share the pixels, and the tree is half see-through on the way. Read when the trees load."));
+
+	TAutoConsoleVariable<int32> CVarSticky(TEXT("osds.Trees.Sticky"), 1,
+		TEXT("1: trees stay: both levels keep the same distances at every view distance setting, a tree changes farther out going away than coming near, and new neighbours do not rebuild trees that stay the same; 0: as before. Read when the trees load."));
+	TAutoConsoleVariable<float> CVarStickyM(TEXT("osds.Trees.StickyM"), 6.f,
+		TEXT("How far the eye moves (m) before any tree may change back: 0 none. 0 to 20, read when the trees load (osds.Trees.Sticky)."));
+	TAutoConsoleVariable<float> CVarStickyOutM(TEXT("osds.Trees.StickyOutM"), 5.f,
+		TEXT("How much farther out (m) trees change with osds.Trees.Sticky. 5: coming near, they take their near shape where they did before; more: farther off, and dearer; 0 is the cheapest. 0 to 20, read when the trees load."));
+
+	/** r.ViewDistanceScale as the engine takes it: every instance draw distance is multiplied by it (Ultra 0.85, High 0.8, Medium 0.6, Low 0.4). */
+	float ViewScaleNow()
+	{
+		static const IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ViewDistanceScale"));
+		return Var ? Var->GetFloat() : 1.f;
+	}
 }
 
 namespace
 {
 	// The detail levels cross-fade over a band of distance instead of switching: a level fades
 	// out (pixel shown while n < w) as the next fades in (shown while 1 - n < w) with the same
-	// screen noise n, so every pixel shows exactly one level. Depth is the tree's distance (one
-	// value for the whole tree and both levels), not the pixel's. Shadows keep the whole mask
+	// screen noise n. With osds.Trees.WholeFade the next level is whole before the old one starts to go
+	// (AOsdsTrees::LevelFade sets the two bands); at 0 every pixel shows exactly one level. Depth is the tree's distance (one
+	// value for the whole tree and both levels), not the pixel's, and measured from the kept eye
+	// (AOsdsTrees::FollowEye). Shadows keep the whole mask
 	// (the rings' own draw distances switch them).
 	const TCHAR* FadeCode = TEXT(R"HLSL(
 float fin = FadeIn > 0.0 ? saturate((Depth - (FadeIn - BandIn)) / max(2.0 * BandIn, 1.0)) : 1.0;
@@ -119,7 +149,7 @@ float3 c = t.rgb * Tint.rgb * Crown * lerp(1.0 - Inner, 1.0, shell * shell);
 // A whole crown is greyer than the one leaf its colour was measured on: the cuticles mirror the pale sky, and twigs,
 // dust and old leaves mix in. A sixth less colour (estimate, by eye; a crown measured 0.65 saturated on the screen).
 c = lerp(dot(c, float3(0.2126, 0.7152, 0.0722)).xxx, c, 0.83);
-Sss = c * float3(0.56, 0.62, 0.32); // light through a leaf, yellow-green; a clump of leaves passes less than one (estimate)
+Sss = c * (Through.w > 0.5 ? Through.rgb * Lit : float3(0.56, 0.62, 0.32)); // light through a leaf (OsdsWind::LeafThrough); 0: as before, an estimate
 // Under its own crown a leaf still sees a good part of the sky through the gaps; the screen-space light pass
 // takes the crown for a solid and left it black (Tail of the Dragon, 2026-12-15). A share of the sky light
 // itself, so it is blue by day, warm at dusk and dark at night.
@@ -169,7 +199,7 @@ float3 leaf = T.rgb * Tint.rgb;
 leaf *= min(1.0, 1.5 * dot(Mean.rgb, LumaW) / max(dot(leaf, LumaW), 0.0001));
 float3 c = lerp(Mean.rgb, leaf, 0.67) * Crown * lerp(1.0 - Inner, 1.0, shell * shell);
 c = lerp(dot(c, LumaW).xxx, c, 0.83);
-Sss = c * float3(0.56, 0.62, 0.32);
+Sss = c * (Through.w > 0.5 ? Through.rgb * Lit : float3(0.56, 0.62, 0.32));
 SkyFill = c * MaterialExpressionSkyLightEnvMapSample(float3(0.0, 0.0, 1.0), 1.0) * SkyShare * lerp(0.55, 1.0, shell);
 Roughness = 0.8;
 float3 outw = OutW / max(length(OutW), 0.001);
@@ -229,8 +259,8 @@ return b;
 		return E;
 	}
 
-	/** The cross-fade's inputs: the tree's distance and the level's band (cm; FadeIn 0: no fade in). */
-	void AddFadeInputs(UMaterial* Material, UMaterialExpressionCustom* Custom, bool bModel)
+	/** The cross-fade's inputs: the tree's distance (returned) and the level's band (cm; FadeIn 0: no fade in). */
+	UMaterialExpression* AddFadeInputs(UMaterial* Material, UMaterialExpressionCustom* Custom, bool bModel)
 	{
 		// The tree's distance from the camera: its bounds centre (FadeCentre, in the mesh's own
 		// space, the same for all three levels of a species) to the camera, radial, as the GPU's
@@ -245,9 +275,19 @@ return b;
 		ToWorld->TransformSourceType = TRANSFORMPOSSOURCE_Local;
 		ToWorld->TransformType = TRANSFORMPOSSOURCE_World;
 		ToWorld->Input.Connect(0, Centre);
-		UMaterialExpressionDistance* Dist = AddExpression<UMaterialExpressionDistance>(Material);
-		Dist->A.Connect(0, ToWorld);
-		Dist->B.Connect(0, AddExpression<UMaterialExpressionCameraPositionWS>(Material));
+		// KeptEye: from the camera to the point the levels are measured from (cm; 0: the camera itself).
+		UMaterialExpressionVectorParameter* Kept = AddExpression<UMaterialExpressionVectorParameter>(Material);
+		Kept->ParameterName = TEXT("KeptEye");
+		Kept->DefaultValue = FLinearColor(0.f, 0.f, 0.f, 0.f);
+		UMaterialExpressionCustom* Dist = AddExpression<UMaterialExpressionCustom>(Material);
+		Dist->Description = TEXT("Tree distance");
+		Dist->Inputs.Reset();
+		Dist->OutputType = CMOT_Float1;
+		Dist->Code = TEXT("return length(Tree - Eye - Kept);");
+		AddInput(Dist, TEXT("Tree"), ToWorld);
+		AddInput(Dist, TEXT("Eye"), AddExpression<UMaterialExpressionCameraPositionWS>(Material));
+		AddInput(Dist, TEXT("Kept"), Kept);
+		Dist->RebuildOutputs();
 		UMaterialExpressionVertexInterpolator* PerTree = AddExpression<UMaterialExpressionVertexInterpolator>(Material);
 		PerTree->Input.Connect(0, Dist);
 		AddInput(Custom, TEXT("Depth"), bModel ? NaniteOr(Material, PerTree, Dist) : PerTree);
@@ -255,6 +295,7 @@ return b;
 		AddInput(Custom, TEXT("BandIn"), ScalarParam(Material, TEXT("BandIn"), 0.f));
 		AddInput(Custom, TEXT("FadeOut"), ScalarParam(Material, TEXT("FadeOut"), 1.0e9f));
 		AddInput(Custom, TEXT("BandOut"), ScalarParam(Material, TEXT("BandOut"), 1.f));
+		return Dist;
 	}
 
 	/** Main passes take the faded mask, shadow passes the whole one. */
@@ -313,10 +354,27 @@ return b;
 		return ToWorld;
 	}
 
-	// Sway of the crowns in the wind. Every figure in the shader is a look-development estimate, not a
+	/** A vector of the mesh's own space, turned and scaled as the tree is. */
+	UMaterialExpression* AxisInWorld(UMaterial* Material, UMaterialExpression* Axis)
+	{
+		UMaterialExpressionTransform* ToWorld = AddExpression<UMaterialExpressionTransform>(Material);
+		ToWorld->TransformSourceType = TRANSFORMSOURCE_Local;
+		ToWorld->TransformType = TRANSFORM_World;
+		ToWorld->Input.Connect(0, Axis);
+		return ToWorld;
+	}
+
+	UMaterialExpression* AxisInWorld(UMaterial* Material, const FLinearColor& Axis)
+	{
+		UMaterialExpressionConstant3Vector* C = AddExpression<UMaterialExpressionConstant3Vector>(Material);
+		C->Constant = Axis;
+		return AxisInWorld(Material, C);
+	}
+
+	// The wind of OsdsWind (WindNow.w over 0); at 0 the sway as before. Every figure in the old part is a look-development estimate, not a
 	// measurement of tree motion: full bend at 8.5 m above the foot, growing with height squared; bend
 	// 0.66 cm per (m/s)^2 of wind, at most 55 cm; gusts at 1.55 and 3.3 rad/s, out of step from tree to tree.
-	void AddWindOffset(UMaterial* Material)
+	void AddWindOffset(UMaterial* Material, bool bLeaf)
 	{
 		auto* Wind = AddExpression<UMaterialExpressionVectorParameter>(Material);
 		Wind->ParameterName = TEXT("TreeWind");
@@ -330,19 +388,45 @@ return b;
 		auto* Offset = AddExpression<UMaterialExpressionCustom>(Material);
 		Offset->Description = TEXT("Tree wind");
 		Offset->OutputType = CMOT_Float3;
-		Offset->Code = TEXT(R"HLSL(
+		Offset->Code = OsdsWind::TreeCode() + TEXT(R"HLSL(
 float h = saturate(Rel.z / 850.0);
 float phase = dot(OriginWS.xy, float2(0.0017, 0.0023));
 float gust = 0.64 + 0.26 * sin(T * 1.55 + phase) + 0.10 * sin(T * 3.3 - phase);
 float bend = min(Wind.z * Wind.z * 0.66, 55.0) * h * h * gust;
 return float3(Wind.xy * bend, 0.0);
 )HLSL");
+		Offset->Inputs.Reset();
 		AddInput(Offset, TEXT("Wind"), Wind);
 		AddInput(Offset, TEXT("OriginWS"), OriginWorld);
 		AddInput(Offset, TEXT("Rel"), FromOrigin(Material));
 		AddInput(Offset, TEXT("T"), AddExpression<UMaterialExpressionTime>(Material));
+		auto Vector = [Material](const TCHAR* Name, const FLinearColor& Default)
+		{
+			auto* P = AddExpression<UMaterialExpressionVectorParameter>(Material);
+			P->ParameterName = Name;
+			P->DefaultValue = Default;
+			return P;
+		};
+		AddInput(Offset, TEXT("Now"), Vector(TEXT("WindNow"), FLinearColor::Transparent), 5); // rgba
+		AddInput(Offset, TEXT("Field"), Vector(TEXT("WindField"), FLinearColor::Transparent), 5);
+		AddInput(Offset, TEXT("Frame"), Vector(TEXT("WindFrame"), FLinearColor::Transparent), 5);
+		auto* Bend = Vector(TEXT("WindBend"), FLinearColor::Transparent);
+		AddInput(Offset, TEXT("Bend"), Bend, 5);
+		AddInput(Offset, TEXT("Reach"), Vector(TEXT("WindReach"), FLinearColor(14400.f, 24000.f, 1.f, 0.f)));
+		AddInput(Offset, TEXT("Cam"), AddExpression<UMaterialExpressionCameraPositionWS>(Material));
+		AddInput(Offset, TEXT("Up"), AxisInWorld(Material, Vector(TEXT("TreeUnit"), FLinearColor(0.f, 0.f, 100.f, 0.f))));
+		auto* Leaf = AddExpression<UMaterialExpressionConstant>(Material);
+		Leaf->R = bLeaf ? 1.f : 0.f;
+		AddInput(Offset, TEXT("Leaf"), Leaf);
+		// 1 in the picture; in the shadow pass WindBend.w.
+		auto* One = AddExpression<UMaterialExpressionConstant>(Material);
+		One->R = 1.f;
+		auto* Live = AddExpression<UMaterialExpressionShadowReplace>(Material);
+		Live->Default.Connect(0, One);
+		Live->Shadow.Connect(4, Bend);
+		AddInput(Offset, TEXT("Live"), Live);
 		Offset->RebuildOutputs();
-		Material->MaxWorldPositionOffsetDisplacement = 55.0f;
+		Material->MaxWorldPositionOffsetDisplacement = OsdsWind::MaxOffsetCm;
 		Material->GetEditorOnlyData()->WorldPositionOffset.Connect(0, Offset);
 	}
 
@@ -521,7 +605,7 @@ UMaterial* AOsdsTrees::BuildLeafMaterial(UObject* Outer, FName Name, EObjectFlag
 	Custom->AdditionalOutputs.Add({ FName(TEXT("RawMask")), CMOT_Float1 });
 	Custom->AdditionalOutputs.Add({ FName(TEXT("SkyFill")), CMOT_Float3 });
 	Custom->AdditionalOutputs.Add({ FName(TEXT("Nrm")), CMOT_Float3 });
-	AddFadeInputs(Material, Custom, bModel);
+	UMaterialExpression* TreeDist = AddFadeInputs(Material, Custom, bModel);
 	AddInput(Custom, TEXT("UV"), AddExpression<UMaterialExpressionTextureCoordinate>(Material));
 	if (bModel) AddInput(Custom, TEXT("T"), SampleParam(Material, TEXT("Foliage"), false), 5); // RGBA
 	else AddInput(Custom, TEXT("Foliage"), TextureParam(Material, TEXT("Foliage")));
@@ -539,6 +623,34 @@ UMaterial* AOsdsTrees::BuildLeafMaterial(UObject* Outer, FName Name, EObjectFlag
 	CrownRadii->ParameterName = TEXT("CrownRadii");
 	CrownRadii->DefaultValue = FLinearColor(1.0e6f, 1.0e6f, 1.0e6f, 0.f); // no box: no darkening
 	AddInput(Custom, TEXT("CrownRadii"), CrownRadii);
+	{
+		// How much of the sun is left here in the crown, a vertex at a time.
+		UMaterialExpressionVectorParameter* Through = AddExpression<UMaterialExpressionVectorParameter>(Material);
+		Through->ParameterName = TEXT("LeafThrough");
+		Through->DefaultValue = FLinearColor::Transparent;
+		UMaterialExpressionVectorParameter* Shade = AddExpression<UMaterialExpressionVectorParameter>(Material);
+		Shade->ParameterName = TEXT("LeafShade");
+		Shade->DefaultValue = FLinearColor::Transparent;
+		UMaterialExpressionCustom* Lit = AddExpression<UMaterialExpressionCustom>(Material);
+		Lit->Description = TEXT("Sun left in the crown");
+		Lit->Inputs.Reset();
+		Lit->OutputType = CMOT_Float1;
+		Lit->Code = OsdsWind::CrownLightCode();
+		AddInput(Lit, TEXT("Through"), Through, 5);
+		AddInput(Lit, TEXT("Shade"), Shade);
+		AddInput(Lit, TEXT("LP"), AddExpression<UMaterialExpressionLocalPosition>(Material));
+		AddInput(Lit, TEXT("CrownCentre"), CrownCentre);
+		AddInput(Lit, TEXT("CrownRadii"), CrownRadii);
+		AddInput(Lit, TEXT("AX"), AxisInWorld(Material, FLinearColor(1.f, 0.f, 0.f)));
+		AddInput(Lit, TEXT("AY"), AxisInWorld(Material, FLinearColor(0.f, 1.f, 0.f)));
+		AddInput(Lit, TEXT("AZ"), AxisInWorld(Material, FLinearColor(0.f, 0.f, 1.f)));
+		AddInput(Lit, TEXT("Dist"), TreeDist);
+		Lit->RebuildOutputs();
+		UMaterialExpressionVertexInterpolator* PerVertex = AddExpression<UMaterialExpressionVertexInterpolator>(Material);
+		PerVertex->Input.Connect(0, Lit);
+		AddInput(Custom, TEXT("Lit"), bModel ? NaniteOr(Material, PerVertex, Lit) : PerVertex); // as the distance
+		AddInput(Custom, TEXT("Through"), Through, 5);
+	}
 	if (bModel)
 	{
 		// Out from the crown's middle, in the world: the gradient of the crown's ellipsoid.
@@ -572,7 +684,7 @@ UMaterial* AOsdsTrees::BuildLeafMaterial(UObject* Outer, FName Name, EObjectFlag
 	UMaterialExpressionConstant* Spec = AddExpression<UMaterialExpressionConstant>(Material);
 	Spec->R = 0.15f;
 	Material->GetEditorOnlyData()->Specular.Connect(0, Spec);
-	AddWindOffset(Material);
+	AddWindOffset(Material, true);
 	Material->PreEditChange(nullptr);
 	OsdsShaderSafety::PatchForRayTracing(Material);
 	Material->PostEditChange();
@@ -609,14 +721,23 @@ UMaterial* AOsdsTrees::BuildBarkMaterial(UObject* Outer, FName Name, EObjectFlag
 	}
 	else AddInput(Custom, TEXT("Bark"), TextureParam(Material, TEXT("Bark")));
 	AddInput(Custom, TEXT("SkyShare"), ScalarParam(Material, TEXT("SkyShare"), 0.3f)); // estimate
-	AddInput(Custom, TEXT("Rel"), FromOrigin(Material));
+	UMaterialExpression* Rel = FromOrigin(Material);
+	if (!bModel)
+	{
+		// The place on the still tree, from the vertex: the pixel's own has the sway in it, and the bark, wrapped round
+		// the still axis, slid over a trunk that had left it. (The models' bark reads only its height.)
+		UMaterialExpressionVertexInterpolator* Still = AddExpression<UMaterialExpressionVertexInterpolator>(Material);
+		Still->Input.Connect(0, Rel);
+		Rel = Still;
+	}
+	AddInput(Custom, TEXT("Rel"), Rel);
 	AddInput(Custom, TEXT("Foot"), ScalarParam(Material, TEXT("Foot"), 0.35f));
 	Custom->RebuildOutputs();
 	Material->GetEditorOnlyData()->BaseColor.Connect(0, Custom);
 	Material->GetEditorOnlyData()->Roughness.Connect(1, Custom);
 	Material->GetEditorOnlyData()->OpacityMask.Connect(0, FadeOrShadow(Material, Custom, 2, nullptr, 0));
 	Material->GetEditorOnlyData()->EmissiveColor.Connect(3, Custom);
-	AddWindOffset(Material);
+	AddWindOffset(Material, false);
 	Material->PreEditChange(nullptr);
 	OsdsShaderSafety::PatchForRayTracing(Material);
 	Material->PostEditChange();
@@ -722,24 +843,28 @@ double AOsdsTrees::ConiferShare(double LatDeg, double LonDeg, double ElevationM)
 AOsdsTrees::AOsdsTrees()
 {
 	PrimaryActorTick.bCanEverTick = true;
-	PrimaryActorTick.TickInterval = 0.5f;
+	PrimaryActorTick.TickInterval = TreeTickS;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
 
 void AOsdsTrees::BeginPlay()
 {
 	Super::BeginPlay();
+	PostTickHandle = FWorldDelegates::OnWorldPostActorTick.AddUObject(this, &AOsdsTrees::KeepEye);
 }
 
 void AOsdsTrees::EndPlay(const EEndPlayReason::Type Reason)
 {
 	Fetches.Reset();
+	FWorldDelegates::OnWorldPostActorTick.Remove(PostTickHandle);
 	Super::EndPlay(Reason);
 }
 
 bool AOsdsTrees::BuildMeshes()
 {
+	OSDS_HITCH_SCOPE("tree meshes");
 	bMeshesTried = true;
+	Levels = MakeLevels(CVarTreeDetail.GetValueOnGameThread(), ViewScaleNow(), CVarStickyM.GetValueOnGameThread(), CVarStickyOutM.GetValueOnGameThread(), CVarWholeFade.GetValueOnGameThread() != 0, CVarSticky.GetValueOnGameThread() != 0, CVarOne.GetValueOnGameThread() != 0);
 	UMaterialInterface* LeafBase = nullptr;
 	UMaterialInterface* BarkBase = nullptr;
 #if WITH_EDITOR
@@ -798,8 +923,32 @@ bool AOsdsTrees::BuildMeshes()
 		FParse::Value(FCommandLine::Get(), TEXT("OsdsLeafOff="), Force);
 		const float Share = OsdsClimate::LeafOffShare(OsdsClimate::KoppenAt(Lat, Lon), OsdsClimate::LatitudeBandFact(Lat), Lat, OsdsCellContext::CurrentMonth());
 		bLeafOff = Force >= 0 ? Force > 0 : Share >= 0.5f;
+		LeafTurning = bLeafOff ? 0.f : FMath::Clamp(2.f * Share, 0.f, 1.f); // half the leaves gone: those that hang are all old, or all new
+		bLeafYoung = (Lat >= 0.0) == (OsdsCellContext::CurrentMonth() <= 6);
 		UE_LOG(LogOsdsTrees, Display, TEXT("Broadleaf leaf-off share %.2f at %.3f, %.3f month %d: %s"), Share, Lat, Lon, OsdsCellContext::CurrentMonth(), bLeafOff ? TEXT("bare") : TEXT("in leaf"));
 	}
+	// The leaf normals lean out from the crown's middle (35 % of the way, on top of each clump's own rounding), so a
+	// crown is lit as one mass of clumps, brighter on its sunny side and darker under it, not as flat cards each lit alike.
+	// Leaves are every part after the wood; their box is returned.
+	auto LeanOut = [](TArray<FOsdsMeshData>& Parts) -> FBox
+	{
+		FBox Box(ForceInit);
+		for (int32 p = 1; p < Parts.Num(); ++p) for (const FVector& P : Parts[p].Positions) Box += P;
+		if (!Box.IsValid) return Box;
+		const FVector Mid = Box.GetCenter(), Half = Box.GetExtent().ComponentMax(FVector(1.0));
+		for (int32 p = 1; p < Parts.Num(); ++p)
+		{
+			FOsdsMeshData& Leaves = Parts[p];
+			for (int32 v = 0; v < Leaves.Positions.Num(); ++v)
+			{
+				const FVector Out = ((Leaves.Positions[v] - Mid) / (Half * Half)).GetSafeNormal(); // the box's ellipsoid
+				if (Out.IsNearlyZero() || !Leaves.Normals.IsValidIndex(v)) continue;
+				// The cards' own normals round each clump of leaves (lab/tree_crowns.py); part of the way out from the crown.
+				Leaves.Normals[v] = FMath::Lerp(Leaves.Normals[v], Out, 0.35).GetSafeNormal();
+			}
+		}
+		return Box;
+	};
 	const TCHAR* Species[2] = { TEXT("leaf"), TEXT("pine") };
 	const TCHAR* Art[2] = { bLeafOff ? TEXT("twig") : TEXT("leaf"), TEXT("pine") };
 	for (int32 S = 0; S < 2; ++S)
@@ -818,8 +967,8 @@ bool AOsdsTrees::BuildMeshes()
 				if (Wt > 0.0) LeafMean[S] = Sum * static_cast<float>(1.0 / Wt) * LeafTint;
 			}
 		}
-		UMaterialInstanceDynamic* Spray = Leaf(*FString::Printf(TEXT("spray-%s.png"), Art[S]));
-		if (S == 0 && bLeafOff) Spray->SetVectorParameterValue(TEXT("Tint"), FLinearColor(1.f, 1.f, 1.05f));
+		UMaterialInstanceDynamic* Spray = Levels.bOne ? nullptr : Leaf(*FString::Printf(TEXT("spray-%s.png"), Art[S])); // the nearest level's only
+		if (Spray && S == 0 && bLeafOff) Spray->SetVectorParameterValue(TEXT("Tint"), FLinearColor(1.f, 1.f, 1.05f));
 		for (int32 V = 0; V < CrownShapes; ++V)
 		{
 			const TCHAR* Shape = V == 0 ? TEXT("") : TEXT("-b");
@@ -827,6 +976,11 @@ bool AOsdsTrees::BuildMeshes()
 			TArray<UMaterialInstanceDynamic*> LevelMaterials;
 			for (int32 Level = 0; Level < 3; ++Level)
 			{
+				if (Levels.bOne && Level < 2)
+				{
+					Meshes.Add(nullptr);
+					continue;
+				}
 				// Level 0: the wood with its sprays plus the crown clusters; levels 1 and 2: one mesh of bark and crown.
 				TArray<FOsdsMeshData> Parts;
 				TArray<UMaterialInterface*> Slots;
@@ -852,52 +1006,31 @@ bool AOsdsTrees::BuildMeshes()
 				}
 				else
 				{
-					if (!LoadInto(FString::Printf(TEXT("crown-%s%s-%d.glb"), Species[S], Shape, Level))) return false;
+					// One shape: the far level's crown with leaves and a trunk that can stand beside the car; a bare broadleaf
+					// has limbs of its own, as whole twig pictures read as round discs close by (lab/tree_crowns.py).
+					const FString One = FString::Printf(TEXT("crown-%s%s-%s.glb"), Species[S], Shape, S == 0 && bLeafOff ? TEXT("bare") : TEXT("one"));
+					const bool bOneFile = Levels.bOne && CVarOne.GetValueOnGameThread() != 2 && FPaths::FileExists(TreeArt(One));
+					if (!LoadInto(bOneFile ? One : FString::Printf(TEXT("crown-%s%s-%d.glb"), Species[S], Shape, Level))) return false;
 					Slots = { Bark, Crown };
 				}
-				// This level's own instances of the materials: its cross-fade band (FadeCode).
+				// This level's own instances of the materials: ApplyDraw gives them its cross-fade (FadeCode).
+				for (UMaterialInterface*& M : Slots)
 				{
-					const float FadeIn[3] = { 0.f, LodSwitch(0), LodSwitch(1) };
-					static const float BandIn[3] = { 0.f, LodBandCm[0], LodBandCm[1] };
-					const float FadeOut[3] = { LodSwitch(0), LodSwitch(1), 55000.f };
-					static const float BandOut[3] = { LodBandCm[0], LodBandCm[1], 5000.f };
-					for (UMaterialInterface*& M : Slots)
-					{
-						// From the base material with the slot's overrides copied (its leaf texture and
-						// tint): an instance parented to another dynamic instance drew with the default
-						// texture and a solid mask (grey shards in the Dragon capture, 2026-11-14).
-						UMaterialInstanceDynamic* Src = Cast<UMaterialInstanceDynamic>(M);
-						UMaterialInstanceDynamic* L = UMaterialInstanceDynamic::Create(Src ? Src->GetMaterial() : M, this);
-						if (Src) L->CopyParameterOverrides(Src);
-						L->SetScalarParameterValue(TEXT("FadeIn"), FadeIn[Level]);
-						L->SetScalarParameterValue(TEXT("BandIn"), BandIn[Level]);
-						L->SetScalarParameterValue(TEXT("FadeOut"), FadeOut[Level]);
-						L->SetScalarParameterValue(TEXT("BandOut"), BandOut[Level]);
-						Materials.Add(L);
-						M = L;
-					}
+					// From the base material with the slot's overrides copied (its leaf texture and
+					// tint): an instance parented to another dynamic instance drew with the default
+					// texture and a solid mask (grey shards in the Dragon capture, 2026-11-14).
+					UMaterialInstanceDynamic* Src = Cast<UMaterialInstanceDynamic>(M);
+					UMaterialInstanceDynamic* L = UMaterialInstanceDynamic::Create(Src ? Src->GetMaterial() : M, this);
+					if (Src) L->CopyParameterOverrides(Src);
+					Materials.Add(L);
+					M = L;
 				}
 				Parts.SetNum(Slots.Num());
-				// The crown: this level's leaves (every part after the wood). Its box darkens the leaves
-				// inside it (CrownCentre, CrownRadii), and the leaf normals lean out from its middle
-				// (35 % of the way, on top of each clump's own rounding), so a crown is lit as one mass of
-				// clumps, brighter on its sunny side and darker under it, not as flat cards each lit alike.
-				FBox CrownBox(ForceInit);
-				for (int32 p = 1; p < Parts.Num(); ++p) for (const FVector& P : Parts[p].Positions) CrownBox += P;
-				if (CrownBox.IsValid && bCrownLook)
+				// The crown's box also darkens the leaves inside it (CrownCentre, CrownRadii).
+				const FBox CrownBox = bCrownLook ? LeanOut(Parts) : FBox(ForceInit);
+				if (CrownBox.IsValid)
 				{
 					const FVector Mid = CrownBox.GetCenter(), Half = CrownBox.GetExtent().ComponentMax(FVector(1.0));
-					for (int32 p = 1; p < Parts.Num(); ++p)
-					{
-						FOsdsMeshData& Leaves = Parts[p];
-						for (int32 v = 0; v < Leaves.Positions.Num(); ++v)
-						{
-							const FVector Out = ((Leaves.Positions[v] - Mid) / (Half * Half)).GetSafeNormal(); // the box's ellipsoid
-							if (Out.IsNearlyZero() || !Leaves.Normals.IsValidIndex(v)) continue;
-							// The cards' own normals round each clump of leaves (lab/tree_crowns.py); part of the way out from the crown.
-							Leaves.Normals[v] = FMath::Lerp(Leaves.Normals[v], Out, 0.35).GetSafeNormal();
-						}
-					}
 					for (UMaterialInterface* M : Slots)
 					{
 						UMaterialInstanceDynamic* L = Cast<UMaterialInstanceDynamic>(M);
@@ -932,9 +1065,10 @@ bool AOsdsTrees::BuildMeshes()
 			// and one distance in every level: the GPU's draw distances and the materials' fade
 			// (FadeCentre) both measure from it, and the two levels in a band add up to one tree.
 			FBox Union(ForceInit);
-			for (UStaticMesh* M : LevelMeshes) Union += M->GetBoundingBox();
+			for (UStaticMesh* M : LevelMeshes) if (M) Union += M->GetBoundingBox();
 			for (UStaticMesh* M : LevelMeshes)
 			{
+				if (!M) continue;
 				const FBox Own = M->GetBoundingBox();
 				M->SetPositiveBoundsExtension(Union.Max - Own.Max);
 				M->SetNegativeBoundsExtension(Own.Min - Union.Min);
@@ -947,6 +1081,11 @@ bool AOsdsTrees::BuildMeshes()
 			}
 			for (int32 Level = 0; Level < 3; ++Level)
 			{
+				if (!LevelMeshes[Level])
+				{
+					Rings.Add(nullptr);
+					continue;
+				}
 				UHierarchicalInstancedStaticMeshComponent* Ring = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
 				Ring->SetStaticMesh(LevelMeshes[Level]);
 				Ring->NumCustomDataFloats = bCrownLook ? 3 : 0; // the crown's colour
@@ -959,22 +1098,36 @@ bool AOsdsTrees::BuildMeshes()
 				// camera out, so near the car all three crowns stood on top of each other (three times
 				// the triangles, and the blobby low crown over the detailed one). Each ring starts where
 				// its fade in starts and ends where its fade out ends (one tree distance for both, see
-				// FadeCentre), so outside the bands one level draws; 50 cm spare for rounding.
-				constexpr float SpareCm = 50.f;
-				const int32 Near = Level == 0 ? 0 : FMath::RoundToInt(FMath::Max(0.f, LodSwitch(Level - 1) - LodBandCm[Level - 1] - SpareCm));
-				const int32 Far = Level == 2 ? 60000 : FMath::RoundToInt(LodSwitch(Level) + LodBandCm[Level] + SpareCm);
-				Ring->InstanceMinDrawDistance = Near;
-				Ring->SetCullDistances(Far, Far);
+				// FadeCentre), so outside the bands one level draws (LevelDraw).
+				ApplyDraw(Ring, LevelDraw(Level, 0, Levels));
+				KeepMaterials(Ring);
+				SetUpWind(Ring, S == 1 ? 1 : 0, 100.f);
 				// The far ring (92 m to the horizon) casts shadows on Ultra: without them shadows switched
 				// on under the trees ahead as they crossed 92 m (a light pop), and the far forest stood on
 				// the ground with none. osds.Trees.FarShadows 0 turns them off.
-				static IConsoleVariable* FarShadows = IConsoleManager::Get().RegisterConsoleVariable(TEXT("osds.Trees.FarShadows"), 1,
-					TEXT("1 (default): trees past 92 m cast shadows on the Ultra preset; 0: never (read when a tile's trees are built)."), ECVF_Default);
-				const bool bFarShadows = FarShadows && FarShadows->GetInt() != 0 && FOsdsGraphics::Current() == EOsdsGraphicsPreset::Ultra;
+				const bool bFarShadows = CVarFarShadows.GetValueOnGameThread() != 0 && FOsdsGraphics::Current() == EOsdsGraphicsPreset::Ultra;
 				Ring->SetCastShadow(Level < 2 || bFarShadows);
 				Ring->bAffectDistanceFieldLighting = false;
 				Ring->RegisterComponent();
 				Rings.Add(Ring);
+				if (Levels.bOne && !bFarShadows)
+				{
+					// Far trees cast no shadow here, near ones must: a second copy of the near trees that is drawn into the shadows only.
+					UHierarchicalInstancedStaticMeshComponent* Shadow = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+					Shadow->SetStaticMesh(LevelMeshes[Level]);
+					Shadow->SetMobility(EComponentMobility::Movable);
+					Shadow->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					Shadow->SetupAttachment(RootComponent);
+					Shadow->SetRenderInMainPass(false);
+					Shadow->SetRenderInDepthPass(false); // on by itself, it would still be drawn into the picture's depth
+					Shadow->SetCastShadow(true);
+					Shadow->SetVisibleInRayTracing(false);
+					Shadow->bAffectDistanceFieldLighting = false;
+					Shadow->SetCullDistances(NearShadowTo(Levels), NearShadowTo(Levels));
+					OsdsWind::Apply(Shadow, OsdsWind::ReachCm(Levels.ViewScale, false), Levels.ViewScale, WindMode());
+					Shadow->RegisterComponent();
+					ShadowRings.Add(Shadow);
+				}
 			}
 		}
 	}
@@ -982,11 +1135,11 @@ bool AOsdsTrees::BuildMeshes()
 	// the tree as our own levels' (their bounds' centre, a share of the crown's width and height).
 	{
 		FVector Centre = FVector::ZeroVector;
-		for (int32 i = 0; i < Meshes.Num(); i += 3) Centre += Meshes[i]->GetExtendedBounds().Origin / (Meshes.Num() / 3);
+		for (int32 i = 0; i < Meshes.Num(); i += 3) if (Meshes[i]) Centre += Meshes[i]->GetExtendedBounds().Origin / (Meshes.Num() / 3);
 		FLinearColor BarkMean(0.109f, 0.085f, 0.049f); // tree-bark.jpg's mean, linear
 		UMaterialInterface* ModelLeaf = nullptr;
 		UMaterialInterface* ModelBark = nullptr;
-		ModelLevels = FMath::Clamp(CVarTreeModels.GetValueOnGameThread(), 0, 2);
+		ModelLevels = Levels.bOne ? 0 : FMath::Clamp(CVarTreeModels.GetValueOnGameThread(), 0, 2);
 		if (ModelLevels > 0)
 		{
 #if WITH_EDITOR
@@ -1005,22 +1158,32 @@ bool AOsdsTrees::BuildMeshes()
 		UMaterialInstanceDynamic* Sage = Leaf(TEXT("cluster-leaf.png"));
 		Sage->SetVectorParameterValue(TEXT("Tint"), SageTint);
 		ShrubRing = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
-		ShrubRing->SetStaticMesh(Meshes[2]);
+		// With one shape Meshes[2] stands beside the car, or is bare: the shrubs, thousands a tile, keep the far crown.
+		UStaticMesh* ShrubMesh = Meshes[2];
+		if (Levels.bOne)
+		{
+			FOsdsGltfModel Model;
+			FString Error;
+			if (OsdsGltf::Load(TreeArt(TEXT("crown-leaf-2.glb")), Model, Error) && Model.Primitives.Num() == 2)
+			{
+				TArray<FOsdsMeshData> Parts;
+				for (const FOsdsGltfPrimitive& P : Model.Primitives) AppendPrimitive(P, Parts.AddDefaulted_GetRef());
+				if (bCrownLook) LeanOut(Parts);
+				if (UStaticMesh* Own = OsdsWorldMaterials::BuildRuntimeMesh(TEXT("SM_OsdsShrub"), { &Parts[0], &Parts[1] }, true, false)) ShrubMesh = Own;
+			}
+		}
+		ShrubRing->SetStaticMesh(ShrubMesh);
 		// Fade wood and leaves together over the last 100 m before the 450 m hard cull.
 		UMaterialInstanceDynamic* ShrubBark = UMaterialInstanceDynamic::Create(BarkBase, this);
 		ShrubBark->CopyParameterOverrides(Bark);
 		Materials.Add(ShrubBark);
-		for (UMaterialInstanceDynamic* Part : { ShrubBark, Sage })
-		{
-			Part->SetScalarParameterValue(TEXT("FadeOut"), 40000.f);
-			Part->SetScalarParameterValue(TEXT("BandOut"), 5000.f);
-		}
 		ShrubRing->SetMaterial(0, ShrubBark);
 		ShrubRing->SetMaterial(1, Sage);
 		ShrubRing->SetMobility(EComponentMobility::Movable);
 		ShrubRing->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		ShrubRing->SetupAttachment(RootComponent);
-		ShrubRing->SetCullDistances(0, 45000); // 450 m (estimate) to reduce pop-in on open land
+		ApplyDraw(ShrubRing, ShrubDraw(Levels)); // 450 m (estimate) to reduce pop-in on open land
+		SetUpWind(ShrubRing, 2, 100.f);
 		ShrubRing->SetCastShadow(true);
 		ShrubRing->bAffectDistanceFieldLighting = false;
 		ShrubRing->RegisterComponent();
@@ -1036,8 +1199,71 @@ bool AOsdsTrees::BuildMeshes()
 		Trunk->RegisterComponent();
 		Trunks.Add(Trunk);
 	}
-	UE_LOG(LogOsdsTrees, Display, TEXT("Built %d tree meshes"), Meshes.Num());
+	int32 Built = 0;
+	for (const UStaticMesh* M : Meshes) Built += M ? 1 : 0;
+	UE_LOG(LogOsdsTrees, Display, TEXT("Built %d tree meshes%s"), Built, !Levels.bOne ? TEXT("") : ShadowRings.IsEmpty() ? TEXT(": one shape at every distance") : TEXT(": one shape at every distance, with near shadows only"));
+	AppliedWindKey = -1;
+	ApplyWind();
 	return true;
+}
+
+int32 AOsdsTrees::WindMode() const
+{
+	// Materials saved before the new wind know nothing of it (run OsdsBuildWorldMaterials): with still shadows their old
+	// sway would leave torn ones.
+	return bWindKnown ? OsdsWind::Mode() : 0;
+}
+
+void AOsdsTrees::SetUpWind(UHierarchicalInstancedStaticMeshComponent* Ring, int32 Kind, float UnitCm)
+{
+	WindRings.Add({ Ring, Kind });
+	for (int32 i = 0; i < Ring->GetNumMaterials(); ++i)
+	{
+		UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(Ring->GetMaterial(i));
+		if (!M) continue;
+		bWindKnown = OsdsWind::Knows(M);
+		M->SetVectorParameterValue(TEXT("TreeUnit"), FLinearColor(0.f, 0.f, UnitCm, 0.f));
+		OsdsWind::Follow(M);
+	}
+	AppliedWindKey = -1;
+}
+
+void AOsdsTrees::ApplyWind()
+{
+	const int32 Mode = WindMode();
+	const FVector2f Reach = OsdsWind::ReachCm(Levels.ViewScale, false), ShrubReach = OsdsWind::ReachCm(Levels.ViewScale, true);
+	const bool bLight = OsdsWind::LeafLight();
+	const int32 Key = Mode + (bLight ? 4 : 0) + 8 * FMath::RoundToInt(Reach.Y);
+	if (Key == AppliedWindKey) return;
+	AppliedWindKey = Key;
+	for (const FWindRing& W : WindRings)
+	{
+		UHierarchicalInstancedStaticMeshComponent* Ring = W.Ring.Get();
+		if (!Ring) continue;
+		const FVector2f& R = W.Kind == 2 ? ShrubReach : Reach;
+		OsdsWind::Apply(Ring, R, Levels.ViewScale, Mode);
+		const OsdsWind::ELeaf Leaf = W.Kind == 2 ? OsdsWind::ELeaf::Sage : W.Kind == 1 ? OsdsWind::ELeaf::Needle : bLeafOff ? OsdsWind::ELeaf::Bare : OsdsWind::ELeaf::Broadleaf;
+		// Past the distance where a tree's own shadow ends, its crown's loss is worked out in full (CrownLightCode). None is far where all cast one.
+		const float ShadowEnd = Levels.bOne && ShadowRings.IsEmpty() ? 1.0e7f : NearShadowTo(Levels) * Levels.ViewScale;
+		for (int32 i = 0; i < Ring->GetNumMaterials(); ++i)
+		{
+			UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(Ring->GetMaterial(i));
+			if (!M) continue;
+			// z: bare twigs are stiff and catch little wind, they hardly flutter beside their limbs (0.2: estimate).
+			M->SetVectorParameterValue(TEXT("WindReach"), FLinearColor(R.X, R.Y, Leaf == OsdsWind::ELeaf::Bare ? 0.2f : 1.f, 0.f));
+			M->SetVectorParameterValue(TEXT("LeafThrough"), OsdsWind::LeafThrough(Leaf, LeafTurning, bLeafYoung, bLight));
+			M->SetVectorParameterValue(TEXT("LeafShade"), FLinearColor(OsdsWind::CrownLossPerM(Leaf), ShadowEnd, 0.f, 0.f));
+		}
+	}
+	for (UHierarchicalInstancedStaticMeshComponent* Ring : ShadowRings) OsdsWind::Apply(Ring, Reach, Levels.ViewScale, Mode);
+	for (TPair<FIntPoint, FTileTrees>& Pair : TileTrees)
+	{
+		for (int32 i = 0; i < Pair.Value.Parts.Num(); ++i)
+		{
+			const UHierarchicalInstancedStaticMeshComponent* Ring = Pair.Value.PartRings[i].Get();
+			if (Ring && !PalmRings.ContainsByPredicate([Ring](const UHierarchicalInstancedStaticMeshComponent* Palm) { return Palm == Ring; })) OsdsWind::Apply(Pair.Value.Parts[i].Get(), Ring == ShrubRing.Get() ? ShrubReach : Reach, Levels.ViewScale, Mode);
+		}
+	}
 }
 
 void AOsdsTrees::BuildModels(UMaterialInterface* LeafBase, UMaterialInterface* BarkBase, const FLinearColor& BarkMean, const FVector& FadeCentre)
@@ -1045,98 +1271,336 @@ void AOsdsTrees::BuildModels(UMaterialInterface* LeafBase, UMaterialInterface* B
 	double Lon = 0.0, Lat = 0.0;
 	if (const AOsdsWorldStreamer* Stream = Streamer.Get()) Stream->GetFrame().WorldCmToLonLat(FVector::ZeroVector, Lon, Lat);
 	const FString Band = OsdsCarlaCatalog::BandAt(Lat, Lon);
+	ModelLeafBase = LeafBase;
+	ModelBarkBase = BarkBase;
+	ModelBarkMean = BarkMean;
+	ModelFadeCentre = FadeCentre;
+	ModelQueue.Reset();
+	// The model rings stand in species order: every broadleaf model, then the conifers.
+	for (int32 S = 0; S < 2; ++S)
+	{
+		// The winter rule: where broadleaves are bare, only bare models stand in for them.
+		const TCHAR* Kind = S == 1 ? TEXT("tree_pine") : bLeafOff ? TEXT("tree_bare") : TEXT("tree_leaf");
+		for (const int32 Index : OsdsCarlaCatalog::Find(Kind, Band)) ModelQueue.Add({ S, Index });
+	}
+	if (ModelQueue.IsEmpty() || CVarTreeSteps.GetValueOnGameThread() == 0)
+	{
+		StepModels(true);
+		if (ModelRings.IsEmpty()) ModelLevels = 0;
+		return;
+	}
+	// All of them in one frame held the loading screen for 2.1 of the 3.5 s of its longest frame (Daytona, 2026-12-22):
+	// each package was read, and its mesh and materials waited for, on the game thread.
+	ModelsLoading = MakeShared<int32>(0);
+	ModelsUntil = FPlatformTime::Seconds() + ModelWaitS;
+	for (const FModelWanted& Wanted : ModelQueue)
+	{
+		const FString& Path = OsdsCarlaCatalog::Entries()[Wanted.Index].Path;
+		if (Path.EndsWith(TEXT(".glb")) || FSoftObjectPath(Path).ResolveObject()) continue;
+		++*ModelsLoading;
+		LoadPackageAsync(FPackageName::ObjectPathToPackageName(Path), FLoadPackageAsyncDelegate::CreateLambda(
+			[Loading = ModelsLoading, Index = Wanted.Index](const FName&, UPackage*, EAsyncLoadingResult::Type)
+		{
+			OsdsCarlaCatalog::Mesh(Index); // in memory now: this keeps it
+			--*Loading;
+		}));
+	}
+	SetActorTickInterval(0.f); // a model a frame; StepModels sets the usual pace again
+}
+
+bool AOsdsTrees::StepModels(bool bAll)
+{
+	if (ModelQueue.IsEmpty()) return true;
+	while (!ModelQueue.IsEmpty())
+	{
+		const FModelWanted Next = ModelQueue[0];
+		if (!bAll)
+		{
+			const double Now = FPlatformTime::Seconds();
+			const int32 Loading = ModelsLoading.IsValid() ? *ModelsLoading : 0;
+			if (!MayBuildModel(Loading, false, Now, ModelsUntil)) return false;
+			const UStaticMesh* Mesh = OsdsCarlaCatalog::Mesh(Next.Index);
+			if (!MayBuildModel(Loading, Mesh && Mesh->IsCompiling(), Now, ModelsUntil)) return false;
+		}
+		ModelQueue.RemoveAt(0);
+		BuildModel(Next.Species, Next.Index);
+		AppliedWind = FLinearColor(0.0f, 0.0f, -1.0f, 0.0f); // its new materials need the wind too
+		if (!bAll && !ModelQueue.IsEmpty()) return false;
+	}
+	if (ModelRings.IsEmpty()) ModelLevels = 0;
+	SetActorTickInterval(TreeTickS);
+	return true;
+}
+
+void AOsdsTrees::BuildModel(int32 S, int32 Index)
+{
+	OSDS_HITCH_SCOPE("tree model");
+	UMaterialInterface* const LeafBase = ModelLeafBase;
+	UMaterialInterface* const BarkBase = ModelBarkBase;
+	const FLinearColor BarkMean = ModelBarkMean;
+	const FVector FadeCentre = ModelFadeCentre;
 	auto Ratio = [](const FLinearColor& Want, const FLinearColor& Have)
 	{
 		// At most four times a channel: the oak leaf's picture has next to no blue.
 		return FLinearColor(FMath::Clamp(Want.R / FMath::Max(Have.R, 1e-3f), 0.15f, 4.f), FMath::Clamp(Want.G / FMath::Max(Have.G, 1e-3f), 0.15f, 4.f), FMath::Clamp(Want.B / FMath::Max(Have.B, 1e-3f), 0.15f, 4.f));
 	};
-	const float FadeOut = LodSwitch(ModelLevels - 1), BandOut = LodBandCm[ModelLevels - 1];
-	for (int32 S = 0; S < 2; ++S)
+	const FOsdsCarlaEntry& E = OsdsCarlaCatalog::Entries()[Index];
+	UStaticMesh* Mesh = OsdsCarlaCatalog::Mesh(Index);
+	if (!Mesh) return;
+	const FBox Box = Mesh->GetBoundingBox();
+	const FVector Size = Box.GetSize();
+	if (Size.GetMin() < 1.0) return;
+	UHierarchicalInstancedStaticMeshComponent* Ring = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+	Ring->SetStaticMesh(Mesh);
+	FLinearColor Leaf(0.f, 0.f, 0.f);
+	for (const auto& M : E.LeafMaps) if (M.Value.G > Leaf.G) Leaf = M.Value;
+	const FLinearColor LeafTo = Ratio(LeafMean[S], Leaf);
+	const TArray<FStaticMaterial>& Slots = Mesh->GetStaticMaterials();
+	for (int32 i = 0; i < Slots.Num(); ++i)
 	{
-		// The winter rule: where broadleaves are bare, only bare models stand in for them.
-		const TCHAR* Kind = S == 1 ? TEXT("tree_pine") : bLeafOff ? TEXT("tree_bare") : TEXT("tree_leaf");
-		for (const int32 Index : OsdsCarlaCatalog::Find(Kind, Band))
+		UTexture* Colour = nullptr;
+		UTexture* Normal = nullptr;
+		if (UMaterialInterface* Source = Slots[i].MaterialInterface)
 		{
-			const FOsdsCarlaEntry& E = OsdsCarlaCatalog::Entries()[Index];
-			UStaticMesh* Mesh = OsdsCarlaCatalog::Mesh(Index);
-			if (!Mesh) continue;
-			const FBox Box = Mesh->GetBoundingBox();
-			const FVector Size = Box.GetSize();
-			if (Size.GetMin() < 1.0) continue;
-			UHierarchicalInstancedStaticMeshComponent* Ring = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
-			Ring->SetStaticMesh(Mesh);
-			FLinearColor Leaf(0.f, 0.f, 0.f);
-			for (const auto& M : E.LeafMaps) if (M.Value.G > Leaf.G) Leaf = M.Value;
-			const FLinearColor LeafTo = Ratio(LeafMean[S], Leaf);
-			const TArray<FStaticMaterial>& Slots = Mesh->GetStaticMaterials();
-			for (int32 i = 0; i < Slots.Num(); ++i)
+			TArray<FMaterialParameterInfo> Infos;
+			TArray<FGuid> Ids;
+			Source->GetAllTextureParameterInfo(Infos, Ids);
+			for (const FMaterialParameterInfo& Info : Infos)
 			{
-				UTexture* Colour = nullptr;
-				UTexture* Normal = nullptr;
-				if (UMaterialInterface* Source = Slots[i].MaterialInterface)
-				{
-					TArray<FMaterialParameterInfo> Infos;
-					TArray<FGuid> Ids;
-					Source->GetAllTextureParameterInfo(Infos, Ids);
-					for (const FMaterialParameterInfo& Info : Infos)
-					{
-						UTexture* T = nullptr;
-						if (!Source->GetTextureParameterValue(Info, T) || !T) continue;
-						if (E.LeafMaps.Contains(T->GetName()) || E.BarkMaps.Contains(T->GetName())) Colour = T;
-						else if (T->GetName().EndsWith(TEXT("_n"))) Normal = T;
-					}
-				}
-				const bool bLeaf = Colour && E.LeafMaps.Contains(Colour->GetName());
-				UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(bLeaf ? LeafBase : BarkBase, this);
-				if (bLeaf)
-				{
-					M->SetTextureParameterValue(TEXT("Foliage"), Colour);
-					M->SetVectorParameterValue(TEXT("Tint"), LeafTo);
-					M->SetVectorParameterValue(TEXT("Mean"), LeafMean[S]);
-				}
-				else
-				{
-					if (Colour) M->SetTextureParameterValue(TEXT("Bark"), Colour);
-					if (Normal) M->SetTextureParameterValue(TEXT("BarkNormal"), Normal);
-					M->SetVectorParameterValue(TEXT("Tint"), Colour ? Ratio(BarkMean, E.BarkMaps[Colour->GetName()]) : BarkMean);
-				}
-				M->SetScalarParameterValue(TEXT("FadeOut"), FadeOut);
-				M->SetScalarParameterValue(TEXT("BandOut"), BandOut);
-				const FVector Centre = FadeCentre * Size; // FadeCentre: shares of our one-metre tree
-				M->SetVectorParameterValue(TEXT("FadeCentre"), FLinearColor(Centre.X, Centre.Y, Centre.Z, 0.f));
-				// The crown: the model's box above its lowest fifth.
-				const FVector Mid(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z + 0.6 * Size.Z), Half(0.5 * Size.X, 0.5 * Size.Y, 0.4 * Size.Z);
-				M->SetVectorParameterValue(TEXT("CrownCentre"), FLinearColor(Mid.X, Mid.Y, Mid.Z, 0.f));
-				M->SetVectorParameterValue(TEXT("CrownRadii"), FLinearColor(Half.X, Half.Y, Half.Z, 0.f));
-				Materials.Add(M);
-				Ring->SetMaterial(i, M);
+				UTexture* T = nullptr;
+				if (!Source->GetTextureParameterValue(Info, T) || !T) continue;
+				if (E.LeafMaps.Contains(T->GetName()) || E.BarkMaps.Contains(T->GetName())) Colour = T;
+				else if (T->GetName().EndsWith(TEXT("_n"))) Normal = T;
 			}
-			if (E.Lod > 0)
-			{
-				// A least level, not a forced one: forcing it turns off the distance cull, and every ash of nine tiles
-				// was drawn (2026-12-20: +60 ms a frame at a 30 W cap). The scale keeps the last level, a flat picture, away.
-				Ring->bOverrideMinLOD = true;
-				Ring->MinLOD = E.Lod;
-				Ring->SetLODDistanceScale(10.f);
-			}
-			Ring->NumCustomDataFloats = 3;
-			Ring->SetMobility(EComponentMobility::Movable);
-			Ring->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Ring->SetupAttachment(RootComponent);
-			// The GPU measures its draw distance from the model's own middle, the fade from our tree's: spare for the difference.
-			const int32 Far = FMath::RoundToInt(FadeOut + BandOut + 300.f);
-			Ring->SetCullDistances(Far, Far);
-			Ring->SetCastShadow(true);
-			Ring->bAffectDistanceFieldLighting = false;
-			Ring->SetVisibleInRayTracing(false); // up to a million triangles a model, at every distance (culling does not reach the ray tracing scene)
-			Ring->RegisterComponent();
-			ModelRings.Add(Ring);
-			Models[S].Add({ Size / 100.0 });
-			UE_LOG(LogOsdsTrees, Display, TEXT("Near tree model %s (%s, %s), %.1f x %.1f x %.1f m"), *E.Key, Kind, *Band, Size.X / 100.0, Size.Y / 100.0, Size.Z / 100.0);
+		}
+		const bool bLeaf = Colour && E.LeafMaps.Contains(Colour->GetName());
+		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(bLeaf ? LeafBase : BarkBase, this);
+		if (bLeaf)
+		{
+			M->SetTextureParameterValue(TEXT("Foliage"), Colour);
+			M->SetVectorParameterValue(TEXT("Tint"), LeafTo);
+			M->SetVectorParameterValue(TEXT("Mean"), LeafMean[S]);
+		}
+		else
+		{
+			if (Colour) M->SetTextureParameterValue(TEXT("Bark"), Colour);
+			if (Normal) M->SetTextureParameterValue(TEXT("BarkNormal"), Normal);
+			M->SetVectorParameterValue(TEXT("Tint"), Colour ? Ratio(BarkMean, E.BarkMaps[Colour->GetName()]) : BarkMean);
+		}
+		const FVector Centre = FadeCentre * Size; // FadeCentre: shares of our one-metre tree
+		M->SetVectorParameterValue(TEXT("FadeCentre"), FLinearColor(Centre.X, Centre.Y, Centre.Z, 0.f));
+		// The crown: the model's box above its lowest fifth.
+		const FVector Mid(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z + 0.6 * Size.Z), Half(0.5 * Size.X, 0.5 * Size.Y, 0.4 * Size.Z);
+		M->SetVectorParameterValue(TEXT("CrownCentre"), FLinearColor(Mid.X, Mid.Y, Mid.Z, 0.f));
+		M->SetVectorParameterValue(TEXT("CrownRadii"), FLinearColor(Half.X, Half.Y, Half.Z, 0.f));
+		Materials.Add(M);
+		Ring->SetMaterial(i, M);
+	}
+	if (E.Lod > 0)
+	{
+		// A least level, not a forced one: forcing it turns off the distance cull, and every ash of nine tiles
+		// was drawn (2026-12-20: +60 ms a frame at a 30 W cap). The scale keeps the last level, a flat picture, away.
+		Ring->bOverrideMinLOD = true;
+		Ring->MinLOD = E.Lod;
+		Ring->SetLODDistanceScale(10.f);
+	}
+	Ring->NumCustomDataFloats = 3;
+	Ring->SetMobility(EComponentMobility::Movable);
+	Ring->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Ring->SetupAttachment(RootComponent);
+	// The GPU measures its draw distance from the model's own middle, the fade from our tree's: spare for the difference.
+	ApplyDraw(Ring, LevelDraw(ModelLevels - 1, ModelLevels, Levels));
+	KeepMaterials(Ring);
+	SetUpWind(Ring, S == 1 ? 1 : 0, static_cast<float>(Size.Z));
+	Ring->SetCastShadow(true);
+	Ring->bAffectDistanceFieldLighting = false;
+	Ring->SetVisibleInRayTracing(false); // up to a million triangles a model, at every distance (culling does not reach the ray tracing scene)
+	Ring->RegisterComponent();
+	ModelRings.Add(Ring);
+	Models[S].Add({ Size / 100.0 });
+	UE_LOG(LogOsdsTrees, Display, TEXT("Near tree model %s (%s), %.1f x %.1f x %.1f m"), *E.Key, S == 1 ? TEXT("conifer") : bLeafOff ? TEXT("bare broadleaf") : TEXT("broadleaf"), Size.X / 100.0, Size.Y / 100.0, Size.Z / 100.0);
+}
+
+AOsdsTrees::FLevelFade AOsdsTrees::LevelFade(float SwitchCm, float BandCm, bool bWhole)
+{
+	if (!bWhole) return { SwitchCm, BandCm, SwitchCm, BandCm };
+	const float Half = 0.5f * BandCm;
+	return { SwitchCm - Half, Half, SwitchCm + Half, Half };
+}
+
+AOsdsTrees::FLevels AOsdsTrees::MakeLevels(float Detail, float ViewScale, float SlackM, float OutM, bool bWhole, bool bSticky, bool bOne)
+{
+	FLevels L;
+	L.bWhole = bWhole;
+	L.bOne = bOne;
+	bSticky |= bOne; // one shape is sticky: the fade ends at the engine's cut, and trees that stay are not rebuilt
+	if (bOne) SlackM = 0.f; // nothing to change back to: no kept eye
+	L.bSticky = bSticky;
+	L.ViewScale = FMath::Max(ViewScale, 0.05f);
+	L.SlackCm = bSticky ? 100.f * FMath::Clamp(SlackM, 0.f, 20.f) : 0.f;
+	L.OutCm = bSticky ? 100.f * FMath::Clamp(OutM, 0.f, 20.f) : 0.f;
+	L.Detail = Detail;
+	// The lower presets change nearer (they drew their models to 32 and 21 m until now): fewer models to draw.
+	const float Preset = bSticky ? FMath::Clamp(L.ViewScale / 0.85f, 0.5f, 1.f) : 1.f;
+	for (int32 i = 0; i < 2; ++i)
+	{
+		L.SwitchCm[i] = Preset * (LodSwitchCm[i] * FMath::Clamp(Detail, 0.3f, 1.5f) + L.OutCm);
+		L.BandCm[i] = LodBandCm[i] + (bSticky ? 200.f : 0.f); // a change takes a little longer (estimate)
+	}
+	return L;
+}
+
+AOsdsTrees::FLevelDraw AOsdsTrees::LevelDraw(int32 Level, int32 InPlaceOf, const FLevels& L)
+{
+	const bool bModel = InPlaceOf > 0;
+	FLevelDraw D;
+	if (L.bOne && !bModel)
+	{
+		FarEnd(D, 60000.f, 55000.f, 5000.f, L); // whole from the camera to the far end
+		return D;
+	}
+	// The engine multiplies its distances by the view distance setting and the materials know nothing of it: the near
+	// model was cut off before the far one had come (see-through from 42 to 46 m at High, no tree at all from 32 to 42 m at Medium).
+	const float Engine = L.bSticky ? 1.f / L.ViewScale : 1.f;
+	// The engine measures from the camera, the fade from the kept eye, up to SlackCm away.
+	const float Spare = L.SlackCm + (bModel ? 300.f : 50.f);
+	if (Level > 0 && !bModel)
+	{
+		const FLevelFade In = LevelFade(L.SwitchCm[Level - 1], L.BandCm[Level - 1], L.bWhole);
+		D.FadeIn = In.InAt;
+		D.BandIn = In.InBand;
+		D.EngineFrom = FMath::FloorToInt(FMath::Max(0.f, L.SwitchCm[Level - 1] - L.BandCm[Level - 1] - Spare) * Engine);
+	}
+	if (Level < 2)
+	{
+		const FLevelFade Out = LevelFade(L.SwitchCm[Level], L.BandCm[Level], L.bWhole);
+		D.FadeOut = Out.OutAt;
+		D.BandOut = Out.OutBand;
+		D.EngineTo = FMath::CeilToInt((L.SwitchCm[Level] + L.BandCm[Level] + Spare) * Engine);
+	}
+	else FarEnd(D, 60000.f, 55000.f, 5000.f, L);
+	return D;
+}
+
+AOsdsTrees::FLevelDraw AOsdsTrees::ShrubDraw(const FLevels& L)
+{
+	FLevelDraw D;
+	FLevels Own = L;
+	Own.SlackCm = 0.f; // shrubs have one level: nothing to change back to, so no kept eye
+	FarEnd(D, 45000.f, 40000.f, 5000.f, Own);
+	return D;
+}
+
+void AOsdsTrees::FarEnd(FLevelDraw& D, float EngineCm, float OldFadeCm, float OldBandCm, const FLevels& L)
+{
+	D.EngineTo = FMath::RoundToInt(EngineCm);
+	D.FadeOut = OldFadeCm;
+	D.BandOut = OldBandCm;
+	if (!L.bSticky) return;
+	// The far end follows the view distance setting (its cost does): the fade ends just before the engine's cut, and is
+	// short, so that few trees stand half drawn at any time.
+	D.BandOut = FarBandCm;
+	D.FadeOut = EngineCm * L.ViewScale - L.SlackCm - 50.f - FarBandCm;
+}
+
+FVector AOsdsTrees::FollowEye(const FVector& Kept, const FVector& Moved, double SlackCm)
+{
+	if (SlackCm <= 0.0) return FVector::ZeroVector;
+	if (Moved.SizeSquared() > FMath::Square(3000.0)) return Kept;
+	return (Kept - Moved).GetClampedToMaxSize(SlackCm);
+}
+
+void AOsdsTrees::KeepEye(UWorld* World, ELevelTick, float)
+{
+	if (World != GetWorld() || Levels.SlackCm <= 0.f || KeptMaterials.IsEmpty()) return;
+	const APlayerController* Player = World->GetFirstPlayerController();
+	if (!Player || !Player->PlayerCameraManager) return;
+	MoveEye(Player->PlayerCameraManager->GetCameraLocation());
+}
+
+void AOsdsTrees::MoveEye(const FVector& Eye)
+{
+	KeptEye = FollowEye(KeptEye, Eye - LastEye, Levels.SlackCm);
+	LastEye = Eye;
+	// On a straight road the kept eye trails the camera by the same vector: nothing to send. In a bend it turns: a new
+	// value for every material only each 25 cm (a 24th of a change's depth at most), inside LevelDraw's spare.
+	if (FVector::DistSquared(KeptEye, SentEye) < FMath::Square(25.0)) return;
+	SentEye = KeptEye;
+	for (UMaterialInstanceDynamic* M : KeptMaterials) M->SetVectorParameterValue(TEXT("KeptEye"), FLinearColor(KeptEye.X, KeptEye.Y, KeptEye.Z, 0.f));
+}
+
+void AOsdsTrees::KeepMaterials(UHierarchicalInstancedStaticMeshComponent* Ring)
+{
+	for (int32 i = 0; i < Ring->GetNumMaterials(); ++i)
+	{
+		UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(Ring->GetMaterial(i));
+		if (!M) continue;
+		KeptMaterials.AddUnique(M);
+		M->SetVectorParameterValue(TEXT("KeptEye"), FLinearColor(SentEye.X, SentEye.Y, SentEye.Z, 0.f));
+	}
+}
+
+void AOsdsTrees::ApplyDraw(UHierarchicalInstancedStaticMeshComponent* Ring, const FLevelDraw& Draw)
+{
+	Ring->InstanceMinDrawDistance = Draw.EngineFrom;
+	Ring->SetCullDistances(Draw.EngineTo, Draw.EngineTo);
+	for (int32 i = 0; i < Ring->GetNumMaterials(); ++i)
+	{
+		UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(Ring->GetMaterial(i));
+		if (!M) continue;
+		M->SetScalarParameterValue(TEXT("FadeIn"), Draw.FadeIn);
+		M->SetScalarParameterValue(TEXT("BandIn"), Draw.BandIn);
+		M->SetScalarParameterValue(TEXT("FadeOut"), Draw.FadeOut);
+		M->SetScalarParameterValue(TEXT("BandOut"), Draw.BandOut);
+	}
+}
+
+void AOsdsTrees::FollowViewScale()
+{
+	const float Scale = FMath::Max(ViewScaleNow(), 0.05f);
+	if (!Levels.bSticky || FMath::IsNearlyEqual(Scale, Levels.ViewScale, 0.001f)) return;
+	Levels = MakeLevels(Levels.Detail, Scale, 0.01f * Levels.SlackCm, 0.01f * Levels.OutCm, Levels.bWhole, true, Levels.bOne);
+	for (int32 i = 0; i < Rings.Num(); ++i) if (Rings[i]) ApplyDraw(Rings[i], LevelDraw(i % 3, 0, Levels));
+	for (UHierarchicalInstancedStaticMeshComponent* Ring : ModelRings) ApplyDraw(Ring, LevelDraw(ModelLevels - 1, ModelLevels, Levels));
+	for (UHierarchicalInstancedStaticMeshComponent* Ring : ShadowRings) Ring->SetCullDistances(NearShadowTo(Levels), NearShadowTo(Levels));
+	if (ShrubRing) ApplyDraw(ShrubRing, ShrubDraw(Levels));
+	AppliedWindKey = -1; // the wind's reach follows the setting too (ApplyWind)
+	// The tiles' copies share the rings' materials; their distances are their own.
+	for (TPair<FIntPoint, FTileTrees>& Pair : TileTrees)
+	{
+		for (int32 i = 0; i < Pair.Value.Parts.Num(); ++i)
+		{
+			UHierarchicalInstancedStaticMeshComponent* Part = Pair.Value.Parts[i].Get();
+			const UHierarchicalInstancedStaticMeshComponent* Ring = Pair.Value.PartRings[i].Get();
+			if (!Part || !Ring) continue;
+			const bool bFrom = Part->InstanceMinDrawDistance != Ring->InstanceMinDrawDistance;
+			Part->InstanceMinDrawDistance = Ring->InstanceMinDrawDistance;
+			Part->SetCullDistances(Ring->InstanceStartCullDistance, Ring->InstanceEndCullDistance);
+			if (bFrom) Part->MarkRenderStateDirty();
 		}
 	}
-	// The model rings stand in species order: every broadleaf model, then the conifers.
-	if (ModelRings.IsEmpty()) ModelLevels = 0;
+}
+
+bool AOsdsTrees::SameTrees(const TArray<FTransform>& A, const TArray<FTransform>& B)
+{
+	if (A.Num() != B.Num()) return false;
+	for (int32 i = 0; i < A.Num(); ++i) if (!A[i].Equals(B[i], 0.05)) return false;
+	return true;
+}
+
+bool AOsdsTrees::SameTrees(const FTileTrees& A, const FTileTrees& B)
+{
+	auto SameColours = [](const TArray<float>& X, const TArray<float>& Y)
+	{
+		if (X.Num() != Y.Num()) return false;
+		for (int32 i = 0; i < X.Num(); ++i) if (!FMath::IsNearlyEqual(X[i], Y[i], 0.02f)) return false;
+		return true;
+	};
+	if (A.Palms.Num() != B.Palms.Num() || A.Models.Num() != B.Models.Num() || !SameTrees(A.Shrubs, B.Shrubs)) return false;
+	for (int32 i = 0; i < RingCount; ++i) if (!SameTrees(A.Lists[i], B.Lists[i]) || !SameColours(A.Colours[i], B.Colours[i])) return false;
+	for (int32 i = 0; i < A.Palms.Num(); ++i) if (!SameTrees(A.Palms[i], B.Palms[i])) return false;
+	for (int32 i = 0; i < A.Models.Num(); ++i) if (!SameTrees(A.Models[i], B.Models[i]) || !SameColours(A.ModelColours[i], B.ModelColours[i])) return false;
+	return true;
 }
 
 int32 AOsdsTrees::PickModel(const TArray<FTreeModel>& From, double LongM, double ShortM, double HeightM, uint32 Hash, FVector& OutScale)
@@ -1204,6 +1668,9 @@ void AOsdsTrees::PlantTile(const FIntPoint& Id, FTileTrees& Out)
 	Frame.WorldCmToLonLat(Origin, Lon, Lat);
 	const double Conifers = ConiferShare(Lat, Lon, Tile->GetBuild()->MinHeightM);
 	const bool bPalms = PalmRings.Num() > 0 && OsdsTileDetail::IsCoconutPalmRegion(Lat, Lon);
+	TMap<uint32, bool>* Species = Levels.bSticky ? &KeptSpecies.FindOrAdd(Id) : nullptr;
+	FVector Driving;
+	const FVector Car = Stream->CurrentFocus(Driving);
 	const TArray<FColor>& Mask = Tile->GetBuild()->Mask;
 
 	// Roads keep clear: a coarse grid of the carriageway's centre points and half widths.
@@ -1279,13 +1746,22 @@ void AOsdsTrees::PlantTile(const FIntPoint& Id, FTileTrees& Out)
 			}
 		}
 	}
+	const OsdsLots::FTrunkRoom SenseRoom(*Tile->GetBuild());
 	for (int32 RowIndex = 0; RowIndex < Rows->Num(); ++RowIndex)
 	{
 		const FOsdsTreeRow& Row = (*Rows)[RowIndex];
 		// A segmented crown stands at its own middle (its top is where the canopy is highest,
 		// which for a one-sided or leaning crown is off the middle), turned to its long axis.
 		const FOsdsCrownFit Fit = FitCrown(Row);
-		const FVector2D Local = Row.TileUV * Side + Fit.OffsetM;
+		FVector2D Local = Row.TileUV * Side + Fit.OffsetM;
+		// World Sense stood its fences and sheds before the canopy map was read: the trunk steps aside (a street tree knew of them).
+		if (!Row.bStreet)
+		{
+			FVector2d Trunk(Local.X, Local.Y);
+			const int32 Way = SenseRoom.Clear(Trunk);
+			if (Way < 0) { ++Out.SenseSkipped; continue; }
+			if (Way > 0) { ++Out.SenseMoved; Local = FVector2D(Trunk.X, Trunk.Y); }
+		}
 		const double Clear = FMath::Max(1.5, Row.CrownM * 0.3);
 		bool bOnRoad = false;
 		const FIntPoint Cell(FMath::FloorToInt(Local.X / 20.0), FMath::FloorToInt(Local.Y / 20.0));
@@ -1352,7 +1828,14 @@ void AOsdsTrees::PlantTile(const FIntPoint& Id, FTileTrees& Out)
 			}
 			PineShare = 1.0 / (1.0 + FMath::Exp(-Logit));
 		}
-		const bool bPine = !bPalms && !Row.bStreet && (H % 1000) < PineShare * 1000.0;
+		bool bPine = !bPalms && !Row.bStreet && (H % 1000) < PineShare * 1000.0;
+		// A photograph that comes later may colour a tree near the car, not turn an oak into a pine before the driver's eyes.
+		if (Species && !bPalms && !Row.bStreet)
+		{
+			bool& bKept = Species->FindOrAdd(H, bPine);
+			if (TakesNewSpecies(Out.bPhoto, Stream->IsStartPending(), FVector::Dist2D(At, Car))) bKept = bPine;
+			bPine = bKept;
+		}
 		const int32 FirstRing = ((bPine ? CrownShapes : 0) + static_cast<int32>((H >> 13) % CrownShapes)) * 3;
 		// A conifer's crown is narrower than the canopy peak's footprint suggests; a segmented
 		// crown is its own measured width (a conifer's mesh a little inside it).
@@ -1388,7 +1871,7 @@ void AOsdsTrees::PlantTile(const FIntPoint& Id, FTileTrees& Out)
 		const float HueJ = ((H >> 16) & 255) / 255.f * 2.f - 1.f, LumJ = ((H >> 24) & 255) / 255.f * 2.f - 1.f;
 		Own *= FLinearColor(1.f + 0.08f * HueJ, 1.f, 1.f - 0.08f * HueJ, 1.f) * (1.f + 0.15f * LumJ);
 		// The near tree as a CARLA model that fits it; the levels past it are our own.
-		int32 FirstLevel = 0;
+		int32 FirstLevel = Levels.bOne ? 2 : 0;
 		if (ModelLevels > 0)
 		{
 			const int32 S = bPine ? 1 : 0;
@@ -1473,38 +1956,43 @@ void AOsdsTrees::DropTileComponents(FTileTrees& Trees)
 		if (UHierarchicalInstancedStaticMeshComponent* Component = Part.Get()) Component->DestroyComponent();
 	}
 	Trees.Parts.Reset();
+	Trees.PartRings.Reset();
 	Trees.bInstalled = false;
+}
+
+void AOsdsTrees::AddPart(FTileTrees& Trees, const FVector& Origin, UHierarchicalInstancedStaticMeshComponent* Ring, const TArray<FTransform>& List, const TArray<float>* Colours)
+{
+	// A copy of the ring (its mesh, materials, draw distances, shadows and collision), at the tile's
+	// corner, with the tile's instances. Its cluster tree is built now, not on a worker: an async build
+	// draws nothing until it finishes (one frame of bare hills, Tail of the Dragon pre-flight 2026-11-13).
+	if (!Ring || List.Num() == 0) return;
+	UHierarchicalInstancedStaticMeshComponent* Part = NewObject<UHierarchicalInstancedStaticMeshComponent>(this, NAME_None, RF_Transient, Ring);
+	Part->ClearInstances();
+	Part->SetupAttachment(RootComponent);
+	Part->RegisterComponent();
+	Part->SetWorldLocation(Origin);
+	Part->AddInstances(List, false, false, false);
+	if (Colours && Part->NumCustomDataFloats == 3 && Colours->Num() == 3 * List.Num())
+	{
+		// One instance at a time: the hierarchical component's own SetCustomData keeps its
+		// instance order (it hides the engine's range form).
+		for (int32 n = 0; n < List.Num(); ++n)
+		{
+			Part->SetCustomData(n, TArrayView<const float>(Colours->GetData() + 3 * n, 3), false);
+		}
+	}
+	Part->BuildTreeIfOutdated(false, true);
+	Trees.Parts.Add(Part);
+	Trees.PartRings.Add(Ring);
 }
 
 void AOsdsTrees::InstallTile(FTileTrees& Trees, const FVector& Origin)
 {
 	OSDS_HITCH_SCOPE("trees install");
 	DropTileComponents(Trees);
-	// A copy of the ring (its mesh, materials, draw distances, shadows and collision), at the tile's
-	// corner, with the tile's instances. Its cluster tree is built now, not on a worker: an async build
-	// draws nothing until it finishes (one frame of bare hills, Tail of the Dragon pre-flight 2026-11-13).
-	auto Add = [&](UHierarchicalInstancedStaticMeshComponent* Ring, const TArray<FTransform>& List, const TArray<float>* Colours)
-	{
-		if (!Ring || List.Num() == 0) return;
-		UHierarchicalInstancedStaticMeshComponent* Part = NewObject<UHierarchicalInstancedStaticMeshComponent>(this, NAME_None, RF_Transient, Ring);
-		Part->ClearInstances();
-		Part->SetupAttachment(RootComponent);
-		Part->RegisterComponent();
-		Part->SetWorldLocation(Origin);
-		Part->AddInstances(List, false, false, false);
-		if (Colours && Part->NumCustomDataFloats == 3 && Colours->Num() == 3 * List.Num())
-		{
-			// One instance at a time: the hierarchical component's own SetCustomData keeps its
-			// instance order (it hides the engine's range form).
-			for (int32 n = 0; n < List.Num(); ++n)
-			{
-				Part->SetCustomData(n, TArrayView<const float>(Colours->GetData() + 3 * n, 3), false);
-			}
-		}
-		Part->BuildTreeIfOutdated(false, true);
-		Trees.Parts.Add(Part);
-	};
+	auto Add = [&](UHierarchicalInstancedStaticMeshComponent* Ring, const TArray<FTransform>& List, const TArray<float>* Colours) { AddPart(Trees, Origin, Ring, List, Colours); };
 	for (int32 i = 0; i < RingCount && i < Rings.Num(); ++i) Add(Rings[i], Trees.Lists[i], &Trees.Colours[i]);
+	for (int32 i = 0; i < ShadowRings.Num(); ++i) Add(ShadowRings[i], Trees.Lists[3 * i + 2], nullptr);
 	for (int32 i = 0; i < ModelRings.Num() && i < Trees.Models.Num(); ++i) Add(ModelRings[i], Trees.Models[i], &Trees.ModelColours[i]);
 	for (int32 i = 0; i < PalmRings.Num() && i < Trees.Palms.Num(); ++i) Add(PalmRings[i], Trees.Palms[i], nullptr);
 	Add(ShrubRing, Trees.Shrubs, nullptr);
@@ -1552,10 +2040,19 @@ void AOsdsTrees::Refresh()
 		{
 			bReplanted |= bStale;
 			StaleTiles.Remove(Id);
-			if (Trees) DropTileComponents(*Trees);
-			Trees = &TileTrees.Add(Id, FTileTrees());
-			PlantTile(Id, *Trees);
+			FTileTrees Fresh;
+			PlantTile(Id, Fresh);
+			if (Trees && Trees->bShrubs && ShrubRing) PlantShrubs(Id, Fresh);
 			++NewTiles;
+			if (Levels.bSticky && Trees && Trees->bInstalled && SameTrees(*Trees, Fresh))
+			{
+				Trees->bPhoto = Fresh.bPhoto; // nothing changed: the trees that stand stay
+			}
+			else
+			{
+				if (Trees) DropTileComponents(*Trees);
+				Trees = &TileTrees.Add(Id, MoveTemp(Fresh));
+			}
 		}
 		else if (bStale)
 		{
@@ -1570,6 +2067,7 @@ void AOsdsTrees::Refresh()
 	// a tile (Dragon pre-flight, 2026-12-12). The trees' feet, for the trunk pool, are gathered from all.
 	int32 BuildingConflicts = 0;
 	int32 CrownsTrimmed = 0;
+	int32 SenseMoved = 0, SenseSkipped = 0;
 	int32 ShrubCount = 0;
 	Placed = 0;
 	int32 Modelled = 0;
@@ -1585,6 +2083,12 @@ void AOsdsTrees::Refresh()
 		FTileTrees* Trees = TileTrees.Find(Id);
 		if (!Tile || !Trees || !Tile->GetBuild() || !Canopy.Contains(Id)) continue;
 		const FVector Origin = Tile->GetActorLocation();
+		if (Levels.bSticky && Trees->bInstalled && Trees->InstalledShrubs == 0 && Trees->Shrubs.Num() > 0)
+		{
+			// The shrub map came after the trees: they stay as they stand.
+			AddPart(*Trees, Trees->InstalledAt, ShrubRing, Trees->Shrubs, nullptr);
+			Trees->InstalledShrubs = Trees->Shrubs.Num();
+		}
 		if (!Trees->bInstalled || Trees->InstalledShrubs != Trees->Shrubs.Num())
 		{
 			InstallTile(*Trees, Origin);
@@ -1603,20 +2107,25 @@ void AOsdsTrees::Refresh()
 		ShrubCount += Trees->Shrubs.Num();
 		BuildingConflicts += Trees->Conflicts;
 		CrownsTrimmed += Trees->Trimmed;
+		SenseMoved += Trees->SenseMoved;
+		SenseSkipped += Trees->SenseSkipped;
 	}
 	// Far tiles' trees go (they plant again if the car comes back).
 	if (TileTrees.Num() > 4 * FMath::Max(Shown.Num(), 9))
 	{
 		for (auto It = TileTrees.CreateIterator(); It; ++It) if (!Shown.Contains(It.Key())) It.RemoveCurrent();
+		for (auto It = KeptSpecies.CreateIterator(); It; ++It) if (!TileTrees.Contains(It.Key())) It.RemoveCurrent();
 	}
 	Shrubs = ShrubCount;
 	const double DoneS = FPlatformTime::Seconds();
 	UE_LOG(LogOsdsTrees, Display, TEXT("%d trees and %d shrubs on %d tiles (%d planted now; %d building overlaps removed, %d crowns trimmed; %d with a near model; %.0f ms planting, %.0f ms installing)"),
 		Placed, Shrubs, Shown.Num(), NewTiles, BuildingConflicts, CrownsTrimmed, Modelled, (PlantedS - StartS) * 1000.0, (DoneS - PlantedS) * 1000.0);
+	UE_CLOG(SenseMoved + SenseSkipped > 0, LogOsdsTrees, Display, TEXT("World sense: %d trunks moved off a guessed fence or yard thing, %d left out"), SenseMoved, SenseSkipped);
 }
 
 void AOsdsTrees::Tick(float DeltaSeconds)
 {
+	OSDS_HITCH_SCOPE("tick: trees");
 	Super::Tick(DeltaSeconds);
 	AOsdsWorldStreamer* Stream = Streamer.Get();
 	if (!Stream || !Stream->GetFrame().IsValid()) return;
@@ -1626,19 +2135,17 @@ void AOsdsTrees::Tick(float DeltaSeconds)
 		return;
 	}
 	if (Rings.Num() != RingCount) return;
+	const bool bModelsBuilt = StepModels(false);
+	FollowViewScale();
+	ApplyWind();
 	if (const UOsdsEnvironmentSubsystem* Subsystem = UOsdsEnvironmentSubsystem::Get(GetWorld()))
 	{
 		if (const AOsdsEnvironment* Environment = Subsystem->GetEnvironment())
 		{
-			static const float WindOverride = []
-			{
-				float Wind = -1.0f;
-				FParse::Value(FCommandLine::Get(), TEXT("OsdsLiveWind="), Wind);
-				return Wind;
-			}();
 			const FOsdsWeatherConditions& Weather = Environment->GetWeather();
+			OsdsWind::Update(GetWorld(), Weather, Environment->NorthYawDeg, Stream->GetFrame());
 			const double Downwind = FMath::DegreesToRadians(Weather.WindFromDeg + Environment->NorthYawDeg + 180.0);
-			const float Speed = FMath::Clamp(WindOverride >= 0.0f ? WindOverride : Weather.WindSpeedMs, 0.0f, 30.0f); // to 30 m/s (estimate)
+			const float Speed = FMath::Clamp(Weather.WindSpeedMs, 0.0f, 30.0f); // to 30 m/s (estimate)
 			const FLinearColor Wind(FMath::Sin(Downwind), -FMath::Cos(Downwind), Speed, 0.0f);
 			if (!AppliedWind.Equals(Wind))
 			{
@@ -1662,10 +2169,11 @@ void AOsdsTrees::Tick(float DeltaSeconds)
 		Shown.Reset();
 		for (TPair<FIntPoint, FTileTrees>& Pair : TileTrees) DropTileComponents(Pair.Value);
 		TileTrees.Reset();
+		KeptSpecies.Reset();
 		SeenBuilds.Reset();
 		StaleTiles.Reset();
 		bStaleTrees = false;
-		for (UHierarchicalInstancedStaticMeshComponent* Ring : Rings) Ring->ClearInstances();
+		for (UHierarchicalInstancedStaticMeshComponent* Ring : Rings) if (Ring) Ring->ClearInstances();
 		Placed = 0;
 	}
 	const FOsdsWorldFrame& Frame = Stream->GetFrame();
@@ -1837,6 +2345,8 @@ void AOsdsTrees::Tick(float DeltaSeconds)
 	{
 		bBuildingsChanged = true;
 	}
+	// A planted tile keeps one list a model ring: none before all the rings stand.
+	if (!bModelsBuilt) return;
 	if (Ready.Num() != Shown.Num() || !Ready.Includes(Shown) || Frame.OriginTile != ShownOrigin || bBuildingsChanged)
 	{
 		Shown = MoveTemp(Ready);

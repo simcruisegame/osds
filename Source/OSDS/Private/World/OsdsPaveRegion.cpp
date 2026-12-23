@@ -6,7 +6,6 @@
 #include "Curve/GeneralPolygon2.h"
 #include "Curve/PolygonIntersectionUtils.h"
 #include "Curve/PolygonOffsetUtils.h"
-#include "HAL/PlatformTime.h"
 #include "Polygon2.h"
 
 namespace OsdsPaveRegion
@@ -23,6 +22,11 @@ namespace
 	constexpr double OnEdgeCm = 0.3;
 	// The lattice of extra vertices inside a region, so the height solve has room to bend (estimate).
 	constexpr double LatticeCm = 100.0;
+	// A yielding road's fixed row may lie this far off the main road's surface where that covers it (estimate).
+	constexpr double MaxRowOffCm = 50.0;
+	// The work of one input of the union or the triangulation, and of one lattice point (FIn::LimitWork's units; estimates.
+	// The bundled Miami Tiles, 2026-12-23: the largest region takes 66 million, at 20 to 75 ns a unit on a busy PC).
+	constexpr int64 LibraryWork = 1000, LatticeWork = 20;
 
 	/** A uniform bin grid over points or boxes. */
 	struct FBins
@@ -134,8 +138,10 @@ namespace
 bool Build(const FIn& In, FOut& Out)
 {
 	Out = FOut();
-	const double Started = FPlatformTime::Seconds();
-	auto Late = [&]() { return In.LimitMs > 0.0 && (FPlatformTime::Seconds() - Started) * 1000.0 > In.LimitMs; };
+	// Work is counted, not timed: the same region gives the same answer on every PC, busy or quiet. One unit is one face or
+	// edge looked at or one term of the height solve; the two library calls (union, triangulation) count by their input.
+	int64& Work = Out.Work;
+	auto Late = [&]() { return In.LimitWork > 0 && Work > In.LimitWork; };
 	auto Fail = [&](const TCHAR* Why) { Out.Fail = Why; return false; };
 	if (In.Tris.IsEmpty()) return Fail(TEXT("no faces"));
 
@@ -160,9 +166,10 @@ bool Build(const FIn& In, FOut& Out)
 		Pieces.Add(FGeneralPolygon2d(Poly));
 		TriBins.Add(I, TriBox[I]);
 	}
+	Work += LibraryWork * Pieces.Num();
+	if (Late()) return Fail(TEXT("over the work limit"));
 	TArray<FGeneralPolygon2d> Union, Closed;
 	if (Pieces.IsEmpty() || !PolygonsUnion(Pieces, Union, false) || Union.IsEmpty()) return Fail(TEXT("the union of the pieces failed"));
-	if (Late()) return Fail(TEXT("over the time limit"));
 	// 2. Close the gaps narrower than GapCm (out, then back in; mitred so square corners stay square).
 	if (In.GapCm <= 0.0 || !PolygonsOffsets(0.5 * In.GapCm, -0.5 * In.GapCm, Union, Closed, false, 4.0, EPolygonOffsetJoinType::Miter) || Closed.IsEmpty())
 	{
@@ -211,6 +218,7 @@ bool Build(const FIn& In, FOut& Out)
 			Box += A.P; Box += B.P;
 			PointBins.Visit(Box.ExpandBy(OnEdgeCm), [&](int32 Id)
 			{
+				++Work;
 				if (Id == A.Point || Id == B.Point) return;
 				double T;
 				const FPoint P(In.Points[Id]);
@@ -238,7 +246,7 @@ bool Build(const FIn& In, FOut& Out)
 		for (const FPolygon2d& H : G.GetHoles()) AddRing(H, true);
 	}
 	if (Rings.IsEmpty()) return Fail(TEXT("no outline"));
-	if (Late()) return Fail(TEXT("over the time limit"));
+	if (Late()) return Fail(TEXT("over the work limit"));
 	TArray<TArray<FPoint>> Plain;
 	for (const TArray<FRingVertex>& Ring : Rings)
 	{
@@ -282,7 +290,8 @@ bool Build(const FIn& In, FOut& Out)
 	}
 	for (double Y = FMath::FloorToDouble(Bounds.Min.Y / LatticeCm) * LatticeCm; Y <= Bounds.Max.Y; Y += LatticeCm)
 	{
-	if (Late()) return Fail(TEXT("over the time limit"));
+	if (Late()) return Fail(TEXT("over the work limit"));
+	Work += FMath::CeilToInt64((Bounds.Max.X - Bounds.Min.X) / LatticeCm) * LatticeWork;
 	for (double X = FMath::FloorToDouble(Bounds.Min.X / LatticeCm) * LatticeCm; X <= Bounds.Max.X; X += LatticeCm)
 	{
 		const FPoint P(X, Y);
@@ -292,8 +301,9 @@ bool Build(const FIn& In, FOut& Out)
 		VertPoint.Add(INDEX_NONE);
 	}
 	}
+	Work += LibraryWork * Cdt.Vertices.Num();
+	if (Late()) return Fail(TEXT("over the work limit"));
 	if (!Cdt.Triangulate() || Cdt.Triangles.IsEmpty()) return Fail(TEXT("the triangulation failed"));
-	if (Late()) return Fail(TEXT("over the time limit"));
 	const int32 NV = Cdt.Vertices.Num();
 	while (VertPoint.Num() < NV) VertPoint.Add(INDEX_NONE); // a split bowtie adds vertices at the end
 
@@ -330,6 +340,7 @@ bool Build(const FIn& In, FOut& Out)
 		bCovered = false;
 		TriBins.Visit(FBox2d(P, P).ExpandBy(In.GapCm + 1.0), [&](int32 Id)
 		{
+			++Work;
 			// A box farther off than what was found cannot be nearer.
 			if (TriBox[Id].ComputeSquaredDistanceToPoint(P) > FMath::Square(bCovered ? 0.05 : FMath::Max(BestD, 0.05))) return;
 			const double D = TriDistance(In.Tris[Id], P);
@@ -349,6 +360,7 @@ bool Build(const FIn& In, FOut& Out)
 		double BestD = In.GapCm + 1.0;
 		TriBins.Visit(FBox2d(P, P).ExpandBy(BestD), [&](int32 Id)
 		{
+			++Work;
 			if (TriRank[Id] != Rank || TriArea[Id] < 100.0) return; // a sliver has no plane to run on
 			if (TriBox[Id].ComputeSquaredDistanceToPoint(P) > FMath::Square(BestD)) return;
 			const double D = TriDistance(In.Tris[Id], P);
@@ -365,7 +377,7 @@ bool Build(const FIn& In, FOut& Out)
 	Out.From.Init(INDEX_NONE, NV);
 	for (int32 I = 0; I < NV; ++I)
 	{
-		if ((I & 255) == 0 && Late()) return Fail(TEXT("over the time limit"));
+		if ((I & 255) == 0 && Late()) return Fail(TEXT("over the work limit"));
 		const FPoint P = Cdt.Vertices[I];
 		bool bCovered;
 		const int32 Tri = Under(P, bCovered);
@@ -388,10 +400,14 @@ bool Build(const FIn& In, FOut& Out)
 		const bool bOnSeam = In.SideCm > 0.0 && (FMath::Min(P.X, P.Y) < 0.1 || FMath::Max(P.X, P.Y) > In.SideCm - 0.1);
 		if (Pt != INDEX_NONE && (In.Hard[Pt] || bOnSeam))
 		{
-			// A fixed row that stands off the main road's own surface would put a bump in it.
-			if (Fixed[I] && FMath::Abs(In.Points[Pt].Z - Target[I]) > 2.0) return Fail(TEXT("a fixed row stands off the main road"));
+			// Another road's fixed row under or over the main road (two roads that meet at the Tile's edge): the main road's surface
+			// stays and the other's row bends to it. Taking the row's height would put a bump in it, and giving the whole region up
+			// left every step in it (Miami Beach, 2026-12-23: 17 of 28). It does not mend the edge itself: where the main road runs
+			// along the edge and only this Tile has it, the next Tile's end of the side road stays at the row's height, as before.
+			const double Off = Fixed[I] ? FMath::Abs(In.Points[Pt].Z - Target[I]) : 0.0;
+			if (Off > MaxRowOffCm) return Fail(TEXT("a fixed row stands off the main road"));
+			if (Off <= 2.0) Target[I] = In.Points[Pt].Z;
 			Fixed[I] = true;
-			Target[I] = In.Points[Pt].Z;
 		}
 		else if (bOnSeam && bCovered)
 		{
@@ -467,7 +483,7 @@ bool Build(const FIn& In, FOut& Out)
 				Links[I].Add({ J, Weight, bOwn ? Zi - Zj : 0.0, bOwn });
 			}
 		}
-		if (Late()) return Fail(TEXT("over the time limit"));
+		if (Late()) return Fail(TEXT("over the work limit"));
 	}
 	constexpr double Omega = 1.6;
 	constexpr int32 MaxIterations = 3000;
@@ -502,8 +518,9 @@ bool Build(const FIn& In, FOut& Out)
 				Change = FMath::Max(Change, FMath::Abs(Move));
 				H[E.Vertex] += Move;
 			}
+			Work += Terms.Num();
 			if (Change < 0.005) break;
-			if ((Pass & 15) == 15 && Late()) return Fail(TEXT("over the time limit"));
+			if (Late()) return Fail(TEXT("over the work limit"));
 		}
 		Out.Iterations = FMath::Max(Out.Iterations, Pass);
 		if (Change > 0.1) return Fail(TEXT("the heights did not settle"));
@@ -544,6 +561,6 @@ bool Build(const FIn& In, FOut& Out)
 	}
 	Out.Rings = MoveTemp(Plain);
 	if (Out.Faces.IsEmpty()) return Fail(TEXT("no faces came out"));
-	return Late() ? Fail(TEXT("over the time limit")) : true;
+	return true;
 }
 }

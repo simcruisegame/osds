@@ -5,17 +5,17 @@ All the details. The short page with pictures: [cars.md](../cars.md).
 ## In short
 
 - This page is about the cars: which cars you can drive, where their numbers come from, and how they are checked. It is for curious players and for anyone adding or tuning a car.
-- **Three drivable road cars** are in the car picker: the turbocharged 2001 Miata (the default), the 2015 Mini Cooper S and the 911 Carrera S (992). Six race cars follow them. The Corvette C8 was in 3.0; it waits for a clean model (see Removed), and its car file, sources and benches stay. The other car files stay as traffic cars.
+- **Four drivable road cars** are in the car picker: the turbocharged 2001 Miata (the default), the 2015 Mini Cooper S, the 911 Carrera S (992) and our own Carbon Coupe (new in 4.4). Six race cars follow them. The Corvette C8 was in 3.0; it waits for a clean model (see Removed), and its car file, sources and benches stay. The other car files stay as traffic cars.
 - Removed in December 2026, because their models came from other games (issue 211): the Ford F-150 Raptor, the Jeep Grand Cherokee SRT8 and the body of the Corvette C8. `data/assets/licences.json` lists the three models (`refused_models`), and the licence check fails if one comes back.
 - Each car is one data file in [`data/cars/`](../../data/cars/). Adding a car means writing data, not code.
 - Numbers come from published sources (maker specs, magazine road tests), and each one names its source. Guesses are labelled as estimates.
 - Every road car is tested against a road test: 0-60 mph, 70-0 mph braking and skidpad grip. It must land within 0.15 s, 5 ft and 0.02 g. Where no road test gives a number, the target is an estimate and carries a \*.
 - **Eight cars have no road test:** the six race cars, the lowered 2001 roadster and the CR-V. All their targets are our estimates, so meeting them shows that the car drives as we meant, not that it matches a real one. The bench prints `ESTIMATE` for them, never `PASS`.
-- **Some road cars have one or two estimated targets:** the 1965 Mustang (skidpad; its braking is worked out from another test), the stock 2001 roadster (braking and skidpad are the 1999 car's), the Model 3 and the Camaro (braking). The Audi TT has not been on the bench yet, so its file has targets but no results.
+- **Some road cars have one or two estimated targets:** the 1965 Mustang (skidpad; its braking is worked out from another test), the stock 2001 roadster (braking and skidpad are the 1999 car's), the Model 3 and the Camaro (braking). The Audi TT and the Carbon Coupe have not been on the bench yet, so their files have targets but no results.
 - **Stability control (ESC)** is on the cars that have it in real life (Corvette, Model 3, Odyssey, CR-V, Mini Cooper S). The Miatas, the 1965 Mustang and the Camaro never had it.
 - **Tyre pressure** is set per axle from the door sticker and can be tuned (18-40 psi); grip follows the pressure the way measured tyres do. **Parking brakes** are lever, foot or electric as on the real car; only lever and foot brakes lock the rear wheels for a handbrake turn. See [Car file fields](#car-file-fields).
 - In manual mode the game works the clutch for you by default: tap RB / LB (E / Q) to shift. You can switch to your own clutch. See [controls.md](controls.md#gearbox).
-- The car bodies come from real 3D models on Sketchfab (CC BY 4.0), and the Mini from the CARLA simulator (CC BY 4.0). Tyres show no brand lettering.
+- The car bodies come from real 3D models on Sketchfab (CC BY 4.0), and the Mini from the CARLA simulator (CC BY 4.0). The Carbon Coupe is our own model (MIT). Tyres show no brand lettering.
 
 **On this page:** [The garage](#the-garage) · [How a car is calibrated](#how-a-car-is-calibrated) · [Models](#models) · [Adding a car](#adding-a-car) · [Car file fields](#car-file-fields)
 
@@ -27,9 +27,9 @@ All the details. The short page with pictures: [cars.md](../cars.md).
 
 ## The garage
 
-The nine selectable cars include the three road cars above and six race cars — Stock Car, Stock Car 2026 (the current US rules), Open-Wheel Car, Endurance Prototype, GT1 and Formula Car. The default uses `nb2001_lowered.json`. The tables also include vehicles used for calibration and traffic.
+The ten selectable cars include the four road cars above and six race cars — Stock Car, Stock Car 2026 (the current US rules), Open-Wheel Car, Endurance Prototype, GT1 and Formula Car. The default uses `nb2001_lowered.json`. The tables also include vehicles used for calibration and traffic.
 
-`OSDS.Vehicle.DrivableBrakeInTurn` runs each selectable car in a steady 0.5 g corner and applies 30% and 60% brake in separate runs. It records deceleration, peak sideslip and spins. These measurements describe the simulation. Real-world calibration requires independent measurements.
+`OSDS.Vehicle.DrivableBrakeInTurn` runs each selectable car in a steady 0.5 g corner and applies 30% and 60% brake in separate runs. It records deceleration, peak sideslip and spins. A car with `race_brake_front_share` (the front's share of `brake_front_nm` + `brake_rear_nm`, 4.4) must also stay under 5 degrees of sideslip. These measurements describe the simulation. Real-world calibration requires independent measurements.
 
 | File | Name | Layout | Reference car | 0–60 mph | 70–0 mph | Skidpad |
 |---|---|---|---|---|---|---|
@@ -37,7 +37,7 @@ The nine selectable cars include the three road cars above and six race cars —
 | `nb1999.json` | 1999 Roadster Sport (calibration reference) | front engine, rear drive, 5-speed manual | 1999 Mazda MX-5 Miata Sport | 7.99 s (7.97) | 172.9 ft (173) | 0.884 g (0.89) |
 | `meridian_z.json` | Corvette Stingray Z51 (C8), formerly Meridian Z | mid-engine V8, rear drive, 8-speed dual clutch | 2020 Chevrolet Corvette Z51 | 3.55 s (2.8†) | 152.0 ft (148) | 1.025 g (1.03) |
 | `mustang65.json` | 1965 Mustang 289 | front engine, rear drive, 289 V8 four-barrel, 4-speed manual | 1965 Ford Mustang 289/210 | 9.00 s (8.9) | 259.3 ft (264‡) | 0.699 g (0.70*) |
-| `porsche992.json` | 911 Carrera S (992.1) | rear engine flat six twin turbo, rear drive, 8-speed PDK | 2020 Porsche 911 Carrera S coupe, US | 3.13 s with rollout (3.0) | 134.1 ft (136) | 1.065 g (1.06) |
+| `porsche992.json` | 911 Carrera S (992.1) | rear engine flat six twin turbo, rear drive, 8-speed PDK | 2020 Porsche 911 Carrera S coupe, US | 3.12 s with rollout (3.0) | 133.4 ft (136) | 1.076 g (1.06) |
 | `stockcar.json` | Stock Car (generic, no series named) | front V8, rear drive, 4-speed manual, no ABS | Gen 4-era stock car figures (estimates where no source) | 3.33 s (3.4\*) | 144.5 ft (145\*) | 1.37 g (1.37\*) |
 | `ovalcar.json` | Open-Wheel Car (generic) | mid 2.2 twin-turbo V6, rear drive, 6-speed paddle shift | published oval open-wheel class figures | 2.55 s (2.6\*) | 97.3 ft (97\*) | 1.63 g (1.63\*) |
 | `prototype.json` | Endurance Prototype (generic) | mid 4.2 V8, rear drive, 6-speed paddle shift | published second prototype class figures (2017 on) | 2.54 s (2.6\*) | 104.3 ft (104\*) | 1.53 g (1.53\*) |
@@ -45,6 +45,8 @@ The nine selectable cars include the three road cars above and six race cars —
 | `formulacar.json` | Formula Car (generic) | mid 1.6 turbo V6, rear drive, 8-speed paddle shift | the 2022 rules as published | 3.27 s (3.25\*; real cars about 2.6 s) | 97.6 ft (97\*) | 1.56 g (1.57\*) |
 
 The 0-60, 70-0 and skidpad targets of all six race cars are estimates (`"targets_measured": false` in their files, as in the lowered 2001 roadster's and the CR-V's).
+
+**New in 4.4: the Carbon Coupe** (`carboncoupe.json`, our own generic small mid-engine coupe with a carbon tub: 1.75 turbo four behind the seats, rear drive, 6-speed dual clutch, no power steering). The body and cabin are our own model, with no maker and no badge. The driving figures are the published ones of one car of this class ([research and sources](../../lab/cars/carboncoupe-research.md)). Targets, from one Car and Driver test on the optional tyres, read in a repost: 4.3 s with rollout, 148 ft, 0.97 g. It has not been on the bench yet, so there are no results. The model is one file, `data/art/cars/carboncoupe/carboncoupe.glb` (8.1 MB, 247,026 triangles, own drawn textures). The screen behind the wheel shows live engine speed and road speed, always in mph. The turn signals and the reversing lamps are modelled but do not light: no car in the game has them yet. There are no lower detail levels.
 
 The sixth race car, Stock Car 2026 (`nextgenstock.json`, generic, the current US stock car rules, new in 4.2), has no row yet: its 0-60, 70-0 and skidpad targets are estimates, kept with their sources in the car file.
 
@@ -57,10 +59,10 @@ Every model that parks and drives in traffic is also a car you can drive (pick i
 | `model3.json` | Tesla Model 3 Rear-Wheel Drive | rear motor, single speed | 5.34 s (5.4) | 165.6 ft (165\*) | 0.896 g (0.88) | Car and Driver |
 | `odyssey18.json` | Honda Odyssey EX-L | 3.5 V6, 9-speed automatic, FWD | 8.24 s (6.7†) | 183.5 ft (180) | 0.750 g (0.74) | Car and Driver |
 | `crv25.json` | Honda CR-V EX | 1.5 turbo, CVT, FWD | 8.25 s (8.3\*) | 175.8 ft (175\*) | 0.814 g (0.82\*) | estimates |
-| `mini15s.json` | MINI Cooper S (F56, 2015) | 2.0 turbo four, 6-speed manual, FWD | 6.74 s with rollout (6.6) | 176.7 ft (172) | 0.901 g (0.91) | Car and Driver |
-| `camaro87.json` | Chevrolet Camaro IROC-Z 5.7 (1987) | 5.7 V8, 4-speed automatic, RWD, no ABS | 8.61 s† (6.8) | 202.6 ft (208\*) | 0.867 g (0.85) | Road & Track |
+| `mini15s.json` | MINI Cooper S (F56, 2015) | 2.0 turbo four, 6-speed manual, FWD | 6.62 s with rollout (6.6) | 176.3 ft (172) | 0.904 g (0.91) | Car and Driver |
+| `camaro87.json` | Chevrolet Camaro IROC-Z 5.7 (1987) | 5.7 V8, 4-speed automatic, RWD, no ABS | 7.46 s† (6.8) | 207.1 ft (208\*) | 0.856 g (0.85) | Road & Track |
 
-\* estimated or derived target (named in the file's `sources`). † open item, stated in the file: the Camaro's times here are from before 4.3, when the bench floored the throttle from rest and spun its 245/50R16 rear tyres to 33 mph (434 N m through a 1.8:1 converter and a 3.06 first). The bench now feeds the throttle in and holds first gear, the gearbox changes up under power, and the car has its live axle's roll centre and less side grip; new times wait for the next bench run. By calculation (`lab/cars/straight_line.py`) 0-60 comes out at about 7.4-7.5 s: the rear tyres' grip off the line is what is missing. `OSDS.Vehicle.LiveAxle.camaro87` fails outside 6.5-7.3 s, open item or not. The Odyssey's front tyres hold it to about 0.38 g off the line under traction control, and the converter has no lock-up clutch, so it slips about 13 % in second and third where the real nine-speed is locked. The Model 3's data is the retired Volta's (it was this car under another name). The Accord and the Tahoe still cannot drive or park: the Accord's wheels are merged into its body and the Tahoe's materials are unnamed.
+\* estimated or derived target (named in the file's `sources`). † open item, stated in the file: the Camaro takes 7.46 s, the same in 4.3 and 4.4. By calculation (`lab/cars/straight_line.py --splits`) it loses the time below 30 mph, where the rear tyres' grip holds it back; from 30 to 60 mph it is a little quicker than the real car, but only because it runs at curb weight (3,490 lb) and the magazine's car weighed 3,720 lb. It is not known whether Road & Track's 1986 clock started at rest, as ours does, or after the first foot, which is worth 0.40 s here; the test is in the full tier only, so a fast run does not show the miss. `OSDS.Vehicle.LiveAxle.camaro87` fails outside 6.5-7.3 s, open item or not. The Odyssey's front tyres hold it to about 0.38 g off the line under traction control, and the converter has no lock-up clutch, so it slips about 13 % in second and third where the real nine-speed is locked. The Model 3's data is the retired Volta's (it was this car under another name). The Accord and the Tahoe still cannot drive or park: the Accord's wheels are merged into its body and the Tahoe's materials are unnamed.
 
 The CR-V and Odyssey models have no cabin inside, so the game shows them from the chase view when you choose the driver's seat (and the engine and road sound take the outside pickup). The Odyssey model is the Japanese-market 2020 facelift body on the US 2018 car's data.
 
@@ -122,6 +124,13 @@ The Unreal client (see [unreal-architecture.md](../unreal-architecture.md#vehicl
 
 With Godot's own stepping (60 Hz contacts, six wheel substeps) the Unreal port reproduces Godot to the printed digit for the roadster and for the Mustang's stop and skidpad, and within 0.01 s for the Mustang's launch. The Corvette's Godot launch is 0.08 s slower because Godot's 60 Hz contact step lets its left and right tyre loads swap every tick under traction control, a numerical roll oscillation that costs grip; the Unreal model does not show it and from 120 Hz up every rate gives 3.46–3.47 s. The 360 Hz results are converged: 720 Hz moves none of them by a fifth of its band.
 
+What slows a car with the foot off (4.4, `OSDS.Vehicle.RoadLoad.*`; the numbers for every car: `python lab/cars/road_load.py`):
+
+- **Engine braking.** The wheels turn the engine through the driveline, so its losses add to the engine's drag (÷ `driveline_efficiency`). Up to 4.3 they were taken off it (×), 20 % too little on the roadster. `osds.Vehicle.EngineBrakeLosses 0` goes back.
+- **Rolling.** With `osds.Vehicle.RollingByLoad 1` each tyre rolls against the load on it: downforce and banking add, a wheel in the air has none. It is 0 in 4.4 (the car's weight only, as in 4.3): with it on, two robot laps at COTA failed (`OSDS.Vehicle.RobotLap`).
+- **Losses once.** That certified figure holds part of the driveline's losses already, so on those cars the gears take only half of theirs (estimate). Before, they counted twice, and the 911 and the Mini were too slow.
+- **Certified road load.** `road_load_crr` and `road_load_n_per_mps` replace `rolling_resistance` on cars whose maker's coast-down figures are in the EPA test car lists (911, Mini, Carbon Coupe): a rolling coefficient, and a part that grows with speed. `osds.Vehicle.RoadLoad 0` goes back.
+
 The automatic follows a shift map that depends on the pedal, as a real transmission controller's does (`OSDS.Vehicle.Model.ShiftMap`). A light pedal changes up early and lets the engine lug before changing down; the floor runs to `upshift_rpm` and kicks down a gear whenever the lower gear fits under it; the downshift always lands below 92 % of the upshift point; below 95 % pedal it also waits until the pedal is held (0.4 s time constant), lands below 92 % of the upshift point of a pedal 0.2 lighter, and drops one gear a second at most, so a moving foot does not make it hunt (estimates; `osds.Vehicle.SteadyShifts 0` turns that off, `OSDS.Vehicle.Model.ShiftSteady` and `ShiftRamp` check every car); it never changes up on the brakes; and above 0.3 g of cornering it holds the gear unless the engine would hit the fuel cut or lug. The roadster changes 1–2 at 2550, 3770 and 6700 rpm at 15, 45 and 100 % pedal (it held first to 6700 rpm at any pedal before). Optional fields: `upshift_rpm_light` (default the larger of 2.5 × idle and 36 % of `upshift_rpm`), `downshift_rpm_light` (the larger of 1.5 × idle and 19 % of `upshift_rpm`), `kickdown_rpm` (62 % of `upshift_rpm`); `downshift_rpm` is the half-pedal downshift. With the map and the corner hold the benches read: roadster 7.97 s · 171.9 ft · 0.880 g, Mustang 8.95 s · 265.7 ft · 0.698 g, Corvette 3.46 s · 148.6 ft · 1.024 g (the full-throttle launch is unchanged; the stops and skidpads move by the gear the car is in).
 
 LiftOff matches Godot case for case: the roadster's lift and trail-brake yaw-rate ratios are 1.01–1.07 and 0.99–1.13 at 0.3–0.5 g with at most 1.2° of sideslip, and 1.19 and 1.43 at 0.7 g with a 4.8° peak (Godot 1.19, 1.42, 4.8°); the Mustang finds no steady state at 0.7 g in both (its skidpad is 0.70 g); no car spins at a gated level and no automatic selects reverse while rolling. Static loads carry each car's weight with the file's front share to four digits, level, at the 217 mm static suspension length.
@@ -154,6 +163,8 @@ You can drive a 3D model you made, for example with [Meshy](https://www.meshy.ai
 4. Pick which car it should drive like.
 
 The game finds the four wheels, cuts them out so they turn and steer, scales the car to the one you picked and puts you behind it. If it drives backwards, open **Add your car**, your car, **Turn it round**. **Remove it** deletes only the game's copy.
+
+The wheels decide which way is up, so vans, buses, box trucks, forklifts and lifted 4x4s stand upright even when they are taller than wide, and a file that lies on its side is stood up. If the guess is wrong, **Stand it up** tries the next side that has four wheels under it. A truck with three axles in one welded piece is not read yet. Motorbikes and bicycles are refused.
 
 - The model has no cabin, so the driver view shows the car from behind.
 - Up to 256 MB and 2,000,000 triangles. 100,000 triangles is plenty.

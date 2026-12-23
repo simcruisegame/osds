@@ -1,0 +1,86 @@
+# A small pack written by hand, for sense_test only. The numbers are chosen for the tests, not for the game.
+SENSE	1
+CLASS	structure	-	ground.lawn	-	0	0	0	solid
+CLASS	structure.outbuilding	structure	ground.lawn	back	1.8	6	0	solid
+CLASS	structure.outbuilding.shed	structure.outbuilding	ground.lawn	back	2	3	1.9	solid,flat_only
+CLASS	line	-	ground.lawn	side,back	0	0	0	solid
+CLASS	line.fence	line	ground.lawn	side,back	0.8	2.5	0	solid
+CLASS	line.fence.board	line.fence	ground.lawn	side,back	1.8	1.8	0	solid
+CLASS	line.fence.vinyl	line.fence	ground.lawn	side,back	1.8	1.8	0	solid
+CLASS	line.fence.chain_link	line.fence	ground.lawn	side,back	1.1	1.9	0	see_through
+CLASS	line.wall	line	ground.lawn	side,back	0.5	3	0	solid
+CLASS	line.wall.block	line.wall	ground.lawn	side,back	1.6	1.9	0	solid
+CLASS	thing	-	ground.lawn	side,back	0	0	0.5	-
+WORD	kind:yard_grill	thing
+WORD	kind:yard_plastic_chair	thing
+LAW	front_street_max_m	45	test
+LAW	home_min_m2	60	test
+LAW	home_max_m2	600	test
+LAW	side_max_m	12	test
+LAW	back_max_m	25	test
+LAW	back_min_m	3	test
+LAW	row_gap_m	1.2	test
+LAW	road_clear_m	2	test
+LAW	water_clear_m	2	test
+LAW	line_return_behind_m	1.5	test
+LAW	panel_m	2.4	test
+LAW	gate_w_m	1	test
+LAW	panel_step_max_m	0.6	test
+LAW	corner_gap_max_m	0.15	test
+LAW	flat_slope_max	0.1	test
+LAW	drive_margin_m	0.3	test
+LAW	door_clear_m	1.2	test
+LAW	mapped_line_m	3	test
+LAW	shared_line_m	0.9	test
+LAW	shared_line_deg	15	test
+LAW	siding_max_h_m	23	test
+LAW	block_cell_m	128	test
+LAW	block_habit	0.7	test
+LAW	scene_cell_m	64	test
+LAW	things_per_home	4	test
+LAW	things_per_tile	250	test
+LAW	fence_tris_per_tile	60000	test
+LAW	asks_per_tile	600	test
+LAW	narrow_gap_m	3	test
+LAW	run_max_m	24	test
+LAW	run_sag_m	0.08	test
+LAW	rural_homes	6	test
+LAW	pool_max_m2	120	test
+LAW	shed_apart_m	4	test
+LAW	small_building_m2	60	test
+LAW	mapped_gap_m	0.1	test
+LAW	outbuilding_sure_m2	45	test
+LAW	outbuilding_max_m2	75	test
+LAW	outbuilding_home_m	25	test
+LAW	outbuilding_odds	0.7	test
+SHARE	home.back_fence	yes	0.95	test
+SHARE	home.fence_front	yes	0.95	test
+SHARE	home.fence_kind	board	0.6	test
+SHARE	home.fence_kind	vinyl	0.3	test
+SHARE	home.fence_kind	block_wall	0.1	test
+SHARE	home.condenser	yes	0.9	test
+SHARE	home.shed	yes	0.9	test
+SHARE	home.grill	yes	0.9	test
+SHARE	home.chair	yes	0.9	test
+FACT	home.fence_kind	block_wall	region:southwest	16
+FACT	home.fence_kind	block_wall	region:california	4
+FACT	home.fence_kind	block_wall	area:TXW	2
+FACT	home.shed	yes	lot:wide	0.5
+MEMBER	condenser	thing	code:condenser	side	against_side_wall	home.condenser	0	-	0.6	1
+MEMBER	shed	structure.outbuilding.shed	code:shed	back	back_corner	home.shed	8	fence	1.9	1
+MEMBER	grill	thing	model:yard_grill	back	against_back_wall	home.grill	4	-	0.5	1
+MEMBER	chair	thing	model:yard_plastic_chair	back	near_member	home.chair	4	grill	0.4	1
+SCENE	cookout	4	8	-	model:yard_picnic_table@back_middle;model:yard_grill@near_member
+SCENE	seat	1	6	fence	model:yard_plastic_chair@back_corner
+NET	use	13	2	3	1	0.5	0
+NET	roof	13	2	2	0.5	0	1
+NETV	roof	inputs	ln_area	ln_long	ln_short	aspect	fill	near50	near120	ln_med	ln_rel	ln_big	d1	d_bigger	on_tile
+NETV	roof	classes	flat	pitched
+NETV	roof	mean	5	2.5	2	1.5	0.9	1	1	5	0	1	0.5	1	0.9
+NETV	roof	std	1	0.5	0.5	0.5	0.1	0.5	0.5	1	0.5	1	0.5	1	0.2
+NETV	roof	train_share	0.2	0.8
+NETV	roof	w1	1	0	0	0	0	0.5	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	0	0
+NETV	roof	b1	0.1	0.2
+NETV	roof	w2	0.4	0.1	-0.4	-0.1
+NETV	roof	b2	-0.5	0.5
+END	83

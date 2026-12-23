@@ -1,5 +1,7 @@
 # Taste test 1: the game against reality (10 November 2026)
 
+The pictures, raw files and scripts of this study that nothing uses any more are not in the repository now. They are [at the tag v4.3.0](https://github.com/simcruisegame/osds/tree/v4.3.0/lab/taste).
+
 This is the first "taste reality" pass. The game is rendered at Ultra, posed like licensed photographs of the real thing, and the differences are ranked by how much each one breaks the illusion. The ranking is a judgement made by looking at the images side by side. It is not a metric: the realism score on the [roadmap](../../../docs/roadmap.md) ("Places that look like the real place", item 7) is still to come. Run the test again after every iteration, with the same commands and poses, so the lists can be ticked off or reordered.
 
 Build under test: `main` at e1313db (Godot 4.7.2, Vulkan, NVIDIA RTX 2070 Super with Max-Q Design, Windows 11), branch `taste/baseline`.
@@ -20,7 +22,7 @@ Build under test: `main` at e1313db (Godot 4.7.2, Vulkan, NVIDIA RTX 2070 Super 
        GODOT_BIN=/path/to/Godot_v4.7.2_console sh lab/taste/scripts/capture.sh /abs/out            # Mobile (shipping) renderer
        GODOT_BIN=/path/to/Godot_v4.7.2_console sh lab/taste/scripts/capture.sh /abs/out-fp forward_plus
 
-   [`scripts/capture.sh`](../scripts/capture.sh) runs:
+   [`scripts/capture.sh`](https://github.com/simcruisegame/osds/blob/v4.3.0/lab/taste/scripts/capture.sh) runs:
    - **Car:** `checks/CarTurntable.gd` (`--car-turntable DIR --quality=ultra --lamps`, 1600×1000). It produces 13 studio views of the 1999 roadster with the body-colour hardtop, the driver view and 4 dusk shots. The lenses and sun come from the script (`VIEWS`, sun at 42° elevation, 215° from the nose).
    - **Place:** `checks/ReferencePose.gd` (`--reference LAT LON HEADING HFOV OUT.jpg 0 0 --reference-epoch UNIX --complete-reference`). The camera sits 1.65 m above the ground, the player car is hidden and the sun is set for the given time. The poses:
 
@@ -34,14 +36,14 @@ Build under test: `main` at e1313db (Godot 4.7.2, Vulkan, NVIDIA RTX 2070 Super 
      The random entries were picked from seed 20261110 over `game/data/start-pool.json` (36 entries, counted from 0) with the LCG `s = (s*1103515245+12345) % 2**31` and the index `floor(s / 2**31 * 36)`, evaluated in JavaScript double arithmetic: `let s=20261110; for (let i=0;i<2;i++) { s=(s*1103515245+12345)%2**31; console.log(Math.floor(s/2**31*36)) }` prints 25 and 28. The double product is rounded, so exact integer arithmetic picks 25 and 10 instead; use the JavaScript form to reproduce a pick. Use a new seed each iteration so new places are tested, and keep these two as fixed controls.
    - Without `--landscape-reference`, Telluride was captured before the regional terrain arrived and had no mountains at all (see place item 9). Without `--reference-epoch`, the sun follows the clock and sat 7° high.
 
-3. **References.** [`scripts/commons.mjs`](../scripts/commons.mjs) (`search`, `cat`, `info FILE WIDTH DIR`) and [`scripts/panoramax-near.mjs`](../scripts/panoramax-near.mjs) (`search LAT LON HALF_DEG`, `get ID DIR`) look up and fetch reference photos into a scratch folder for viewing. Commons rate-limits quickly, so wait a few seconds between files. Only links are committed here.
+3. **References.** [`scripts/commons.mjs`](https://github.com/simcruisegame/osds/blob/v4.3.0/lab/taste/scripts/commons.mjs) (`search`, `cat`, `info FILE WIDTH DIR`) and [`scripts/panoramax-near.mjs`](../scripts/panoramax-near.mjs) (`search LAT LON HALF_DEG`, `get ID DIR`) look up and fetch reference photos into a scratch folder for viewing. Commons rate-limits quickly, so wait a few seconds between files. Only links are committed here.
 
 4. **Compression.** `godot --headless --script lab/taste/scripts/shrink.gd -- OUT_DIR WIDTH QUALITY files…` resizes with Lanczos and writes JPEG. Car views go to 1200 px at quality 0.8. Place views go to 1280 px at quality 0.82. `--sheet OUT COLS CELL_W QUALITY files…` makes the Forward+ contact sheet. This folder holds about 1.8 MB.
 
 ## Game captures
 
-- [car/](car): `front`, `front_34_left`, `front_34_right`, `side_left`, `side_right`, `rear_34_left`, `rear_34_right`, `rear`, `top`, `headlight`, `taillight`, `wheel`, `interior`, `cockpit`, `lamps_front`, `lamps_rear`, `lamps_brake`, `lamps_street`, all with the Mobile renderer. [car/forward-plus-sheet.jpg](car/forward-plus-sheet.jpg) shows the same 18 views with `--rendering-method forward_plus`.
-- [place/](place): `lummus-mobile`, `lummus-fplus` (the Panoramax pose), `oceandrive-north`, `telluride`, `oatman`.
+- [car/](https://github.com/simcruisegame/osds/tree/v4.3.0/lab/taste/2026-11-10/car): `front`, `front_34_left`, `front_34_right`, `side_left`, `side_right`, `rear_34_left`, `rear_34_right`, `rear`, `top`, `headlight`, `taillight`, `wheel`, `interior`, `cockpit`, `lamps_front`, `lamps_rear`, `lamps_brake`, `lamps_street`, all with the Mobile renderer. [car/forward-plus-sheet.jpg](https://github.com/simcruisegame/osds/blob/v4.3.0/lab/taste/2026-11-10/car/forward-plus-sheet.jpg) shows the same 18 views with `--rendering-method forward_plus`.
+- [place/](https://github.com/simcruisegame/osds/tree/v4.3.0/lab/taste/2026-11-10/place): `lummus-mobile`, `lummus-fplus` (the Panoramax pose), `oceandrive-north`, `telluride`, `oatman`.
 
 Forward+ and Mobile look almost the same in every view, so the renderer is not the bottleneck. Forward+ adds contact darkening under the car (SSAO) and slightly crisper wheel shading. It also draws a black band across the top of the sky in `rear_34_left`, which is a Forward+ artefact the Mobile run does not have.
 
@@ -82,7 +84,7 @@ Forward+ and Mobile look almost the same in every view, so the renderer is not t
 
 ## The place, ranked (most realism-breaking first)
 
-Main comparison: `place/lummus-mobile.jpg` against Panoramax 4b6d216b, at the same position, heading, field of view and sun (applied epoch 1745505292; sun azimuth 101°, elevation 49°).
+Main comparison: [`place/lummus-mobile.jpg`](https://github.com/simcruisegame/osds/blob/v4.3.0/lab/taste/2026-11-10/place/lummus-mobile.jpg) against Panoramax 4b6d216b, at the same position, heading, field of view and sun (applied epoch 1745505292; sun azimuth 101°, elevation 49°).
 
 1. **Wrong trees.** Lummus Park and Ocean Drive are lined with tall, leaning coconut palms. The game plants round broadleaf street oaks along the whole beachwalk and street. Nobody who knows Miami Beach would accept it. Tree positions come from the canopy data, but the species is always the oak mesh (`Grove.gd`). *Shape.*
 2. **Wrong buildings.** The frame shows Ocean Drive's pastel 3–4 storey Art Deco hotels: white stucco with pink and teal trim, eyebrow ledges, neon names ("Boulevard Hotel", "Starlite Hotel"), and yellow café umbrellas at street level. The game shows generic red-brick fronts with arched windows and a nine-storey brick-and-glass office slab (`oceandrive-north`, `lummus`). *Material, colour, era.*

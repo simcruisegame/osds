@@ -11,6 +11,7 @@ class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UProceduralMeshComponent;
 class UTexture2D;
+struct FOsdsTileBuild;
 struct FOsdsWorldFrame;
 
 /**
@@ -72,6 +73,29 @@ public:
 	static void CutVisibleTileFootprints(TConstArrayView<FIntPoint> SortedTiles, const FIntPoint& RegionCentre, double TileSideCm,
 		TArray<FVector>& Positions, TArray<FVector>& Normals, TArray<int32>& Indices);
 
+	/**
+	 * The land drawn in the square of a driving tile that is not there yet (still loading, or its load failed). The far
+	 * land is coarse (up to 46 m off in the Rockies), so beside a built tile it stood as a cliff or lay as a pit right
+	 * across the road. Each of the Missing squares gets a grid of its own: the far land's shape, moved up or down so it
+	 * starts at the built tile's edge (its ground, or its water where that is higher) and is the far land's own height
+	 * again at the other side. Two squares side by side meet too; beside one left out the step to the far land stays.
+	 * Ready: the tiles that are drawn; Find gives their builds. LandPositions, LandIndices: the far land before any cut.
+	 * Adds to the lists and names the squares it filled in OutTiles; a square the far land does not cover is left out.
+	 */
+	static void AddStandIns(TConstArrayView<FIntPoint> Missing, TConstArrayView<FIntPoint> Ready, TFunctionRef<const FOsdsTileBuild*(const FIntPoint&)> Find,
+		const FIntPoint& RegionCentre, double TileSideCm, TConstArrayView<FVector> LandPositions, TConstArrayView<int32> LandIndices,
+		TArray<FIntPoint>& OutTiles, TArray<FVector>& Positions, TArray<FVector>& Normals, TArray<int32>& Indices);
+	/** Cells along a stand-in's side: about 20 m each (estimate: finer than the far land, coarse enough to be free). */
+	static constexpr int32 StandInCells = 20;
+	/**
+	 * The missing squares worth a stand-in, of those that touch a built tile: the ones near the car's way, a hole in the
+	 * built tiles (two or more of its sides are built) and the ones beside a hole. The plain outer ring is left to the
+	 * far land as before: nothing is wrong there, and all of it was up to 19,200 triangles round 5 x 5 tiles.
+	 */
+	static TArray<FIntPoint> StandInSquares(TConstArrayView<FIntPoint> Ready, TFunctionRef<bool(const FIntPoint&)> IsNearWay);
+	/** Near the car's way: within this many tiles of it, about 200 m (estimate). */
+	static constexpr double StandInWayTiles = 0.5;
+
 private:
 	struct FJob;
 	void StartJob(const FIntPoint& Region);
@@ -98,6 +122,10 @@ private:
 	TArray<FIntPoint> ApertureCandidates;
 	bool bGeometryAperture = true;
 	bool bApertureInstalled = false;
+	bool bApertureMeets = false; // built with osds.World.FarLandMeets on
+	/** The squares asked for in the aperture that is up (one the far land does not cover stays empty), and when to look again. */
+	TArray<FIntPoint> ApertureSquares;
+	double NextStandIns = 0.0;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> Material;

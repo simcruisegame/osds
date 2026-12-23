@@ -1375,6 +1375,7 @@ int32 AOsdsTraffic::CountStuckCars(double Seconds) const
 
 void AOsdsTraffic::Tick(float DeltaSeconds)
 {
+	OSDS_HITCH_SCOPE("tick: traffic");
 	Super::Tick(DeltaSeconds);
 	// The pictures of each model as soon as it is built: while the place loads, so most cars are ready at the start.
 	PicturesCheckS -= DeltaSeconds;

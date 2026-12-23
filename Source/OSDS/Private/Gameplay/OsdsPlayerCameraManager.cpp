@@ -228,6 +228,9 @@ void AOsdsPlayerCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float Delta
 		Drone.Reset();
 	}
 	bSnap = false;
+	// A van or a truck is taller than the camera's place behind a car: look over its roof (34 cm clear, estimate).
+	const double OverRoofCm = Car ? FMath::Max(0.0, Car->GetRoofCm() + 34.0 - (Goal.Z - Body.GetLocation().Z)) : 0.0;
+	Goal.Z += OverRoofCm;
 
 	if (UWorld* World = GetWorld())
 	{
@@ -246,7 +249,7 @@ void AOsdsPlayerCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float Delta
 		if (World->LineTraceSingleByChannel(Wall, Pivot, Goal, ECC_Camera, Params))
 		{
 			Goal = Wall.ImpactPoint + (Pivot - Goal).GetSafeNormal() * 22.0;
-			if (Shown != EOsdsView::Drone) Chase.OverrideLocation(Goal);
+			if (Shown != EOsdsView::Drone) Chase.OverrideLocation(Goal - FVector(0.0, 0.0, OverRoofCm));
 		}
 	}
 

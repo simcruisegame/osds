@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Presentation/OsdsCarClock.h"
+#include "Environment/OsdsTimeOfDay.h"
 #include "Rendering/OsdsShaderSafety.h"
 
 #include "Materials/Material.h"
@@ -179,29 +180,7 @@ namespace OsdsCarClock
 {
 	int32 LocalMinutes(const FDateTime& Utc, double LatitudeDeg, double LongitudeDeg)
 	{
-		const bool bHawaii = LatitudeDeg > 18.5 && LatitudeDeg < 22.5 && LongitudeDeg < -154.0 && LongitudeDeg > -161.0;
-		const bool bArizona = LatitudeDeg > 31.3 && LatitudeDeg < 37.0 && LongitudeDeg > -114.8 && LongitudeDeg < -109.05;
-		const bool bUS = LatitudeDeg > 18.0 && LatitudeDeg < 72.0 && LongitudeDeg < -66.0 && LongitudeDeg > -180.0;
-		int32 ZoneHours = FMath::RoundToInt(LongitudeDeg / 15.0);
-		if (bHawaii) ZoneHours = -10;
-		else if (bUS)
-		{
-			ZoneHours = LongitudeDeg > -85.5 ? -5 : LongitudeDeg > -101.0 ? -6 : LongitudeDeg > -114.5 ? -7 : LongitudeDeg > -130.0 ? -8 : -9;
-			if (bArizona) ZoneHours = -7;
-		}
-		FDateTime Local = Utc + FTimespan::FromHours(ZoneHours);
-		// US daylight saving: from the second Sunday of March to the first Sunday of November, 02:00 local.
-		auto NthSunday = [](int32 Year, int32 Month, int32 N)
-		{
-			FDateTime Day(Year, Month, 1);
-			while (Day.GetDayOfWeek() != EDayOfWeek::Sunday) Day += FTimespan::FromDays(1);
-			return Day + FTimespan::FromDays(7 * (N - 1)) + FTimespan::FromHours(2);
-		};
-		const int32 Year = Local.GetYear();
-		if (bUS && !bHawaii && !bArizona && Local >= NthSunday(Year, 3, 2) && Local < NthSunday(Year, 11, 1))
-		{
-			Local += FTimespan::FromHours(1);
-		}
+		const FDateTime Local = OsdsTimeOfDay::ToLocal(Utc, OsdsTimeOfDay::ZoneAt(LatitudeDeg, LongitudeDeg));
 		return Local.GetHour() * 60 + Local.GetMinute();
 	}
 

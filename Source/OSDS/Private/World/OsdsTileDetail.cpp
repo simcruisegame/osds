@@ -6,11 +6,13 @@
 
 #include "Knowledge/OsdsPlaceGraph.h"
 #include "Knowledge/OsdsPlaceGraphSubsystem.h"
+#include "Knowledge/OsdsSense.h"
 
 #include "World/OsdsCellContext.h"
 #include "World/OsdsFacade.h"
 #include "OsdsTrackVenue.h"
 #include "World/OsdsMaterialLayer.h"
+#include "World/OsdsWallDepth.h"
 #include "World/OsdsWallMix.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
@@ -1523,6 +1525,13 @@ namespace OsdsTileDetail
 		}
 		if (Pulled > 0) UE_LOG(LogTemp, Display, TEXT("OSDS tile %d_%d: %d buildings pulled off the road, at most %.1f m"), Data.Id.X, Data.Id.Y, Pulled, PulledMost);
 		const TBitArray<> Canopy = FuelCanopies(Data, X.Side, Rings, Areas);
+		// World Sense (osds.World.Sense, ADR 0013; 0: nothing below changes): the wall law, and the small nets' two questions.
+		const int32 SenseBits = OsdsSense::Bits();
+		const OsdsSenseCore::Pack* SensePack = SenseBits ? OsdsSense::Book() : nullptr;
+		const auto NetOn = [&](const char* Name) { const OsdsSenseCore::NetRow* Net = SensePack ? SensePack->FindNet(Name) : nullptr; return (SenseBits & OsdsSense::Nets) && Net && Net->Enabled; };
+		const bool bUseNet = NetOn("use") && !Roads.Ribbons.ContainsByPredicate([](const FOsdsRibbon& R) { return R.bTrack || R.bPit; }), bRoofNet = NetOn("roof");
+		OsdsSenseCore::TileIn SenseTile;
+		if (bUseNet || bRoofNet) OsdsSense::BuildingsFrom(Data, X.Side, SenseTile);
 		TMultiMap<int32, int32> PlacesOf;
 		for (int32 p = 0; p < Data.Pois.Num(); ++p)
 		{
@@ -1783,7 +1792,7 @@ namespace OsdsTileDetail
 			// The walls go down to the ground as built, not only the source ground: beside a road or a track the
 			// conditioned ground can be metres lower (a cut, a run-off), and a building there floated with its
 			// base in the air (the owner's Laguna Seca frame, 2026-12-12). Sampled along every wall every 2 m.
-			double Footing = Ground;
+			double Footing = Ground, Highest = Ground;
 			if (X.B.TerrainN > 0)
 			{
 				for (int32 e = 0; e < Footprint.Num(); ++e)
@@ -1791,14 +1800,31 @@ namespace OsdsTileDetail
 					const FVector2d& A = Footprint[e];
 					const FVector2d& Bp = Footprint[(e + 1) % Footprint.Num()];
 					const int32 Steps = FMath::Clamp(FMath::CeilToInt(FVector2d::Distance(A, Bp) / 2.0), 1, 200);
-					for (int32 k = 0; k < Steps; ++k) Footing = FMath::Min(Footing, X.B.TerrainHeightAt(FMath::Lerp(A, Bp, static_cast<double>(k) / Steps)));
+					for (int32 k = 0; k < Steps; ++k)
+					{
+						const double Z = X.B.TerrainHeightAt(FMath::Lerp(A, Bp, static_cast<double>(k) / Steps));
+						Footing = FMath::Min(Footing, Z);
+						Highest = FMath::Max(Highest, Z);
+					}
 				}
 			}
 			const double Sign = Area >= 0.0 ? 1.0 : -1.0;
 			const FOsdsBuildingPlan* PlanOf = bGraph ? Plan.Find(b) : nullptr;
 			// A house keeps to two storeys when its height was a guess.
 			const double Guess = (IsUnknownHeight(Row.HeightM) && Row.Stories == 0 && !InTown[b] && PlanOf && PlanOf->P(TEXT("recipe:house")) >= 0.5f) ? FMath::Min(HeightOf[b], 7.5) : HeightOf[b];
-			const double Height = FMath::Clamp(Guess, 2.8, 650.0);
+			// What an unnamed building out of town is (the net "use"; today's rule only sets its odds): 0 home, 1 outbuilding, 2 other, -1 not asked.
+			int32 SenseUse = -1;
+			if (bUseNet && bTownRules && (Row.Use.IsEmpty() || Row.Use == TEXT("yes")) && !InTown[b] && !Annex[b] && !Canopy[b] && Row.MinHeightM <= 0.5 && !PlacesOf.Contains(b)
+				&& Place != EBuildingStyle::MiamiBeachDeco && (!PlanOf || (PlanOf->Facts.Strongest(TEXT("use")).IsNone() && PlanOf->P(TEXT("recipe:deco")) < 0.5f && PlanOf->P(TEXT("recipe:resort_tower")) < 0.5f)))
+			{
+				float SenseIn[13];
+				OsdsSenseCore::Features(SenseTile, b, SenseIn);
+				const bool bRuleHome = Guess <= 14.0 && ((PlanOf && PlanOf->P(TEXT("recipe:house")) >= 0.5f) || (Row.bAddedOutline && Row.Use.IsEmpty() && FMath::Abs(Area) < 350.0 && Guess <= 10.0));
+				SenseUse = OsdsSenseCore::UseHere(*SensePack, SenseTile, b, SenseIn, bRuleHome);
+			}
+			// A garage or shed whose height nobody measured is one low storey (estimate), not the height of the houses round it.
+			const bool bLowShed = SenseUse == 1 && IsUnknownHeight(Row.HeightM) && Row.Stories == 0;
+			const double Height = FMath::Clamp(bLowShed ? FMath::Min(Guess, 3.6) : Guess, 2.8, 650.0);
 			const double Top = Ground + Height;
 			const bool bFloating = Row.MinHeightM > 0.5;
 			const double Bottom = bFloating ? Ground + Row.MinHeightM : Footing - 0.3;
@@ -1881,17 +1907,29 @@ namespace OsdsTileDetail
 			// table DP04); the 350 m^2 and 10 m limits are estimates. Larger ones stay plain boxes.
 			const bool bAddedHome = Row.bAddedOutline && Row.Use.IsEmpty() && FMath::Abs(Area) < 350.0 && Height <= 10.0;
 			// Neither guess holds in town (InTown, above); a mapped home stays one anywhere.
-			const bool bHouse = bPlain && Height <= 14.0 && (bUseHome || (!InTown[b] && (bAddedHome || (Recipe(TEXT("recipe:house")) && !bUseOther))));
+			const bool bHouse = SenseUse >= 0 ? SenseUse == 0 && bPlain && Height <= 14.0
+				: bPlain && Height <= 14.0 && (bUseHome || (!InTown[b] && (bAddedHome || (Recipe(TEXT("recipe:house")) && !bUseOther))));
 			if (bHouse && !bFloating && Area * Sign < 600.0) B.HomeBuildings.Add(b);
-			const bool bMainStreet = bPlain && !bHouse && Recipe(TEXT("recipe:main_street"));
+			const bool bMainStreet = bPlain && !bHouse && SenseUse != 1 && Recipe(TEXT("recipe:main_street"));
 			const bool bDowntown = bPlain && !bHouse && !bMainStreet && Height >= 20.0 && (Recipe(TEXT("recipe:downtown")) || (!BP && Height > 45.0));
 			// A measured roof:shape wins over the region's house recipe. Use the existing
 			// procedural mix only where the mapped record gives no supported roof form.
 			// The roof the building's own OSM record gives (through Overture) first, then the graph's.
 			const EBuildingRoofForm RoofForm = Row.RoofShape == TEXT("gabled") ? EBuildingRoofForm::Gabled : Row.RoofShape == TEXT("flat") ? EBuildingRoofForm::Flat
 				: BP ? BuildingRoofFormFromFact(BP->Facts.Strongest(TEXT("roof"))) : EBuildingRoofForm::Unspecified;
-			const bool bPitched = bHouse && (RoofForm == EBuildingRoofForm::Gabled || RoofForm == EBuildingRoofForm::Hipped
-				|| (RoofForm == EBuildingRoofForm::Unspecified && Unit(Hash(H, 25)) < ChanceOf(TEXT("detail:pitched_roof"), 0.85)));
+			double PitchedShare = ChanceOf(TEXT("detail:pitched_roof"), 0.85);
+			if (bRoofNet && bHouse && RoofForm == EBuildingRoofForm::Unspecified)
+			{
+				float SenseIn[13];
+				OsdsSenseCore::Features(SenseTile, b, SenseIn);
+				PitchedShare = OsdsSenseCore::PitchedChance(*SensePack, SenseIn, PitchedShare);
+			}
+			// What the net calls an outbuilding is a garage or shed all through: its walls, a gable on most (three in four: estimate), no
+			// office parapet, no plant on the roof. A shed beside houses that wear flat roofs still draws its own.
+			const bool bNetShed = SenseUse == 1 && bPlain;
+			if (bNetShed) PitchedShare = 0.75;
+			const bool bPitched = (bHouse || bNetShed) && (RoofForm == EBuildingRoofForm::Gabled || RoofForm == EBuildingRoofForm::Hipped
+				|| (RoofForm == EBuildingRoofForm::Unspecified && Unit(Hash(H, 25)) < PitchedShare));
 			const bool bCurtain = bDowntown && Unit(Hash(H, 26)) < ChanceOf(TEXT("detail:curtain_wall"), 0.6);
 			const bool bCornice = bMainStreet && Unit(Hash(H, 27)) < ChanceOf(TEXT("detail:cornice"), 0.8);
 			// Main Street's commercial blocks of 1880-1930 have tall storeys (a 4.5-5 m shop storey,
@@ -1901,7 +1939,7 @@ namespace OsdsTileDetail
 			// storeys are (2.6 m to a 5.5 m warehouse floor); the rule's storey where they would not fit.
 			const double DataFloorH = Row.Stories > 0 ? Height / Row.Stories : 0.0;
 			const double FloorH = (DataFloorH >= 2.6 && DataFloorH <= 5.5) ? DataFloorH : RuleFloorH;
-			const double Parapet = bPitched ? 0.0 : bDeco ? (Height > 5.0 ? 0.9 : 0.4) : (bTower ? 1.1 : bMainStreet ? 0.9 : 0.5);
+			const double Parapet = bPitched ? 0.0 : bNetShed ? 0.1 : bDeco ? (Height > 5.0 ? 0.9 : 0.4) : (bTower ? 1.1 : bMainStreet ? 0.9 : 0.5);
 			FLinearColor Wall = bDeco ? Pick(DecoWalls(), H) : (bTower ? Pick(TowerWalls(), H) : Pick(GenericWalls(), H));
 			// A colour mapped on the building wins; else the region's palette for ordinary buildings
 			// (the deco and tower palettes above are matched to Ocean Drive photographs).
@@ -1915,7 +1953,7 @@ namespace OsdsTileDetail
 			bool bMappedColour = false;
 			FLinearColor Mapped;
 			if (BP && BP->bColourFromData) Wall = BP->Wall * 0.78f;
-			else if (OsdsPlaceGraph::ParseColour(Row.WallColour, Mapped)) { Wall = Mapped; bMappedColour = true; }
+			else if (OsdsPlaceGraph::ParseColour(Row.WallColour, Mapped)) { Wall = OsdsWallDepth::Level() > 0 && !bDeco ? OsdsWallDepth::RealPaint(Mapped) : Mapped; bMappedColour = true; }
 			else if (BP && BP->bHasColour && !bDeco && !bTower) Wall = BP->Wall;
 			// What the walls are built of: the mapped material, else the region's and the building
 			// type's rules. A building whose colour no data gives takes its material's colours.
@@ -1924,7 +1962,7 @@ namespace OsdsTileDetail
 			if (bWallMaterials)
 			{
 				FWallMaterialInput In;
-				In.LatDeg = X.LatDeg; In.LonDeg = X.LonDeg; In.HeightM = Height; In.AreaM2 = FMath::Abs(Area); In.Use = Row.Use;
+				In.LatDeg = X.LatDeg; In.LonDeg = X.LonDeg; In.HeightM = Height; In.AreaM2 = FMath::Abs(Area); In.Use = bNetShed ? FString(TEXT("garage")) : Row.Use;
 				float MaterialSure = 0.f;
 				if (BP)
 				{
@@ -1957,8 +1995,13 @@ namespace OsdsTileDetail
 					In.bTileRoofSeen = bSeenRoof && SeenRoof.R > SeenRoof.G && SeenRoof.G >= SeenRoof.B && SeenRoof.R - SeenRoof.B > 0.42f * SeenRoof.R && SeenRoof.GetLuminance() > 0.12f;
 				}
 				WallMat = WallMaterialFor(In);
+				// The wall law: no guessed lap siding on a tall building. What the map or a record says of the wall stays.
+				const int32 GuessedWall = WallMat;
+				if ((SenseBits & OsdsSense::WallLaw) && !bMappedMaterial) WallMat = OsdsSense::WallByLaw(*SensePack, WallMat, Height, Data.Id, X.Side, Row.Ring);
+				const bool bByLaw = WallMat != GuessedWall;
+				if (bByLaw) In.MaterialFact = NAME_None; // the reading of the area it overrules
 				const OsdsWallMix::FBuilding MixB = MixBuilding(In);
-				const bool bWood = bMix && Unit(Hash(H, 301)) < OsdsWallMix::SharesFor(MixPlace(In), MixB).WoodOfSiding;
+				const bool bWood = !bByLaw && bMix && Unit(Hash(H, 301)) < OsdsWallMix::SharesFor(MixPlace(In), MixB).WoodOfSiding;
 				// A brick palette the place graph guessed (not a colour measured or mapped) belongs on a brick wall
 				// only: on siding, render or block it painted every house brick red (Barnegat NJ review, where
 				// Street View shows grey and beige vinyl siding).
@@ -2279,7 +2322,7 @@ namespace OsdsTileDetail
 				}
 			}
 			const FString UseLower = Row.Use.ToLower();
-			const bool bOutbuilding = UseLower.Contains(TEXT("garage")) || UseLower.Contains(TEXT("shed")) || UseLower.Contains(TEXT("carport")) || (FMath::Abs(Area) < 45.0 && Height < 5.0 && !Annex[b]);
+			const bool bOutbuilding = SenseUse == 1 || UseLower.Contains(TEXT("garage")) || UseLower.Contains(TEXT("shed")) || UseLower.Contains(TEXT("carport")) || (FMath::Abs(Area) < 45.0 && Height < 5.0 && !Annex[b]);
 			const bool bWorks = WallMat == OsdsWallMaterial::Metal || UseLower.Contains(TEXT("industrial")) || UseLower.Contains(TEXT("warehouse")) || UseLower.Contains(TEXT("storage"));
 			const bool bHome = bHouse || UseLower == TEXT("house") || UseLower == TEXT("detached") || UseLower == TEXT("residential") || UseLower == TEXT("semidetached_house")
 				|| UseLower == TEXT("bungalow") || UseLower == TEXT("cabin") || UseLower == TEXT("terrace") || UseLower == TEXT("farmhouse");
@@ -2448,6 +2491,18 @@ namespace OsdsTileDetail
 			const double WinSeed = WinSeedBin / 4096.0;
 			const double WinBayW = 2.5 + 0.8 * FMath::Frac(WinSeed * 7.13);
 			const double WinW = WinBayW * (0.46 + 0.16 * FMath::Frac(WinSeed * 3.71));
+			// Windows half in the ground (osds.World.WallDepth): where the ground climbs along a wall, the rows it covers are left
+			// out bay by bay, as a real basement wall is blank there. Only on buildings the ground climbs at all.
+			const int32 WallDepth = OsdsWallDepth::Level();
+			const bool bClimbs = WallDepth > 0 && bDetailed && X.B.TerrainN > 0 && Highest > Ground + 0.75;
+			const double ShaderStoreyM = Wall.A > 0.995f ? 3.1 : 2.4 + 4.0 * FMath::RoundToDouble(Wall.A * 255.0) / 255.0; // as the shader reads it
+			auto HiddenAt = [&](const FVector2d& A, const FVector2d& T, const FVector2d& N2, double Len, int32 Bay)
+			{
+				const double S = 0.5 * Len + Bay * WinBayW;
+				double Grade = -TNumericLimits<double>::Max();
+				for (const double D : { -0.5 * WinW, 0.5 * WinW }) Grade = FMath::Max(Grade, X.B.TerrainHeightAt(A + T * FMath::Clamp(S + D, 0.0, Len) + N2 * 0.15));
+				return OsdsWallDepth::RowsUnderGround(Ground, Grade, ShaderStoreyM);
+			};
 			auto GrammarParts = [&](int32 i, const FVector2d& A, const FVector2d& T, const FVector2d& N2, double Len, float Role)
 			{
 				// Main Street's fronts have their own cornice and lots (below).
@@ -2468,6 +2523,13 @@ namespace OsdsTileDetail
 				Wl.Era = bBefore ? 0 : (bAfter ? 2 : 1);
 				if (i == DoorEdge) { Wl.Door0 = DoorS; Wl.Door1 = DoorS + DoorW; }
 				Wl.Hash = H;
+				Wl.bDepth = WallDepth > 1;
+				if (bClimbs && !Front[i])
+				{
+					const int32 Bays = FMath::Min(40, FMath::CeilToInt(0.5 * Len / WinBayW) + 1);
+					Wl.FirstBay = -Bays;
+					for (int32 Bay = -Bays; Bay <= Bays; ++Bay) Wl.Hidden.Add(static_cast<uint8>(FMath::Clamp(HiddenAt(A, T, N2, Len, Bay), 0, 255)));
+				}
 				TArray<OsdsFacade::FPart> Parts;
 				OsdsFacade::Plan(Wl, Parts);
 				const FLinearColor Trim = WallMat == OsdsWallMaterial::Brick ? Srgb(Hash(H, 403) % 3 == 0 ? TEXT("8f8577") : TEXT("b8b0a2"))
@@ -2542,7 +2604,7 @@ namespace OsdsTileDetail
 						const double X0 = bPairs ? (bEven ? WinBayW - WinW - 0.15 : 0.15) : 0.5 * (WinBayW - WinW);
 						const double S0 = (Bay - 0.5) * WinBayW + X0 + 0.5 * Len, S1 = S0 + WinW;
 						if (S0 < 0.12 || S1 > Len - 0.12) continue;
-						for (int32 Row = 0; Row < Rows; ++Row)
+						for (int32 Row = bClimbs ? HiddenAt(A, T, N2, Len, Bay) : 0; Row < Rows; ++Row)
 						{
 							if (Row == 0 && HitsDoor(S0, S1)) continue;
 							const double Z0 = Ground + Row * Storey + 0.95, Z1 = Ground + (Row + 1) * Storey - 0.68;
@@ -2624,12 +2686,45 @@ namespace OsdsTileDetail
 				// to the top): rows on whole storeys only, the last one where its glass ends 0.4 m or
 				// more under the wall's top; above it a plain band in the wall's own colour (the
 				// shader's stucco without the grid, so no seam).
+				TArray<FVector2d, TInlineAllocator<8>> ShopDoors; // along this edge: the plinth stops at each
 				auto FacadeWall = [&](const FVector2d& P0, const FVector2d& P1, double Z0, double Zt, const FLinearColor& Colour, float WKind, double Along)
 				{
 					const bool bGrid = WKind == Kind::Wall || WKind == Kind::WallFront || WKind == Kind::DecoFront || WKind == Kind::DecoUpper;
 					const bool bShopKind = WKind == Kind::WallFront || WKind == Kind::DecoFront;
 					const double Split = bGrid ? FMath::Clamp(FacadeGridTop(Ground, Zt, FloorH, bShopKind), Z0, Zt) : Zt;
-					if (Split > Z0 + 0.01) W.Panel(P0, P1, Z0, Split, N2, Colour, bGrid ? WKind + Role : WKind, Along, Ground);
+					if (bShopKind && WallDepth > 1 && Z0 < Ground + 0.3)
+					{
+						TArray<FVector2d> Doors;
+						OsdsWallDepth::ShopDoors(FVector2d::Distance(P0, P1), WinSeedBin, Doors);
+						const double From = FVector2d::DotProduct(P0 - A, T);
+						for (const FVector2d& D : Doors) ShopDoors.Add(D + FVector2d(From, From));
+					}
+					// (Bays are counted from the wall's middle; a Main Street lot counts from its own, and is left whole.)
+					const bool bWallBays = FMath::IsNearlyEqual(FVector2d::DotProduct(P0 - A, T) - 0.5 * Len, Along, 0.01);
+					if (bClimbs && bGrid && !bShopKind && bWallBays && Z0 < Ground + 0.3 && Split > Z0 + 0.01)
+					{
+						// Runs of bays with the same rows under the ground: a blank foot, and the windows over it.
+						const double L = FVector2d::Distance(P0, P1);
+						const int32 B0 = FMath::RoundToInt(Along / WinBayW), B1 = FMath::Max(B0, FMath::RoundToInt((Along + L) / WinBayW));
+						double S0 = 0.0;
+						int32 Under = HiddenAt(A, T, N2, Len, B0);
+						for (int32 Bay = B0; Bay <= B1; ++Bay)
+						{
+							const int32 Next = Bay < B1 ? HiddenAt(A, T, N2, Len, Bay + 1) : -1;
+							if (Next == Under) continue;
+							const double S1 = Bay < B1 ? FMath::Clamp((Bay + 0.5) * WinBayW - Along, S0, L) : L;
+							if (S1 > S0 + 0.01)
+							{
+								const FVector2d Q0 = P0 + T * S0, Q1 = P0 + T * S1;
+								const double Foot = Under > 0 ? FMath::Clamp(Ground + Under * ShaderStoreyM, Z0, Split) : Z0;
+								if (Foot > Z0 + 0.01) W.Panel(Q0, Q1, Z0, Foot, N2, Colour, Kind::Wall + OsdsWindowRole::Encode(0.0, true), Along + S0, Ground);
+								if (Split > Foot + 0.01) W.Panel(Q0, Q1, Foot, Split, N2, Colour, WKind + Role, Along + S0, Ground);
+							}
+							S0 = FMath::Max(S0, S1);
+							Under = Next;
+						}
+					}
+					else if (Split > Z0 + 0.01) W.Panel(P0, P1, Z0, Split, N2, Colour, bGrid ? WKind + Role : WKind, Along, Ground);
 					if (Zt > FMath::Max(Split, Z0) + 0.01) W.Panel(P0, P1, FMath::Max(Split, Z0), Zt, N2, Colour, bGrid ? Kind::Wall + OsdsWindowRole::Encode(0.0, false) : WKind, Along, Ground);
 				};
 				if (bCurtain)
@@ -2748,6 +2843,16 @@ namespace OsdsTileDetail
 					{
 						Plinth(0.0, DoorS, true, false);
 						Plinth(DoorS + DoorW, Len, false, true);
+					}
+					else if (!ShopDoors.IsEmpty())
+					{
+						double S0 = 0.0;
+						for (int32 d = 0; d < ShopDoors.Num(); ++d)
+						{
+							Plinth(S0, ShopDoors[d].X, d == 0, false);
+							S0 = ShopDoors[d].Y;
+						}
+						Plinth(S0, Len, false, true);
 					}
 					else
 					{
@@ -3213,7 +3318,7 @@ namespace OsdsTileDetail
 					for (int32 i = 0; i < N; ++i) Mesh.Tri(Hub, Base + i, Base + (i + 1) % N, FVector::UpVector);
 				}
 				// Air handlers, vents and dishes on it, bins and condensers round the back (not on a house or a grandstand).
-				if (!bFloating && !bRaceway && !bPitched) OsdsScenery::BuildPlant(X, Ring, Street, Ground, Top, Hash(H, 61));
+				if (!bFloating && !bRaceway && !bPitched && !bNetShed) OsdsScenery::BuildPlant(X, Ring, Street, Ground, Top, Hash(H, 61));
 				if (bFloating)
 				{
 					// The underside of a canopy or overhang.

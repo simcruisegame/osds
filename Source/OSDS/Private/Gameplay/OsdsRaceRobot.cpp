@@ -12,6 +12,7 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "World/OsdsHitch.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsRaceRobot, Log, All);
 
@@ -77,6 +78,7 @@ void UOsdsRaceRobot::EndOne(const TCHAR* How)
 
 void UOsdsRaceRobot::Tick(float DeltaTime)
 {
+	OSDS_HITCH_SCOPE("tick: race robot");
 	Super::Tick(DeltaTime);
 	UWorld* World = GetWorld();
 	UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(World);

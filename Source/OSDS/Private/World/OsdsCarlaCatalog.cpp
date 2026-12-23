@@ -24,6 +24,14 @@ namespace
 		TEXT("1: the catalogue also takes the placeable rows of data/knowledge/assets/carla.json (more CARLA models; ")
 		TEXT("osds.World.AssetDressing places most of them). 0: props.json only, as in 4.2."));
 
+	TAutoConsoleVariable<int32> CVarMore(TEXT("osds.World.AssetDressing.More"), 1,
+		TEXT("1: more street things (data/knowledge/assets/more.json: planters, cafe tables, cans, scaffolds, blocks, park tables ...), walls along the map's wall lines, barriers and tyres behind the team trucks. ")
+		TEXT("0: as in 4.3. Tiles built after the change."));
+
+	TAutoConsoleVariable<int32> CVarWorldProps(TEXT("osds.World.WorldProps"), 1,
+		TEXT("1: the props of 4.4 (data/knowledge/assets/world-props.json): cows in pastures, dogs in fenced yards, sunk boulders, street benches, fire pits, garden things, and tools, a generator and work lights in the paddock. ")
+		TEXT("0: none of them. Tiles built after the change."));
+
 	TArray<FOsdsCarlaEntry> LoadCatalogue()
 	{
 		FString Text;
@@ -52,6 +60,19 @@ namespace
 				if (Have.Contains(E.Path) && E.Where.IsEmpty()) continue;
 				Out.Add(MoveTemp(E));
 				++FromMap;
+			}
+			// Kept by hand beside the map (4.4). Always in the catalogue, so the cook has their models; placed while osds.World.AssetDressing.More is 1.
+			if (FFileHelper::LoadFileToString(Text, *FPaths::Combine(Root, TEXT("data"), TEXT("knowledge"), TEXT("assets"), TEXT("more.json"))))
+			{
+				for (FOsdsCarlaEntry& E : OsdsCarlaCatalog::Parse(Text))
+				{
+					E.bMore = true;
+					Out.Add(MoveTemp(E));
+				}
+			}
+			if (FFileHelper::LoadFileToString(Text, *FPaths::Combine(Root, TEXT("data"), TEXT("knowledge"), TEXT("assets"), TEXT("world-props.json"))))
+			{
+				Out.Append(OsdsCarlaCatalog::Parse(Text));
 			}
 		}
 		return Out;
@@ -113,6 +134,28 @@ TArray<FOsdsCarlaEntry> OsdsCarlaCatalog::Parse(const FString& Text)
 		{
 			E.ScaleXYZ = FVector((*Xyz)[0]->AsNumber(), (*Xyz)[1]->AsNumber(), (*Xyz)[2]->AsNumber());
 		}
+		(*O)->TryGetBoolField(TEXT("late"), E.bLate);
+		const TArray<TSharedPtr<FJsonValue>>* Lods = nullptr;
+		if ((*O)->TryGetArrayField(TEXT("lods"), Lods))
+		{
+			for (const TSharedPtr<FJsonValue>& L : *Lods)
+			{
+				const TSharedPtr<FJsonObject>* Lod = nullptr;
+				FString File;
+				double FromM = 0.0;
+				if (L.IsValid() && L->TryGetObject(Lod) && (*Lod)->TryGetStringField(TEXT("path"), File) && (*Lod)->TryGetNumberField(TEXT("from_m"), FromM) && FromM > 0.0) E.Lods.Emplace(File, FromM);
+			}
+		}
+		const TArray<TSharedPtr<FJsonValue>>* Boxes = nullptr;
+		if ((*O)->TryGetArrayField(TEXT("boxes_cm"), Boxes))
+		{
+			for (const TSharedPtr<FJsonValue>& BoxValue : *Boxes)
+			{
+				const TArray<TSharedPtr<FJsonValue>>* N = nullptr;
+				if (!BoxValue.IsValid() || !BoxValue->TryGetArray(N) || N->Num() != 6) continue;
+				E.BoxesCm.Emplace(FVector((*N)[0]->AsNumber(), (*N)[1]->AsNumber(), (*N)[2]->AsNumber()), FVector((*N)[3]->AsNumber(), (*N)[4]->AsNumber(), (*N)[5]->AsNumber()));
+			}
+		}
 		const TArray<TSharedPtr<FJsonValue>>* Native = nullptr;
 		if ((*O)->TryGetArrayField(TEXT("native"), Native) && Native->Num() >= 3)
 		{
@@ -139,6 +182,8 @@ TArray<FOsdsCarlaEntry> OsdsCarlaCatalog::Parse(const FString& Text)
 			P.TryGetNumberField(TEXT("radius_m"), E.RadiusM);
 			P.TryGetNumberField(TEXT("length_m"), E.LengthM);
 			P.TryGetNumberField(TEXT("z_offset_m"), E.ZOffsetM);
+			P.TryGetNumberField(TEXT("row_gap_m"), E.RowGapM);
+			P.TryGetNumberField(TEXT("near_trade_m"), E.NearTradeM);
 			const TSharedPtr<FJsonObject>* Facts = nullptr;
 			if (P.TryGetObjectField(TEXT("facts"), Facts))
 			{
@@ -186,6 +231,7 @@ UStaticMesh* OsdsCarlaCatalog::Mesh(int32 Index)
 {
 	const TArray<FOsdsCarlaEntry>& All = Entries();
 	if (!All.IsValidIndex(Index)) return nullptr;
+	if (All[Index].bLate) return OsdsStreetProps::LateMesh(Index); // not kept here: it may not be loaded yet
 	FScopeLock Guard(&MeshLock);
 	if (UStaticMesh** Known = Meshes.Find(Index)) return *Known;
 	UStaticMesh* M = All[Index].Path.EndsWith(TEXT(".glb"))
@@ -210,16 +256,27 @@ FString OsdsCarlaCatalog::BandAt(double LatDeg, double LonDeg)
 TArray<int32> OsdsCarlaCatalog::FindWhere(const FString& Where, const FString& Place, const FString& Band)
 {
 	TArray<int32> Out;
+	const bool bMore = MoreOn(), bLate = WorldPropsOn();
 	const TArray<FOsdsCarlaEntry>& All = Entries();
 	for (int32 i = 0; i < All.Num(); ++i)
 	{
 		const FOsdsCarlaEntry& E = All[i];
-		if (E.Where != Where) continue;
+		if (E.Where != Where || (E.bMore && !bMore) || (E.bLate && !bLate)) continue;
 		if (!E.Bands.IsEmpty() && !Band.IsEmpty() && !E.Bands.Contains(Band)) continue;
 		if (!E.Places.IsEmpty() && !Place.IsEmpty() && !E.Places.Contains(Place)) continue;
 		Out.Add(i);
 	}
 	return Out;
+}
+
+bool OsdsCarlaCatalog::MoreOn()
+{
+	return CVarMore.GetValueOnAnyThread() != 0;
+}
+
+bool OsdsCarlaCatalog::WorldPropsOn()
+{
+	return CVarWorldProps.GetValueOnAnyThread() != 0;
 }
 
 int32 OsdsCarlaCatalog::MapEntries()

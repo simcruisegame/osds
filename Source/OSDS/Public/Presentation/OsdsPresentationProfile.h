@@ -6,6 +6,7 @@
 #include "Audio/OsdsEngineVoice.h"
 #include "Presentation/OsdsWheelBuilder.h"
 #include "Presentation/OsdsCarMaterialRoles.h"
+#include "Presentation/OsdsCarUpright.h"
 
 /** A box (vehicle frame: X forward, Y right, Z up, metres) whose wholly contained parts are badges. */
 struct FOsdsBadgeArea
@@ -156,6 +157,8 @@ struct FOsdsCarPresentationProfile
 	FString Credit;
 	/** Set when the model faces backwards relative to geometric wheel discovery. */
 	TOptional<bool> bFlip;
+	/** The model file's side that is up ("up": "+y", "+z", ...). Unset: the rig finds it from the wheels. */
+	TOptional<OsdsCarUpright::ESide> Up;
 	bool bRelabelWheels = false;
 	/**
 	 * The wheels are welded to the body in one mesh (a car made by an AI model maker): measure each tyre from the

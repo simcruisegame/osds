@@ -123,7 +123,7 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 	// Traffic off for this release (OsdsFeatures): the same page without its row.
 	static const TArray<FRowInfo> Drive = DriveWithTraffic.FilterByPredicate([](const FRowInfo& R) { return R.Row != EOsdsMenuRow::Traffic; });
 	// A newer release is known: the same pages with one more row, the last, so no other row moves.
-	static const FRowInfo Update = Row(EOsdsMenuRow::GetUpdate, EKind::Action, EIcon::Star, TEXT("Get the new version"), TEXT("Opens the download page in your browser"), TEXT("Opens the release page of the game on GitHub in your web browser. The game downloads and installs nothing itself."));
+	static const FRowInfo Update = Row(EOsdsMenuRow::GetUpdate, EKind::Action, EIcon::Star, TEXT("Update OSDS"), TEXT("A new version is ready"), TEXT("Shows what is new and how large it is. Nothing is downloaded before you say so."));
 	static const TArray<FRowInfo> DriveWithTrafficUpdate = [&]() { TArray<FRowInfo> R = DriveWithTraffic; R.Add(Update); return R; }();
 	static const TArray<FRowInfo> DriveUpdate = [&]() { TArray<FRowInfo> R = Drive; R.Add(Update); return R; }();
 	static const TArray<FRowInfo> Car = {
@@ -132,6 +132,7 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 		Row(EOsdsMenuRow::Stability, EKind::Value, EIcon::Car, TEXT("Stability control"), TEXT("ESC, on the cars that have it"), TEXT("Brakes one wheel and eases the engine when the car starts to slide, as the real car's system does. Off: you catch the slides yourself. A 2001 Miata and a 1965 Mustang never had it.")),
 		Row(EOsdsMenuRow::Tune, EKind::Action, EIcon::Wrench, TEXT("Tune car"), TEXT("Springs, dampers, brakes and steering"), TEXT("Change the setup of this car in workshop units. Stop the car first.")),
 		Row(EOsdsMenuRow::Lights, EKind::Value, EIcon::Lights, TEXT("Headlights"), TEXT("On, or on when it gets dark"), TEXT("Auto turns the headlights on at dusk.")),
+		Row(EOsdsMenuRow::Wipers, EKind::Value, EIcon::Seat, TEXT("Wipers"), TEXT("Auto, off, low or high"), TEXT("Auto follows the rain and your speed. You see them from the driver's seat.")),
 		Row(EOsdsMenuRow::AddCar, EKind::Action, EIcon::Star, TEXT("Add your car"), TEXT("Drive a 3D model you made, for example with Meshy"), TEXT("Choose a 3D model file (.glb) and how it should drive. The game finds the wheels and fits it for you. Stop the car first.")),
 	};
 	static const TArray<FRowInfo> Seat = {
@@ -144,6 +145,7 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 	static const TArray<FRowInfo> Settings = {
 		Row(EOsdsMenuRow::Sound, EKind::Value, EIcon::Sound, TEXT("Sound"), TEXT("The engine and the road"), TEXT("Turn the sound on or off.")),
 		Row(EOsdsMenuRow::Controls, EKind::Action, EIcon::Stick, TEXT("Controls"), TEXT("See and change every button"), TEXT("What each button does on the controller and the keyboard. Pick one there to change it.")),
+		Row(EOsdsMenuRow::WheelSetup, EKind::Action, EIcon::Wrench, TEXT("Steering wheel"), TEXT("Set up a USB wheel, pedals and shifter"), TEXT("Stop the car first. The game asks you to turn the wheel and press each pedal, and remembers which is which. Pedals and a shifter with a USB plug of their own work too. New, and not tried on every wheel yet.")),
 		Row(EOsdsMenuRow::MasterVolume, EKind::Slider, EIcon::Sound, TEXT("Master volume"), TEXT(""), TEXT("How loud the whole game is.")),
 		Row(EOsdsMenuRow::EngineVolume, EKind::Slider, EIcon::Sound, TEXT("Engine volume"), TEXT(""), TEXT("How loud your car's engine and turbo are.")),
 		Row(EOsdsMenuRow::WorldVolume, EKind::Slider, EIcon::Sound, TEXT("World volume"), TEXT(""), TEXT("How loud the tyres, the road, the wind and other cars are.")),
@@ -160,11 +162,13 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 		Row(EOsdsMenuRow::Graphics, EKind::Segmented, EIcon::Screen, TEXT("Graphics quality"), TEXT("Auto, Low, Medium, High or Ultra"), TEXT("Auto chooses a quality preset for this graphics card. Lower settings reduce the GPU load.")),
 		Row(EOsdsMenuRow::Upscaler, EKind::Segmented, EIcon::Screen, TEXT("Upscaler"), TEXT(""), TEXT("TSR is the game engine's own and the default. FSR, from AMD, is a little faster, but thin poles far away can fade. DLSS works on NVIDIA RTX cards only after you fetch it yourself (scripts/fetch-dlss.ps1, editor build); otherwise TSR is used.")),
 		Row(EOsdsMenuRow::FrameGen, EKind::Segmented, EIcon::Screen, TEXT("Frame generation"), TEXT(""), TEXT("On: a made-up frame between each two real ones, for a smoother picture when the graphics card is slow. The car still answers at the real frame rate, so it does not feel faster to drive, and fast edges can smear. Best from a restart (the paced mode starts with the game).")),
-		Row(EOsdsMenuRow::Season, EKind::Segmented, EIcon::Star, TEXT("Season"), TEXT(""), TEXT("The season of the grass, the trees and the sun. Today follows the real date. It counts from the next place you go to.")),
+		Row(EOsdsMenuRow::TimeOfDay, EKind::Value, EIcon::Star, TEXT("Time of day"), TEXT("Your clock, the place's, or a time you choose"), TEXT("My clock: the drive has the time on your PC, wherever you drive, with today's date. Place's time now: the real time there. Morning, Noon, Sunset, Night or an hour: every drive starts then, and the clock runs on from there. It changes at once. The live weather stays what it is at the place now.")),
+		Row(EOsdsMenuRow::Season, EKind::Segmented, EIcon::Star, TEXT("Season"), TEXT(""), TEXT("The season of the grass, the trees and the sun. Today, the default, follows the real date. It counts from the next place you go to.")),
 		Row(EOsdsMenuRow::KeepPlaces, EKind::Segmented, EIcon::Map, TEXT("Keep places for"), TEXT(""), TEXT("How long a place stays on this PC after your last visit, so it loads fast next time. After that the game downloads and builds it again when you go back. Your lap times and settings always stay.")),
 		Row(EOsdsMenuRow::PlacesSpace, EKind::Segmented, EIcon::Map, TEXT("Space for places"), TEXT(""), TEXT("How much space the saved maps may use. When it is full, the places you have not visited for the longest time go first.")),
 		Row(EOsdsMenuRow::ClearPlaces, EKind::Value, EIcon::Map, TEXT("Clear saved places"), TEXT("Press twice to clear"), TEXT("Removes the saved maps and ground pictures of every place you have not driven since you started the game. Lap times, ghosts and settings stay. Places you go back to are downloaded again.")),
 		Row(EOsdsMenuRow::UpdateCheck, EKind::Segmented, EIcon::Star, TEXT("Check for updates"), TEXT(""), TEXT("On: at each start the game asks GitHub once for the newest version and tells you here when there is one. It sends nothing about you or your PC. Off: no request. The change counts from the next start.")),
+		Row(EOsdsMenuRow::Version, EKind::Action, EIcon::Star, TEXT("Game version"), TEXT("Look for a new one, and update"), TEXT("The version you have. Choose it to look for a new version now, to see what is new, or to update.")),
 		Row(EOsdsMenuRow::StartScreen, EKind::Segmented, EIcon::Flag, TEXT("Start screen"), TEXT(""), TEXT("On: the game opens on the start screen. Off: the game puts you on a road at once, somewhere new each time.")),
 		Row(EOsdsMenuRow::CreditsLegal, EKind::Action, EIcon::Star, TEXT("Credits and legal"), TEXT("Who made it, privacy and safety"), TEXT("The makers of the cars, the maps and the art, what leaves your PC, and the safety and legal notes.")),
 	};
@@ -231,6 +235,10 @@ void SOsdsPauseMenu::Construct(const FArguments& InArgs)
 				SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(State.Where); }).Font(Font(EWeight::Regular, 22.f)).ColorAndOpacity(Mist())
 			]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.f, 6.f, 0.f, 0.f)
+			[
+				SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(State.Version); }).Font(Font(EWeight::Regular, 18.f)).ColorAndOpacity(Mist())
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.f, 4.f, 0.f, 0.f)
 			[
 				SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(State.NewVersion); }).Font(Font(EWeight::Regular, 20.f)).ColorAndOpacity(Amber())
 					.Visibility_Lambda([this]() { return State.NewVersion.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
@@ -704,6 +712,7 @@ void SOsdsListMenu::Construct(const FArguments& InArgs)
 {
 	Items = InArgs._Items;
 	OnChoose = InArgs._OnChoose;
+	OnAdjust = InArgs._OnAdjust;
 	OnBack = InArgs._OnBack;
 	bPad = InArgs._bPad;
 	Selected = FMath::Clamp(InArgs._Row, 0, FMath::Max(Items.Num() - 1, 0));
@@ -719,10 +728,18 @@ void SOsdsListMenu::Construct(const FArguments& InArgs)
 	for (int32 i = 0; i < Items.Num(); ++i)
 	{
 		const FItem& Item = Items[i];
+		TAttribute<FText> Note = FText::FromString(Item.Note), Value = FText::FromString(Item.Value);
+		if (OnAdjust.IsBound())
+		{
+			ShownNotes.Add(Note.Get());
+			ShownValues.Add(Value.Get());
+			Note = TAttribute<FText>::CreateLambda([this, i]() { return ShownNotes[i]; });
+			Value = TAttribute<FText>::CreateLambda([this, i]() { return ShownValues[i]; });
+		}
 		TSharedRef<SOsdsGuideRow> Row = SNew(SOsdsGuideRow).Width(RowWidth).Icon(Item.Icon)
 			.Tag(FName(*FString::Printf(TEXT("Item.%s"), *Item.Title)))
 			.Fill(Item.bCourse ? Course() : FLinearColor::White)
-			.Title(FText::FromString(Item.Title)).Note(FText::FromString(Item.Note)).Value(FText::FromString(Item.Value))
+			.Title(FText::FromString(Item.Title)).Note(Note).Value(Value)
 			.Focused_Lambda([this, i]() { return Selected == i; })
 			.OnHover_Lambda([this, i]() { if (bSyncing) return; Selected = i; SyncFocus(); })
 			.OnClick_Lambda([this, i]() { Selected = i; OnChoose.ExecuteIfBound(i); });
@@ -732,6 +749,7 @@ void SOsdsListMenu::Construct(const FArguments& InArgs)
 	const TAttribute<bool> Pad = TAttribute<bool>::CreateLambda([this]() { return bPad; });
 	// A page of text has nothing to choose with A.
 	TArray<FHint> Shown = GetPadHints();
+	if (OnAdjust.IsBound()) Shown.Insert(FHint{ TEXT("D-pad Left Right"), TEXT("Laps"), TEXT("Left Right") }, 1);
 	if (bDetails && !InArgs._bChooseWithCard) Shown.RemoveAll([](const FHint& H) { return H.Glyph == TEXT("A"); });
 	auto Chosen = [this]() -> FItem { return Items.IsValidIndex(Selected) ? Items[Selected] : FItem(); };
 	TSharedRef<SWidget> Detail = !bDetails ? SNullWidget::NullWidget : Card(760.f, SNew(SVerticalBox)
@@ -753,7 +771,11 @@ void SOsdsListMenu::Construct(const FArguments& InArgs)
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()[Text(InArgs._Title, EWeight::ExtraBold, 44.f, White())]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 0)[Text(InArgs._Help, EWeight::Regular, 23.f, Mist())]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 0)
+			[
+				InArgs._LiveHelp.IsSet() ? TextOf(InArgs._LiveHelp, EWeight::Regular, 23.f, Mist())
+					: Text(InArgs._Help, EWeight::Regular, 23.f, Mist())
+			]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Fill).Padding(70.f, 190.f, 0.f, 150.f)
 		[
@@ -787,10 +809,21 @@ void SOsdsListMenu::Navigate(ENav Nav)
 	{
 	case ENav::Up: Selected = (Selected + N - 1) % N; SyncFocus(); break;
 	case ENav::Down: Selected = (Selected + 1) % N; SyncFocus(); break;
+	case ENav::Left: OnAdjust.ExecuteIfBound(Selected, -1); break;
+	case ENav::Right: OnAdjust.ExecuteIfBound(Selected, 1); break;
 	case ENav::Accept: OnChoose.ExecuteIfBound(Selected); break;
 	case ENav::Back: case ENav::Menu: OnBack.ExecuteIfBound(); break;
 	default: break;
 	}
+}
+
+void SOsdsListMenu::SetItem(int32 Index, const FString& Note, const FString& Value)
+{
+	if (!Items.IsValidIndex(Index) || !ShownNotes.IsValidIndex(Index)) return;
+	Items[Index].Note = Note;
+	Items[Index].Value = Value;
+	ShownNotes[Index] = FText::FromString(Note);
+	ShownValues[Index] = FText::FromString(Value);
 }
 
 FReply SOsdsListMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent)
@@ -809,7 +842,7 @@ FReply SOsdsListMenu::OnAnalogValueChanged(const FGeometry& MyGeometry, const FA
 	const FKey Key = InAnalogInputEvent.GetKey();
 	if (!IsLeftStick(Key)) return FReply::Unhandled();
 	const ENav Nav = StickNav(Key, InAnalogInputEvent.GetAnalogValue(), Stick, FPlatformTime::Seconds());
-	if (Nav == ENav::Up || Nav == ENav::Down)
+	if (Nav == ENav::Up || Nav == ENav::Down || ((Nav == ENav::Left || Nav == ENav::Right) && OnAdjust.IsBound()))
 	{
 		bPad = true;
 		Navigate(Nav);

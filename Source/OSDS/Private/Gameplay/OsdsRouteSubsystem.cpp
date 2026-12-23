@@ -9,6 +9,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Gameplay/OsdsGameMode.h"
 #include "HAL/PlatformTime.h"
+#include "World/OsdsHitch.h"
 #include "World/OsdsWorldStreamer.h"
 #include <atomic>
 
@@ -249,6 +250,7 @@ void UOsdsRouteSubsystem::ProjectRoute()
 
 void UOsdsRouteSubsystem::Tick(float DeltaTime)
 {
+	OSDS_HITCH_SCOPE("tick: route");
 	Super::Tick(DeltaTime);
 	CollectJob();
 	if (StatusTime < 1e8)

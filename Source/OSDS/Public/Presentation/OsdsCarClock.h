@@ -18,11 +18,8 @@ namespace OsdsCarClock
 	OSDS_API UMaterialInterface* Get();
 
 	/**
-	 * Local civil time at a place, as minutes after midnight. US time zones by
-	 * their approximate boundaries (Eastern east of 85.5 W, Central to 101 W,
-	 * Mountain to 114.5 W, Pacific, Alaska west of 130 W, Hawaii), elsewhere the
-	 * nearest 15-degree zone; US daylight saving time from the second Sunday of
-	 * March to the first Sunday of November at 2:00 local, except in Hawaii and Arizona.
+	 * Local civil time at a place, as minutes after midnight, by the time zones and the daylight
+	 * saving rule of OsdsTimeOfDay. The car itself shows AOsdsEnvironment::GetLocalTime.
 	 */
 	OSDS_API int32 LocalMinutes(const FDateTime& Utc, double LatitudeDeg, double LongitudeDeg);
 

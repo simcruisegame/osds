@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Presentation/OsdsCarMirror.h"
+#include "Environment/OsdsDaylightModel.h"
 #include "Rendering/OsdsShaderSafety.h"
 
 #include "Materials/Material.h"
@@ -55,7 +56,16 @@ if (HasCapture > 0.5 && z > 0.05)
 		// The full-resolution level: the hardware's mip choice inside this branch is undefined
 		// (derivatives in divergent flow) and picked coarse levels, a blocky mirror (2.1 owner
 		// screenshot). The glass magnifies the capture at every size it is seen, so level 0 is right.
-		col = Texture2DSampleLevel(Tex, TexSampler, uv, 0.0).rgb;
+		float4 seen = Texture2DSampleLevel(Tex, TexSampler, uv, 0.0);
+		// The capture has no clouds: its street is dimmed to the light under them, its sky covered with their grey.
+		// Alpha is the depth in cm. Only the sky lies past 10 000 km (the engine gives it 1e13 cm); hills far off are ground.
+		// Four depths judged one by one and then mixed: a mixed depth would count every edge as sky.
+		float2 size;
+		Tex.GetDimensions(size.x, size.y);
+		float2 part = frac(uv * size - 0.5);
+		float4 skies = step(1e9, Tex.GatherAlpha(TexSampler, uv));
+		float open = lerp(lerp(skies.w, skies.z, part.x), lerp(skies.x, skies.y, part.x), part.y);
+		col = lerp(seen.rgb * Sky.x, lerp(seen.rgb, Sky.yyy * float3(0.97, 1.0, 1.04), Sky.z), open);
 	}
 }
 return col * 0.7; // silvered glass about 85 %, and a driver adapted to the shaded cabin
@@ -64,6 +74,22 @@ return col * 0.7; // silvered glass about 85 %, and a driver adapted to the shad
 
 namespace OsdsCarMirror
 {
+	FSky SkyFor(double SunElevationDeg, double CloudCover, double ClosedDeck)
+	{
+		FSky Out;
+		if (SunElevationDeg <= 0.0) return Out; // no sun to take away; the night's lamps stay as they are
+		const double Sky = FOsdsDaylightModel::DiffuseHorizontalLux(SunElevationDeg, CloudCover);
+		const double ClearSun = FOsdsDaylightModel::HorizontalIlluminanceLux(SunElevationDeg, 0.0) - FOsdsDaylightModel::DiffuseHorizontalLux(SunElevationDeg, 0.0);
+		const double Open = 1.0 - FMath::Clamp(ClosedDeck, 0.0, 1.0);
+		const double Ground = FOsdsDaylightModel::HorizontalIlluminanceLux(SunElevationDeg, CloudCover) / FMath::Max(ClearSun * Open + Sky, 1.0);
+		// In the last degrees before sunset the sun is a small part of the light: ease the change in, so no step shows.
+		const double Day = FMath::SmoothStep(0.0, 3.0, SunElevationDeg);
+		Out.Ground = static_cast<float>(FMath::Lerp(1.0, FMath::Clamp(Ground, 0.05, 1.0), Day));
+		Out.CloudNits = static_cast<float>(Sky / UE_DOUBLE_PI);
+		Out.CloudShare = static_cast<float>(Open * Day * FMath::SmoothStep(0.4, 1.0, CloudCover));
+		return Out;
+	}
+
 	UMaterialInterface* Get()
 	{
 		static TStrongObjectPtr<UMaterialInterface> Cached;
@@ -130,6 +156,7 @@ namespace OsdsCarMirror
 			Input(TEXT("TanHalf"), Scalar(TEXT("TanHalf"), 1.73f));
 			Input(TEXT("Aspect"), Scalar(TEXT("Aspect"), 2.f));
 			Input(TEXT("HasCapture"), Scalar(TEXT("HasCapture"), 0.f));
+			Input(TEXT("Sky"), Vector(TEXT("Sky"), FLinearColor(1.f, 0.f, 0.f, 0.f)));
 			Input(TEXT("Fallback"), Vector(TEXT("Fallback"), FLinearColor(300.f, 330.f, 360.f, 0.f)));
 			Custom->RebuildOutputs();
 			// The reflection is light leaving the glass, independent of the light on it.

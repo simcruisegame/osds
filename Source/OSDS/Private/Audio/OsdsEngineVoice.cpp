@@ -324,55 +324,52 @@ void FOsdsElectricMotorSynth::Render(float* Out, int32 Frames, int32 Rate, const
 
 // --- Loop bank ----------------------------------------------------------------
 
-namespace
+bool OsdsReadWav(const FString& Path, TArray<float>& Out, int32& OutRate, FString& OutError)
 {
-	bool ReadWav(const FString& Path, TArray<float>& Out, int32& OutRate, FString& OutError)
+	TArray<uint8> B;
+	if (!FFileHelper::LoadFileToArray(B, *Path)) { OutError = Path + TEXT(": cannot read"); return false; }
+	auto U32 = [&B](int32 At) { return static_cast<uint32>(B[At]) | (B[At + 1] << 8) | (B[At + 2] << 16) | (static_cast<uint32>(B[At + 3]) << 24); };
+	auto U16 = [&B](int32 At) { return static_cast<uint16>(B[At] | (B[At + 1] << 8)); };
+	if (B.Num() < 44 || FMemory::Memcmp(B.GetData(), "RIFF", 4) != 0 || FMemory::Memcmp(B.GetData() + 8, "WAVE", 4) != 0)
 	{
-		TArray<uint8> B;
-		if (!FFileHelper::LoadFileToArray(B, *Path)) { OutError = Path + TEXT(": cannot read"); return false; }
-		auto U32 = [&B](int32 At) { return static_cast<uint32>(B[At]) | (B[At + 1] << 8) | (B[At + 2] << 16) | (static_cast<uint32>(B[At + 3]) << 24); };
-		auto U16 = [&B](int32 At) { return static_cast<uint16>(B[At] | (B[At + 1] << 8)); };
-		if (B.Num() < 44 || FMemory::Memcmp(B.GetData(), "RIFF", 4) != 0 || FMemory::Memcmp(B.GetData() + 8, "WAVE", 4) != 0)
-		{
-			OutError = Path + TEXT(": not a WAV file");
-			return false;
-		}
-		int32 Format = 0, Channels = 0, Bits = 0, At = 12;
-		while (At + 8 <= B.Num())
-		{
-			const int32 Size = static_cast<int32>(U32(At + 4));
-			const int32 Body = At + 8;
-			if (Size < 0 || Body + Size > B.Num()) break;
-			if (FMemory::Memcmp(B.GetData() + At, "fmt ", 4) == 0 && Size >= 16)
-			{
-				Format = U16(Body); Channels = U16(Body + 2); OutRate = static_cast<int32>(U32(Body + 4)); Bits = U16(Body + 14);
-				if (Format == 0xFFFE && Size >= 26) Format = U16(Body + 24);
-			}
-			else if (FMemory::Memcmp(B.GetData() + At, "data", 4) == 0)
-			{
-				if (Channels < 1 || OutRate < 8000) break;
-				const int32 Bytes = Bits / 8, Frame = Bytes * Channels, Count = Size / FMath::Max(Frame, 1);
-				Out.SetNumUninitialized(Count);
-				for (int32 I = 0; I < Count; ++I)
-				{
-					double Sum = 0.0;
-					for (int32 C = 0; C < Channels; ++C)
-					{
-						const int32 P = Body + I * Frame + C * Bytes;
-						if (Format == 1 && Bits == 16) Sum += static_cast<int16>(U16(P)) / 32768.0;
-						else if (Format == 1 && Bits == 24) Sum += static_cast<double>((static_cast<int32>(B[P] << 8 | B[P + 1] << 16 | B[P + 2] << 24)) >> 8) / 8388608.0;
-						else if (Format == 3 && Bits == 32) { uint32 V = U32(P); float F; FMemory::Memcpy(&F, &V, 4); Sum += F; }
-						else { OutError = Path + TEXT(": only 16/24-bit PCM or 32-bit float WAV"); return false; }
-					}
-					Out[I] = static_cast<float>(Sum / Channels);
-				}
-				return Out.Num() > 16;
-			}
-			At = Body + Size + (Size & 1);
-		}
-		OutError = Path + TEXT(": no fmt/data chunk");
+		OutError = Path + TEXT(": not a WAV file");
 		return false;
 	}
+	int32 Format = 0, Channels = 0, Bits = 0, At = 12;
+	while (At + 8 <= B.Num())
+	{
+		const int32 Size = static_cast<int32>(U32(At + 4));
+		const int32 Body = At + 8;
+		if (Size < 0 || Body + Size > B.Num()) break;
+		if (FMemory::Memcmp(B.GetData() + At, "fmt ", 4) == 0 && Size >= 16)
+		{
+			Format = U16(Body); Channels = U16(Body + 2); OutRate = static_cast<int32>(U32(Body + 4)); Bits = U16(Body + 14);
+			if (Format == 0xFFFE && Size >= 26) Format = U16(Body + 24);
+		}
+		else if (FMemory::Memcmp(B.GetData() + At, "data", 4) == 0)
+		{
+			if (Channels < 1 || OutRate < 8000) break;
+			const int32 Bytes = Bits / 8, Frame = Bytes * Channels, Count = Size / FMath::Max(Frame, 1);
+			Out.SetNumUninitialized(Count);
+			for (int32 I = 0; I < Count; ++I)
+			{
+				double Sum = 0.0;
+				for (int32 C = 0; C < Channels; ++C)
+				{
+					const int32 P = Body + I * Frame + C * Bytes;
+					if (Format == 1 && Bits == 16) Sum += static_cast<int16>(U16(P)) / 32768.0;
+					else if (Format == 1 && Bits == 24) Sum += static_cast<double>((static_cast<int32>(B[P] << 8 | B[P + 1] << 16 | B[P + 2] << 24)) >> 8) / 8388608.0;
+					else if (Format == 3 && Bits == 32) { uint32 V = U32(P); float F; FMemory::Memcpy(&F, &V, 4); Sum += F; }
+					else { OutError = Path + TEXT(": only 16/24-bit PCM or 32-bit float WAV"); return false; }
+				}
+				Out[I] = static_cast<float>(Sum / Channels);
+			}
+			return Out.Num() > 16;
+		}
+		At = Body + Size + (Size & 1);
+	}
+	OutError = Path + TEXT(": no fmt/data chunk");
+	return false;
 }
 
 bool FOsdsLoopBank::Load(const FString& Dir, FString& OutError)
@@ -401,7 +398,7 @@ bool FOsdsLoopBank::Load(const FString& Dir, FString& OutError)
 		L.bOnLoad = LoadName != TEXT("off");
 		L.bCabin = Mic == TEXT("cabin");
 		if (L.Rpm < 300.0 || L.Rpm > 12000.0) { OutError = Manifest + TEXT(": a loop's rpm is out of 300-12000"); return false; }
-		if (!ReadWav(FPaths::Combine(Dir, File), L.Samples, L.Rate, OutError)) return false;
+		if (!OsdsReadWav(FPaths::Combine(Dir, File), L.Samples, L.Rate, OutError)) return false;
 		Loops.Add(MoveTemp(L));
 	}
 	return Loops.Num() > 0;

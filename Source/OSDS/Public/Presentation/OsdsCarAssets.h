@@ -54,6 +54,8 @@ struct FOsdsBuiltCar
 	TArray<FVector> HeadLampsCm;
 	/** Mirror glass centres: left door, rear-view, right door (W = 0 where the model has none). */
 	TArray<FVector4> MirrorsCm;
+	/** Where rain lands and wipers sweep (not valid in an open car). */
+	FOsdsWindscreen Windscreen;
 	/** Dials to draw live (vehicle frame, cm), each with its index in Profile.Dials, and their face discs. */
 	TArray<FOsdsRiggedCar::FDial> Dials;
 	TArray<FOsdsBuiltPart> DialParts;

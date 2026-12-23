@@ -2,6 +2,7 @@
 
 #include "Gameplay/OsdsRaceDriver.h"
 
+#include "Gameplay/OsdsRaceCare.h"
 #include "HAL/IConsoleManager.h"
 
 namespace
@@ -26,6 +27,8 @@ FOsdsRaceSkill FOsdsRaceSkill::ForLevel(int32 Level)
 	static const double Brake[5] = { 0.68, 0.76, 0.83, 0.89, 0.93 };
 	static const double Exit[5] = { 0.55, 0.65, 0.78, 0.9, 1.0 };
 	static const double Wander[5] = { 0.9, 0.7, 0.45, 0.25, 0.1 };
+	// Racing alone, a Rookie makes a small mistake about every 40 s, an Amateur every 90 s, the others none (estimates).
+	static const double SlipEvery[5] = { 40.0, 90.0, 0.0, 0.0, 0.0 };
 	FOsdsRaceSkill S;
 	S.Level = FMath::Clamp(Level, 1, 5);
 	const int32 i = S.Level - 1;
@@ -33,6 +36,7 @@ FOsdsRaceSkill FOsdsRaceSkill::ForLevel(int32 Level)
 	S.BrakeShare = Brake[i];
 	S.ExitThrottle = Exit[i];
 	S.WanderM = Wander[i];
+	S.SlipEveryS = SlipEvery[i];
 	return S;
 }
 
@@ -62,8 +66,14 @@ void FOsdsRaceDriver::Init(const FOsdsRacingLine* InLine, const FOsdsLineCar& In
 	OffPedalS = 0.0;
 	SinceLockS = 1.0;
 	bFeltStop = bWasLocked = false;
+	bSpun = bTurning = false;
+	TurnWaitS = 0.0;
 	bFeel = CVarDriverFeel.GetValueOnAnyThread() != 0 && Car.Grip.IsValid();
 	WanderPhase = (Seed % 1000) * 0.00628;
+	SlipDice.Initialize(static_cast<int32>(Seed & 0x7fffffffu));
+	SlipInS = Skill.SlipEveryS * SlipDice.FRandRange(0.5f, 1.5f);
+	SlipLeftS = SlipSide = SlipM = 0.0;
+	Slips = 0;
 	Plan.Reset();
 	if (!Line || !Line->IsValid()) return;
 	// The driver's own plan: the line's, with the share of grip and brakes this driver uses.
@@ -121,7 +131,16 @@ double FOsdsRaceDriver::LaneAhead(int32 At, int32 k, double SpeedMps) const
 	if (!Path.bOn) return LaneOffsetM;
 	const double Moved = FOsdsRacePass::LaneMps * FMath::Max(k, 0) * FOsdsRacingLine::StepM / FMath::Max(SpeedMps, 8.0);
 	const double Off = Line->Offset[Line->Wrap(At + k)];
-	return FMath::Clamp(Off + Path.LaneM + FMath::Clamp(Path.WantM - Path.LaneM, -Moved, Moved), Path.RightM, Path.LeftM) - Off;
+	const double CentreM = FMath::Clamp(Off + Path.LaneM + FMath::Clamp(Path.WantM - Path.LaneM, -Moved, Moved), Path.RightM, Path.LeftM);
+	return CentreM + ShiftAt(Line->Wrap(At + k), CentreM) - Off;
+}
+
+double FOsdsRaceDriver::ShiftAt(int32 i, double CentreM) const
+{
+	if (Path.ShiftEdgeM <= 0.0 || !Line->LaneShift.IsValidIndex(i)) return 0.0;
+	// (A lane already further out than the edge stays where it is.)
+	const double Edge = FMath::Max(Path.ShiftEdgeM, FMath::Abs(CentreM));
+	return FMath::Clamp(CentreM + Line->LaneShift[i], -Edge, Edge) - CentreM;
 }
 
 double FOsdsRacePass::Lane(const FOsdsRacingLine& Line, const FMe& Me, const TArray<FOther>& Others, double DeltaS, FOsdsLanePath* OutPath)
@@ -140,6 +159,8 @@ double FOsdsRacePass::Lane(const FOsdsRacingLine& Line, const FMe& Me, const TAr
 		// Slower than this car at the same place by enough to be worth a pass: 1.5 % (0.45 m/s at 30 m/s), at most 1 m/s.
 		const bool bSlow = O.SpeedMps < O.MyFreeMps - FMath::Min(1.0, 0.015 * V);
 		bKeep |= FOsdsRaceDriver::KeepsOut(O.AlongM, V, O.SpeedMps);
+		// A slow car (put back, or back from the grass) stays at the edge while a fast one comes up behind it.
+		bKeep |= Me.bLookBehind && O.AlongM < 0.0 && FOsdsRaceCare::ComesUp(O.AlongM, V, O.SpeedMps, Len);
 		// Pulled out for a slower car and not yet beside it: stay out, or it goes back behind it and out again.
 		bKeep |= O.AlongM > 0.0 && O.AlongM < Reach + Len && bSlow && FMath::Abs(Me.LaneM) > 0.5;
 		if (O.AlongM > 0.0 && O.AlongM < 80.0 && FMath::Abs(O.LateralM - Me.LateralM) < ClearM && (GapM < 0.0 || O.AlongM - Len < GapM))
@@ -194,7 +215,8 @@ double FOsdsRacePass::Lane(const FOsdsRacingLine& Line, const FMe& Me, const TAr
 			// Look before pulling out: the lane must be free beside this car and the one it passes.
 			const bool bTaken = Others.ContainsByPredicate([&](const FOther& O)
 			{
-				return O.AlongM > -Len - 6.0 && O.AlongM < GapM + 2.0 * Len && FMath::Abs(O.LateralM - To) < ClearM;
+				const bool bBehind = Me.bLookBehind && O.AlongM < 0.0 && FOsdsRaceCare::ComesUp(O.AlongM, V, O.SpeedMps, Len);
+				return ((O.AlongM > -Len - 6.0 && O.AlongM < GapM + 2.0 * Len) || bBehind) && FMath::Abs(O.LateralM - To) < ClearM;
 			});
 			if (bTaken) continue;
 			const double Score = Room + ((Me.LateralM - AheadLateralM) * Side > 0.5 ? 2.0 : 0.0);
@@ -275,6 +297,87 @@ void FOsdsRaceDriver::FeelBrakes(const FOsdsRaceDriverView& View, double SpeedMp
 	LastMps = SpeedMps;
 }
 
+double FOsdsRaceDriver::TurnWheel(double WantRackRad, double DeltaS)
+{
+	// The hands turn the wheel at a human rate: lock to lock in about 0.7 s.
+	const double MaxStep = DeltaS * MaxSteerRad / 0.35;
+	LastRackRad += FMath::Clamp(FMath::Clamp(WantRackRad, -MaxSteerRad, MaxSteerRad) - LastRackRad, -MaxStep, MaxStep);
+	return LastRackRad;
+}
+
+void FOsdsRaceDriver::StepSlip(const FOsdsRaceDriverView& View, double Kappa, double SpeedMps, double DeltaS)
+{
+	// 0.9 m wide for 2.5 s at 0.8 m/s across (estimates): to be seen, and too little to lose the car. Always to the outside,
+	// where the bend is wider, and never past EdgeM (Drive). With another car near it ends at once.
+	constexpr double WideM = 0.9, ForS = 2.5, AcrossMps = 0.8;
+	const bool bMay = View.bMayErr && View.EdgeM > 0.0 && Skill.SlipEveryS > 0.0;
+	if (!bMay) SlipLeftS = 0.0;
+	else if (SlipLeftS > 0.0) SlipLeftS -= DeltaS;
+	else
+	{
+		SlipInS -= DeltaS;
+		if (SlipInS <= 0.0 && SpeedMps > 12.0 && FMath::Abs(Kappa) > 1.0 / 300.0)
+		{
+			SlipInS = Skill.SlipEveryS * SlipDice.FRandRange(0.5f, 1.5f);
+			SlipLeftS = ForS;
+			SlipSide = Kappa > 0.0 ? -1.0 : 1.0;
+			++Slips;
+		}
+	}
+	const double Want = SlipLeftS > 0.0 ? SlipSide * WideM : 0.0;
+	SlipM += FMath::Clamp(Want - SlipM, -AcrossMps * DeltaS, AcrossMps * DeltaS);
+}
+
+bool FOsdsRaceDriver::CatchSpin(const FOsdsRaceDriverView& View, int32 At, double TravelMps, double DeltaS, FOsdsRaceDriverControls& Out)
+{
+	const FOsdsRacingLine& L = *Line;
+	const FVector2d Way = (L.Line[L.Wrap(At + 1)] - L.Line[At]).GetSafeNormal();
+	const double Slip = FMath::Abs(FMath::RadiansToDegrees(SlipRad)), Facing = View.Forward | Way;
+	// Past 50 degrees no lock brings a car back (about 30 to 40 degrees of lock; estimate). Then what every driving school
+	// teaches: "in a spin, both feet in", the brakes hard on. Locked wheels slide straight on, where the others can see it go.
+	// Before, the driver let go of the brakes in a slide and rolled on across the track.
+	if (!bSpun && TravelMps > 6.0 && Slip > 50.0) bSpun = true;
+	if (bSpun && (TravelMps < 2.0 || (TravelMps > 4.0 && Slip < 15.0))) bSpun = false;
+	if (bSpun)
+	{
+		bTurning = false;
+		TargetMps = 0.0;
+		Out.RackRad = TurnWheel(0.0, DeltaS);
+		Out.Brake = 1.f;
+	}
+	else
+	{
+		// Slow and facing across the track or back: turn round on the spot, little throttle and full lock.
+		if (!bTurning && TravelMps < 6.0 && Facing < 0.3)
+		{
+			bTurning = true;
+			TurnWaitS = 0.0;
+			const double Cross = View.Forward ^ Way;
+			// Nearly straight back: by the side with more track.
+			const double FromCentre = (View.PosM - L.Centre[At]) | L.Left[At];
+			TurnSide = FMath::Abs(Cross) > 0.2 ? FMath::Sign(Cross) : ((View.Forward ^ (L.Left[At] * (FromCentre > 0.0 ? -1.0 : 1.0))) >= 0.0 ? 1.0 : -1.0);
+		}
+		if (bTurning && Facing > 0.8) bTurning = false;
+		if (!bTurning) return false;
+		TargetMps = 4.0;
+		Out.RackRad = TurnWheel(-TurnSide * MaxSteerRad, DeltaS);
+		if (View.bTrafficComes && TurnWaitS < 4.0)
+		{
+			TurnWaitS += DeltaS;
+			TargetMps = 0.0;
+			Out.Brake = 1.f;
+		}
+		else if (TravelMps > 6.0) Out.Brake = 0.3f;
+		else Out.Throttle = static_cast<float>(FMath::Clamp(0.12 + 0.06 * (4.0 - TravelMps), 0.0, TractionThrottle(Car, 0.5 * Skill.GripShare, TravelMps, 0.7)));
+	}
+	Out.Steer = static_cast<float>(Out.RackRad / MaxSteerRad);
+	// Nothing of this is learned as braking or as understeer.
+	LastDir = FVector2d::ZeroVector;
+	LastMps = -1.0;
+	LastBrake = 0.0;
+	return true;
+}
+
 FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, double DeltaS)
 {
 	FOsdsRaceDriverControls Out;
@@ -289,9 +392,12 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 
 	// Body slip: the angle from the nose to where the car is going (+ going left of the nose). Small in
 	// a clean corner; large in a slide.
-	const bool bMoving = V > 4.0 && !View.VelocityDir.IsNearlyZero();
+	// By its forward speed alone a car sliding broadside seemed to stand: the driver gave it full throttle and it went round in circles.
+	const double Travel = View.bSpinCare ? FMath::Max(View.TravelMps, V) : V;
+	const bool bMoving = Travel > 4.0 && !View.VelocityDir.IsNearlyZero();
 	SlipRad = bMoving ? FMath::Atan2(View.Forward ^ View.VelocityDir, View.Forward | View.VelocityDir) : 0.0;
 	const double SlipDeg = FMath::Abs(FMath::RadiansToDegrees(SlipRad));
+	if (View.bSpinCare && CatchSpin(View, At, Travel, DeltaS, Out)) return Out;
 
 	// Brakes that give less than they did: press harder, and brake earlier where the pedal's end is not enough. With ABS
 	// pressing harder costs nothing; without it a shortfall under 7 % may be a tyre close to locking, and is left (estimate).
@@ -321,14 +427,25 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 	// travelling; the front wheels then turn that far from the travel, not from the nose, so in a slide
 	// they point where the car should go (the countersteer a driver gives to catch the rear).
 	const FVector2d Dir = bMoving ? View.VelocityDir : View.Forward;
-	const double Ahead = FMath::Clamp(5.0 + 0.5 * V, 7.0, 35.0);
-	const double Wander = Skill.WanderM * FMath::Sin(0.13 * Clock + WanderPhase);
+	// In a lane of the formation it looks nearer when slow: from 10 m before a corner of 10 m radius it cut across to the car beside it.
+	const bool bFormLane = Path.bOn && Path.ShiftEdgeM > 0.0;
+	const double Ahead = bFormLane ? FMath::Clamp(1.0 + 0.5 * V, 5.0, 35.0) : FMath::Clamp(5.0 + 0.5 * V, 7.0, 35.0);
+	double Wander = Skill.WanderM * FMath::Sin(0.13 * Clock + WanderPhase);
 	const double Steps = Ahead / FOsdsRacingLine::StepM;
 	const int32 K = FMath::FloorToInt(Steps);
 	const double F = Steps - K;
 	const int32 Ia = L.Wrap(At + K), Ib = L.Wrap(At + K + 1);
 	const FVector2d Side = FMath::Lerp(L.Left[Ia], L.Left[Ib], F).GetSafeNormal();
-	const FVector2d Target = FMath::Lerp(L.Line[Ia], L.Line[Ib], F) + Side * (FMath::Lerp(LaneAhead(At, K, V), LaneAhead(At, K + 1, V), F) + Wander);
+	const double Lane = FMath::Lerp(LaneAhead(At, K, V), LaneAhead(At, K + 1, V), F);
+	StepSlip(View, L.Kappa.IsValidIndex(Ia) ? L.Kappa[Ia] : 0.0, V, DeltaS);
+	Wander += SlipM;
+	if (View.EdgeM > 0.0)
+	{
+		// The line runs a hand from the edge: a Rookie's 0.9 m of wander put two wheels in the grass, or into the car alongside.
+		const double There = FMath::Lerp(L.Offset[Ia], L.Offset[Ib], F) + Lane;
+		Wander = Path.bOn ? 0.0 : FMath::Clamp(Wander, FMath::Min(-View.EdgeM - There, 0.0), FMath::Max(View.EdgeM - There, 0.0));
+	}
+	const FVector2d Target = FMath::Lerp(L.Line[Ia], L.Line[Ib], F) + Side * (Lane + Wander);
 	const FVector2d ToTarget = Target - View.PosM;
 	const double Dist = FMath::Max(ToTarget.Size(), 1.0);
 	const double SinA = (Dir ^ ToTarget) / Dist;  // + target to the left
@@ -348,18 +465,23 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 		}
 	}
 	LastDir = bMoving ? View.VelocityDir : FVector2d::ZeroVector;
-	const double Delta = FMath::Atan(2.0 * (WheelbaseM + FMath::Min(Understeer, MostUndersteer) * V * V) * SinA / Dist) + SlipRad;
-	const double WantRack = FMath::Clamp(-Delta, -MaxSteerRad, MaxSteerRad);
-	// The hands turn the wheel at a human rate: lock to lock in about 0.7 s.
-	const double MaxStep = DeltaS * MaxSteerRad / 0.35;
-	Out.RackRad = LastRackRad + FMath::Clamp(WantRack - LastRackRad, -MaxStep, MaxStep);
-	LastRackRad = Out.RackRad;
+	double Turn = FMath::Atan(2.0 * (WheelbaseM + FMath::Min(Understeer, MostUndersteer) * V * V) * SinA / Dist);
+	if (View.bOffRoad)
+	{
+		// On the grass: no more than a quarter of a g of turning (wet or long grass holds about 0.3 to 0.4; estimate). More lock
+		// than that slides the front, bites as it comes back on the asphalt and throws the car across the track.
+		const double Most = FMath::Atan((WheelbaseM + FMath::Min(Understeer, MostUndersteer) * V * V) * 0.25 * G / FMath::Max(V * V, 1.0));
+		Turn = FMath::Clamp(Turn, -Most, Most);
+	}
+	Out.RackRad = TurnWheel(-(Turn + SlipRad), DeltaS);
 	Out.Steer = static_cast<float>(Out.RackRad / MaxSteerRad);
 
 	// Speed: the plan here, and no faster than lets the car brake to the plan at every point ahead. The
 	// brakes stop the car later downhill and sooner uphill (g sin of the slope); where the slope ahead is not
 	// yet known, the one under the car now.
-	const double Brake = FMath::Min(FMath::Max(Car.BrakeG * Skill.BrakeShare * Even, 0.3) * G, FullPedal);
+	// In a formation nobody races: three quarters of the driver's own corner grip and brakes (estimate).
+	const double Gentle = View.bGentle ? 0.75 : 1.0;
+	const double Brake = FMath::Min(FMath::Max(Car.BrakeG * Skill.BrakeShare * Even * Gentle, 0.3) * G, FullPedal);
 	auto GradeAt = [&](int32 i)
 	{
 		const double Gr = Grades && Grades->IsValidIndex(i) ? (*Grades)[i] : TNumericLimits<double>::Max();
@@ -367,11 +489,11 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 	};
 	// The car as this driver uses it (its corners), and the brakes as this driver uses them.
 	FOsdsLineCar Mine = Car;
-	Mine.GripG = FMath::Max(Car.GripG * Skill.GripShare, 0.3);
+	Mine.GripG = FMath::Max(Car.GripG * Skill.GripShare * Gentle, 0.3);
 	const double Air = FMath::Clamp(View.DownforceShare, 0.2, 1.0);
 	auto BrakeAt = [&](int32 i, double Mps)
 	{
-		return Car.Grip.IsValid() ? FMath::Min(FMath::Max(Skill.BrakeShare * Even * Car.StopHold(Mps * FMath::Sqrt(Air), L.NormalAccel(i, Mps)), 0.3 * G), FullPedal) : Brake * L.NormalAccel(i, Mps) / G;
+		return Car.Grip.IsValid() ? FMath::Min(FMath::Max(Skill.BrakeShare * Even * Gentle * Car.StopHold(Mps * FMath::Sqrt(Air), L.NormalAccel(i, Mps)), 0.3 * G), FullPedal) : Brake * L.NormalAccel(i, Mps) / G;
 	};
 	// In a tow the same power holds a higher speed (drag power goes with its cube): where the plan is set by the
 	// engine and not by a corner, the driver keeps the throttle down past it. No tow helps in a corner.
@@ -398,11 +520,13 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 	{
 		const int32 Num = FMath::Min(FMath::CeilToInt32(Horizon / FOsdsRacingLine::StepM) + 4, N - 1) + Back + 1;
 		TArray<FVector2d, TInlineAllocator<160>> Way;
+		// (MissM is told from the lane as the race knows it, before the shift.)
+		const double MissM = Path.MissM - ShiftAt(At, L.Offset[At] + Path.LaneM);
 		for (int32 q = 0; q < Num; ++q)
 		{
 			const int32 i = L.Wrap(At + q - Back);
 			const double T = FMath::Clamp(FMath::Max(q - Back, 0) * FOsdsRacingLine::StepM / (0.8 * FMath::Max(V, 8.0)), 0.0, 1.0);
-			Way.Add(L.Centre[i] + L.Left[i] * (L.Offset[i] + LaneAhead(At, q - Back, V) + Path.MissM * (1.0 - T) * (1.0 - T) * (1.0 + 2.0 * T)));
+			Way.Add(L.Centre[i] + L.Left[i] * (L.Offset[i] + LaneAhead(At, q - Back, V) + MissM * (1.0 - T) * (1.0 - T) * (1.0 + 2.0 * T)));
 		}
 		TArray<double, TInlineAllocator<160>> Raw;
 		Raw.SetNumZeroed(Num);
@@ -412,11 +536,13 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 			const double M = FVector2d::Distance(A, B) * FVector2d::Distance(B, C) * FVector2d::Distance(A, C);
 			Raw[q] = M > 1.0e-9 ? 2.0 * ((B - A) ^ (C - A)) / M : 0.0;
 		}
+		// (Five points are 20 m: a tight corner of the formation's lane is shorter than that, and its bend was averaged away.)
+		const int32 Round = bFormLane ? 1 : 2;
 		for (int32 q = Back; q + 2 < Num; ++q)
 		{
 			double Sum = 0.0;
-			for (int32 z = -2; z <= 2; ++z) Sum += Raw[FMath::Clamp(q + z, 2, Num - 3)];
-			PathCurve.Add(Sum / 5.0);
+			for (int32 z = -Round; z <= Round; ++z) Sum += Raw[FMath::Clamp(q + z, 2, Num - 3)];
+			PathCurve.Add(Sum / (2 * Round + 1));
 		}
 	}
 	// (k: line points ahead of the car.)
@@ -461,11 +587,27 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 	{
 		const bool bTuck = View.bMayDraft && V > 35.0 && Slowest > 0.95 * V;
 		const double Nerve = FMath::Clamp((Skill.Level - 1) / 4.0, 0.0, 1.0);
-		const double Keep = bTuck ? FMath::Lerp(6.0 + 0.25 * V, 3.0 + 0.08 * V, Nerve) : View.bFollowClose ? FollowGapM(V) : 6.0 + 0.6 * V;
+		const double Keep = View.KeepM >= 0.0 ? View.KeepM : bTuck ? FMath::Lerp(6.0 + 0.25 * V, 3.0 + 0.08 * V, Nerve) : View.bFollowClose ? FollowGapM(V) : 6.0 + 0.6 * V;
 		if (View.LeaderGapM < Keep) Want = FMath::Min(Want, View.LeaderSpeedMps - 0.4 * (Keep - View.LeaderGapM));
-		else Want = FMath::Min(Want, FMath::Sqrt(FMath::Square(View.LeaderSpeedMps) + 2.0 * Brake * (View.LeaderGapM - Keep)));
+		else
+		{
+			double Stops = 2.0 * Brake * (View.LeaderGapM - Keep);
+			if (View.bBrakeByRoad && SeenM.Num() > 1)
+			{
+				// Straight and flat brakes promised too much behind a car that slows in a bend or downhill: the braking the road
+				// there leaves (SeenBraking: the friction circle and the slope, point by point), with 15 % in hand (estimate).
+				const double Reach = View.LeaderGapM - Keep;
+				int32 k = 1;
+				while (k < SeenM.Num() - 1 && SeenM[k] < Reach) ++k;
+				const double T = FMath::Max((Reach - SeenM[k - 1]) / FMath::Max(SeenM[k] - SeenM[k - 1], 1.0e-6), 0.0);
+				Stops = FMath::Min(Stops, 0.85 * (SeenBraking[k - 1] + FMath::Min(T, 100.0) * (SeenBraking[k] - SeenBraking[k - 1])));
+			}
+			Want = FMath::Min(Want, FMath::Sqrt(FMath::Square(View.LeaderSpeedMps) + Stops));
+		}
 	}
 	Want = FMath::Clamp(Want, 0.0, FMath::Max(SpeedCapMps, 0.0));
+	if (View.bOffRoad) Want = FMath::Min(Want, 20.0); // the grass is no place to race (m/s, estimate)
+	if (View.bTangled) Want = 0.0;
 	TargetMps = Want;
 
 	const double Err = Want - V;
@@ -506,6 +648,28 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 		const double PerPedal = Car.Grip.IsValid() && Car.PedalG > 0.0 ? Car.StopHold(V * FMath::Sqrt(Air), L.NormalAccel(At, V)) * Firmer / (Car.PedalG * G) : 1.0;
 		Out.Brake = static_cast<float>(FMath::Clamp(FMath::Clamp(Pedal, 0.0, Cap) * PerPedal, 0.0, 1.0));
 	}
+	// A small mistake: it waits with the power.
+	if (SlipLeftS > 0.0) Out.Throttle = FMath::Min(Out.Throttle, 0.5f);
+	if (View.bOffRoad)
+	{
+		// Light feet: a quarter of the pedals, less than what grass holds (estimate).
+		Out.Throttle = FMath::Min(Out.Throttle, 0.3f);
+		Out.Brake = FMath::Min(Out.Brake, 0.25f);
+	}
+	if (View.bSpinCare && Out.Throttle > 0.f && V < 12.0)
+	{
+		// Slow with much lock on (coming out of a turn round, or back from the grass) the wheels point where the line does not:
+		// the throttle goes by the bend they ask for. (Faster, understeer makes the lock tell more than the car turns.)
+		const double Asked = FMath::Min(V * V * FMath::Abs(FMath::Tan(Out.RackRad)) / WheelbaseM / FMath::Max(Car.SideHold(V, G), 0.1), 1.0);
+		if (FMath::Abs(Out.RackRad) > 0.5 * MaxSteerRad) Out.Throttle = FMath::Min(Out.Throttle, static_cast<float>(FMath::Max(TractionThrottle(Car, Skill.GripShare, V, Asked), 0.15)));
+	}
+	if (View.bTangled)
+	{
+		Out.Throttle = 0.f;
+		Out.Brake = FMath::Max(Out.Brake, 0.4f);
+	}
+	// Not learned from: the grass or the other car slows it, not the brakes.
 	LastBrake = Out.Brake;
+	if (View.bOffRoad || View.bTangled) LastMps = -1.0;
 	return Out;
 }

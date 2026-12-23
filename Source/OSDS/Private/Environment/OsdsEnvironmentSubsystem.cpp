@@ -8,6 +8,7 @@
 #include "Environment/OsdsGraphics.h"
 #include "Environment/OsdsLightingLab.h"
 #include "Environment/OsdsPerfSampler.h"
+#include "Environment/OsdsTimeOfDay.h"
 #include "Engine/Level.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
@@ -58,15 +59,25 @@ namespace
 		{
 			Env.FollowSystemClock();
 		}
+		else if (const int32 Asked = OsdsTimeOfDay::LaunchChoice(Cmd); Asked != INDEX_NONE)
+		{
+			Env.SetTimeChoice(Asked);
+		}
+		else if (!OsdsTimeOfDay::IsFixedStart())
+		{
+			// Owner decision (22 Dec 2026): the clock of the player's PC, unless Settings > Time of day says otherwise.
+			Env.StartFromSettings();
+		}
 		else
 		{
-			// Owner decision (11 Nov 2026): a drive starts in daylight, the real clock is an option.
+			// Scripts, films, robots and tests keep the 10:00 start.
 			Env.StartInDaylight();
 		}
 		float TimeScale = 1.0f;
 		if (FParse::Value(Cmd, TEXT("OsdsTimeScale="), TimeScale))
 		{
-			Env.bFollowSystemClock = false;
+			// A clock that keeps in step cannot run faster: it starts from now instead.
+			if (Env.bFollowSystemClock) Env.SetUtcTime(Env.GetUtcTime());
 			Env.TimeScale = TimeScale;
 		}
 
@@ -98,10 +109,20 @@ namespace
 			Weather.VisibilityM = VisibilityKm * 1000.0f;
 			bWeather = true;
 		}
+		if (FParse::Value(Cmd, TEXT("OsdsHumidity="), Weather.HumidityPct)) bWeather = true;
+		float WindMs = 0.0f;
+		if (FParse::Value(Cmd, TEXT("OsdsWindMs="), WindMs))
+		{
+			FOsdsWeather::SetWind(Weather, WindMs);
+			bWeather = true;
+		}
+		if (FParse::Value(Cmd, TEXT("OsdsLiveWind="), WindMs)) bWeather = true; // SetWeather puts it in
 		if (FParse::Param(Cmd, TEXT("OsdsRain")))
 		{
 			Weather.bRaining = true;
 			bWeather = true;
+			Weather.bThunder = FParse::Param(Cmd, TEXT("OsdsThunder"));
+			FParse::Value(Cmd, TEXT("OsdsRainMm="), Weather.RainMmPerH); // mm an hour (none said: moderate rain)
 			// Rain brings its clouds (it fell from a blue sky), unless the sky was chosen as well.
 			const float ChosenCloud = Weather.CloudCover, ChosenVisibilityM = Weather.VisibilityM;
 			if (AOsdsEnvironment::RainBringsClouds())
@@ -251,7 +272,7 @@ namespace
 
 	FAutoConsoleCommandWithWorldAndArgs GTimeCommand(
 		TEXT("OSDS.Env.Time"),
-		TEXT("OSDS.Env.Time <ISO-8601 UTC, e.g. 2025-04-24T16:20:00Z> [timescale] | now: set the sky clock"),
+		TEXT("OSDS.Env.Time <ISO-8601 UTC, e.g. 2025-04-24T16:20:00Z> [timescale] | now | mine | place | morning | noon | sunset | night | 0..23: set the sky clock"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			AOsdsEnvironment* Env = FindEnvironment(World);
@@ -263,6 +284,10 @@ namespace
 			if (Args[0].Equals(TEXT("now"), ESearchCase::IgnoreCase))
 			{
 				Env->FollowSystemClock();
+			}
+			else if (const int32 Choice = OsdsTimeOfDay::Parse(Args[0]); Choice != INDEX_NONE)
+			{
+				Env->SetTimeChoice(Choice);
 			}
 			else if (FDateTime::ParseIso8601(*Args[0], Utc))
 			{
@@ -288,7 +313,7 @@ namespace
 
 	FAutoConsoleCommandWithWorldAndArgs GWeatherCommand(
 		TEXT("OSDS.Env.Weather"),
-		TEXT("OSDS.Env.Weather <cloud 0-1> [visibility km] [rain 0/1]: set the weather"),
+		TEXT("OSDS.Env.Weather <cloud 0-1> [visibility km] [rain 0/1] [humidity %] [wind m/s] [mm of rain an hour] [thunder 0/1]: set the weather at once"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			AOsdsEnvironment* Env = FindEnvironment(World);
@@ -305,8 +330,13 @@ namespace
 			if (Args.Num() > 2)
 			{
 				Weather.bRaining = FCString::Atoi(*Args[2]) != 0;
+				Weather.RainMmPerH = Args.Num() > 5 ? FMath::Max(FCString::Atof(*Args[5]), 0.0f) : 0.0f;
+				Weather.bThunder = Args.Num() > 6 && FCString::Atoi(*Args[6]) != 0;
 			}
+			if (Args.Num() > 3) Weather.HumidityPct = FCString::Atof(*Args[3]);
+			if (Args.Num() > 4) FOsdsWeather::SetWind(Weather, FCString::Atof(*Args[4]));
 			Env->SetWeather(Weather);
+			Env->SettleAir();
 			UE_LOG(LogOsdsEnvironmentSubsystem, Display, TEXT("%s"), *Env->Describe());
 		}));
 

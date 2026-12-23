@@ -25,8 +25,8 @@
   full (the default; run it before a merge) runs every test that matches -Filter, then the
   view check (a game, off screen). fast skips the slow tests, the ones tagged [Slow] in
   Config\Tests\Tags.ini, and the view check: it starts no game. On the project PC the fast
-  tests took 13-19 min in December 2026 until the bundled-tile world checks moved to the slow
-  tier (about 6-7 min after, estimated from the per-test times of the 2026-12-07 log).
+  tests took 954 s on 2026-12-23; five tests of 242 s in that run moved to the slow tier after it, so
+  about 12 min is expected (calculated, not measured). A fast run names every test over 20 s: SLOW IN FAST.
   A test that is not in that list runs in both tiers. Run fast after each change, full once
   per batch of changes before a merge.
 
@@ -50,6 +50,8 @@
   How long to wait for a free headless test slot on this PC (default 60).
   Builds queue on Unreal Build Tool's own mutex (-WaitMutex); the test run takes one of
   the headless slots in scripts\EditorLock.ps1, so checks from several worktrees share them.
+  How many files a build compiles at once follows the free memory; $env:OSDS_MAX_JOBS sets the number, 0 leaves
+  it to the build tool. A build stops at the first broken file; $env:OSDS_BUILD_STOP=0 shows every error.
 
 .PARAMETER NoViewCheck
   Skip the view check (viewcheck.ps1 in this folder: the game at fixed places, the screenshots
@@ -58,6 +60,11 @@
 .PARAMETER LogName
   The test log's file name under Saved\Logs (default OsdsChecks.log). Two runs at once in one checkout
   (a build first, then -NoBuild with different -Filter values) each need their own.
+  The log of the run before is kept in Saved\Logs\Earlier under its name and time (the newest 20 of each name).
+  A run that is stopped at its time limit reports the tests that finished.
+
+  A full run of every test (no -Filter, -CVars or -NoViewCheck) that passes with nothing uncommitted writes the
+  commit to Saved\Checks\full-pass.txt; scripts\release.ps1 asks for it.
 
 .PARAMETER CVars
   Console variables for the test editor, to run a bench with a switch at another value than it ships
@@ -83,6 +90,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'EditorLock.ps1')
+. (Join-Path $PSScriptRoot 'CheckLib.ps1')
 $Root = Split-Path -Parent $PSScriptRoot
 $Project = Join-Path $Root 'OSDS.uproject'
 $Editor = Join-Path $EngineDir 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
@@ -107,6 +115,16 @@ function Write-CheckTime([string]$Result) {
 }
 
 $Timing.Tier = $Tier
+# What is tested, for the proof that release.ps1 asks for: read before the build.
+$Whole = $Tier -eq 'full' -and $Filter -eq 'OSDS' -and -not $CVars -and -not $NoViewCheck
+if ($Whole) {
+    $Before = Get-CodeState $Root
+    # An older proof must not outlive a full run that fails.
+    Remove-Item (Join-Path $Root 'Saved\Checks\full-pass.txt') -Force -ErrorAction SilentlyContinue
+    # Said now, not after an hour of tests.
+    $NoProof = @(Get-NoProofReasons $Before $Before)
+    if ($NoProof.Count) { Write-Host "This full run will write no release proof: $($NoProof -join '; ')." }
+}
 if ($TimeoutMinutes -le 0) { $TimeoutMinutes = if ($Tier -eq 'full') { 60 } else { 20 } }
 
 # While a GPU test (a game someone watches) holds its lock, the build and the test editor start at BelowNormal
@@ -119,8 +137,10 @@ function Set-CheckImpact($Impact) {
 }
 
 # The self-tests of the script helpers (no Unreal needed).
-& powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-Helpers.ps1') | Out-Host
-if ($LASTEXITCODE -ne 0) { Write-Host 'SCRIPT HELPER TESTS FAILED'; Write-CheckTime 'helper-tests'; exit 1 }
+foreach ($Script in 'Test-Helpers.ps1', 'Test-BuildHelpers.ps1') {
+    & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot $Script) | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Host 'SCRIPT HELPER TESTS FAILED'; Write-CheckTime 'helper-tests'; exit 1 }
+}
 
 # Material knowledge (data\knowledge\materials.json): the validator and its own tests, no network.
 foreach ($Script in 'test_check_materials.py', 'check-materials.py') {
@@ -146,6 +166,20 @@ foreach ($Script in 'test_imagery_credits.py', 'imagery-credits.py') {
 & python -I (Join-Path $PSScriptRoot 'test_carla_asset_map.py') | Out-Host
 if ($LASTEXITCODE -ne 0) { Write-Host 'ASSET MAP CHECK FAILED'; Write-CheckTime 'asset-map'; exit 1 }
 
+# The race cars' models: no cage tube outside the car, no lining through the paint. No network.
+& python -I (Join-Path $PSScriptRoot 'test_race_shells.py') | Out-Host
+if ($LASTEXITCODE -ne 0) { Write-Host 'RACE CAR MODEL CHECK FAILED'; Write-CheckTime 'race-shells'; exit 1 }
+
+# Every model the catalogue may place is a file, and the hand-kept rows (more.json) are whole. No network.
+foreach ($Script in 'test_check_assets.py', 'check-assets.py') {
+    & python -I (Join-Path $PSScriptRoot $Script) | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Host 'ASSET FILES CHECK FAILED'; Write-CheckTime 'asset-files'; exit 1 }
+}
+
+# The trees' one shape, and the counter of trees that pop in a drive's video (skipped without numpy and OpenCV). No network.
+& python (Join-Path $PSScriptRoot 'test_tree_pops.py') | Out-Host
+if ($LASTEXITCODE -ne 0) { Write-Host 'TREE POPS CHECK FAILED'; Write-CheckTime 'tree-pops'; exit 1 }
+
 # Transitions (data/knowledge/transitions.json, ADR 0008): sources, ranges, material ids, no zero-width Transition.
 & python (Join-Path $Root 'lab\surface-graph\check-transitions.py') | Out-Host
 if ($LASTEXITCODE -ne 0) { Write-Host 'TRANSITIONS CHECK FAILED'; Write-CheckTime 'transitions'; exit 1 }
@@ -156,6 +190,20 @@ foreach ($Script in 'test_check_vocab.py', 'check-vocab.py') {
     & python (Join-Path $Root "lab\surface-graph\$Script") | Out-Host
     if ($LASTEXITCODE -ne 0) { Write-Host 'VOCABULARY CHECK FAILED'; Write-CheckTime 'vocabulary'; exit 1 }
 }
+
+# World Sense (data/knowledge/sense, ADR 0013): the book is sound, and the pack is what the book makes. No network.
+& python (Join-Path $Root 'lab\sense\py\test_pack.py') | Out-Host
+if ($LASTEXITCODE -ne 0) { Write-Host 'WORLD SENSE BOOK TESTS FAILED'; Write-CheckTime 'sense-book'; exit 1 }
+& python (Join-Path $Root 'lab\sense\py\pack.py') --check | Out-Host
+if ($LASTEXITCODE -ne 0) { Write-Host 'WORLD SENSE PACK CHECK FAILED'; Write-CheckTime 'sense-pack'; exit 1 }
+# Its lots, laws, shares and nets, without Unreal (about 25 s); skipped where the C++ tools are not in their usual place.
+if (Test-Path 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat') {
+    $SenseOut = Join-Path $Root 'Intermediate\Sense'
+    & cmd /c (Join-Path $Root 'lab\sense\cpp\build.bat') $SenseOut | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Host 'WORLD SENSE CORE BUILD FAILED'; Write-CheckTime 'sense-core'; exit 1 }
+    & (Join-Path $SenseOut 'sense_test.exe') $Root | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Host 'WORLD SENSE CORE TEST FAILED'; Write-CheckTime 'sense-core'; exit 1 }
+} else { Write-Host 'World Sense core test left out: no C++ build tools found' }
 
 # Race tracks (data/tracks): lengths, start lines on the right piece of track, surface keys, cards. Needs uv and a cached
 # shapely; no network. Without them it says so and goes on.
@@ -193,8 +241,8 @@ function Get-BuildStamp {
 $Started = Get-Date
 if (-not $NoBuild) {
     $Stamp = Get-BuildStamp
-    $EditorDll = Join-Path $Root 'Binaries\Win64\UnrealEditor-OSDS.dll'
-    if (-not $ForceBuild -and (Test-Path $EditorDll) -and (Test-Path $BuildStamp) -and ((Get-Content $BuildStamp -Raw).Trim() -eq $Stamp)) {
+    $NoLibrary = @(Get-ModuleBinaries $Root | Where-Object { -not (Test-Path -LiteralPath $_.Binary) })
+    if (-not $ForceBuild -and $NoLibrary.Count -eq 0 -and (Test-Path $BuildStamp) -and ((Get-Content $BuildStamp -Raw).Trim() -eq $Stamp)) {
         Write-Host 'Build skipped: nothing under Source\ or in the .uproject changed since the last good build (-ForceBuild builds anyway).'
     }
     else {
@@ -213,10 +261,10 @@ if (-not $NoBuild) {
         $Throttle = {
             $Impact = Get-LowImpactSettings -GpuTestRunning (Test-GpuTestLockHeld)
             Set-CheckImpact $Impact
-            if ($Impact.Throttle) {
-                Write-Host "A GPU test is running: building at $($Impact.Priority) priority with at most $($Impact.MaxParallelActions) parallel actions."
-                "-MaxParallelActions=$($Impact.MaxParallelActions)"
-            }
+            if ($Impact.Throttle) { Write-Host "A GPU test is running: building at $($Impact.Priority) priority with at most $($Impact.MaxParallelActions) parallel actions." }
+            $Compiles = Get-CompileCount -GpuTestLimit $Impact.MaxParallelActions
+            Write-Host $Compiles.Text
+            if ($Compiles.Limit) { "-MaxParallelActions=$($Compiles.Limit)" }
         }
         $BuildStart = Get-Date
         try { $BuildExit = Invoke-LockedBuild -BuildBat $BuildBat -BuildArgs $BuildArgs -Why "build on $Root" -TimeoutMinutes $LockTimeoutMinutes -AfterLock $Throttle }
@@ -230,13 +278,16 @@ if (-not $NoBuild) {
 }
 
 $Log = Join-Path $Root "Saved\Logs\$LogName"
-if (Test-Path $Log) { Remove-Item $Log -Force }
+$TimedOut = $false
 $LockStart = Get-Date
 $Timing.Slots = Get-HeadlessSlotCount -Requested $Slots
 if (-not (Enter-HeadlessSlot -Slots $Timing.Slots -TimeoutMinutes $LockTimeoutMinutes -Why "tests on $Root")) { $Timing.LockWait += ((Get-Date) - $LockStart).TotalSeconds; Write-CheckTime 'lock-timeout'; exit 1 }
 $Timing.LockWait += ((Get-Date) - $LockStart).TotalSeconds
 $TestStart = Get-Date
 try {
+    # After the wait for a slot: until then the log of the run before can be read where it was.
+    try { $Kept = Save-EarlierLog $Log } catch { Write-Host "$($_.Exception.Message) Give this run its own -LogName."; Write-CheckTime 'log-busy'; exit 1 }
+    if ($Kept) { Write-Host "The log of the run before is kept: $Kept" }
     Write-Host "Running automation tests: $Filter ($Tier tier)$(if ($CVars) { " with $CVars" })"
     $RunCmds = Get-TestExecCmds -Filter $Filter -Tier $Tier -CVars $CVars
     # Without the MCP plugins the test editor never listens on port 8000 (the main checkout's
@@ -260,26 +311,28 @@ try {
         try { $P.Refresh(); if ($P.PeakWorkingSet64 -gt $Peak) { $Peak = $P.PeakWorkingSet64 } } catch { }
         if ((Get-Date) -gt $Deadline) {
             Stop-ProcessTree -ProcessId $P.Id
-            $Timing.Test = ((Get-Date) - $TestStart).TotalSeconds; $Timing.PeakGB = [math]::Round($Peak / 1GB, 1)
-            Write-Host "TIMED OUT: the test run did not quit in $TimeoutMinutes min and was stopped (log: $Log)."
-            Write-CheckTime 'timeout'
-            exit 1
+            [void]$P.WaitForExit(15000) # the log is read next
+            $TimedOut = $true
+            break
         }
     }
     $Timing.Test = ((Get-Date) - $TestStart).TotalSeconds
     $Timing.PeakGB = [math]::Round($Peak / 1GB, 1)
+    # Read before the slot is free: the next run of this checkout moves the log away.
+    $HasLog = Test-Path $Log
+    $Lines = @(if ($HasLog) { Get-Content $Log })
 }
 finally { Exit-HeadlessSlot; Set-CheckImpact (Get-LowImpactSettings -GpuTestRunning $false) }
-if (-not (Test-Path $Log)) { Write-Host "No log at ${Log}: the editor did not run."; Write-CheckTime 'no-log'; exit 1 }
+if ($TimedOut) { Write-Host "TIMED OUT: the test run did not quit in $TimeoutMinutes min and was stopped (log: $Log). What finished before that:" }
+if (-not $HasLog) { Write-Host "No log at ${Log}: the editor did not run."; Write-CheckTime $(if ($TimedOut) { 'timeout' } else { 'no-log' }); exit 1 }
 
-$Lines = Get-Content $Log
 $Read = Read-TestResults $Lines
 $Results = $Read.Results
 $Failures = $Read.Failures
 # Errors the game logged outside a failed expectation (the ScriptErrorGuard principle).
 $Logged = $Lines | Where-Object { $_ -match 'Ensure condition failed|Fatal error|LogOSDS\w*: Error:' }
 
-$Passed = ($Results | Where-Object { $_.Result -eq 'Success' }).Count
+$Passed = @($Results | Where-Object { $_.Result -eq 'Success' }).Count
 $Seconds = [int]((Get-Date) - $Started).TotalSeconds
 # Every error, not the first few: three lines a test hid two failing tracks (issue #264).
 foreach ($F in $Failures) {
@@ -290,16 +343,22 @@ foreach ($L in $Logged) { Write-Host "LOGGED ERROR $L" }
 foreach ($L in $Lines) {
     if ($L -match 'Test Skipped\. Name=\{[^}]*\} Reason=\{(.*)\} Path=\{([^}]*)\}') { Write-Host "SKIPPED $($Matches[2]): $($Matches[1])" }
 }
+# Every minute in the fast tier is paid many times a day: a slow test belongs in Config\Tests\Tags.ini, or made smaller.
+if ($Tier -eq 'fast') {
+    foreach ($Slow in @(Get-SlowTests $Lines)) { Write-Host ('SLOW IN FAST {0:N0} s {1}' -f $Slow.Seconds, $Slow.Path) }
+}
 $Timing.Passed = $Passed; $Timing.Failed = $Failures.Count
 # A crashed editor stops the queue: the tests that finished can all have passed.
 $Broken = Get-TestRunBrokenReasons $Lines
 if ($Broken.Count -gt 0) {
     foreach ($B in $Broken) { Write-Host "BROKEN RUN $B" }
-    Write-CheckTime 'crashed'
+    Write-CheckTime $(if ($TimedOut) { 'timeout' } else { 'crashed' })
     Write-Host ("{0} passed, {1} failed before the run broke (log: {2})" -f $Passed, $Failures.Count, $Log)
     Write-Host 'CHECKS FAILED (the test run did not finish)'
     exit 1
 }
+# Every test finished, but the editor did not quit in time.
+if ($TimedOut) { Write-CheckTime 'timeout'; Write-Host ("{0} passed, {1} failed, then the time ran out (log: {2})" -f $Passed, $Failures.Count, $Log); Write-Host 'CHECKS FAILED (timed out)'; exit 1 }
 if ($Results.Count -eq 0) { Write-Host "No test results in $Log (no test matched '$Filter'?)."; Write-CheckTime 'no-results'; exit 1 }
 Write-CheckTime $(if ($Failures.Count -gt 0 -or @($Logged).Count -gt 0) { 'failed' } else { 'passed' })
 Write-Host ("{0} passed, {1} failed, {2} logged errors in {3} s (log: {4})" -f $Passed, $Failures.Count, @($Logged).Count, $Seconds, $Log)
@@ -315,5 +374,11 @@ if ($CVars) { Write-Host "CHECKS PASSED (with $CVars)"; exit 0 }
 $PassStamp = Join-Path $Root 'Saved\Checks\last-pass.txt'
 New-Item -ItemType Directory -Force -Path (Split-Path $PassStamp) | Out-Null
 Set-Content -Path $PassStamp -Value ('{0} {1} {2} {3}' -f (Get-Date -Format s), (& git -C $Root rev-parse --short HEAD 2>$null), $Tier, $Filter) -Encoding ascii
+# The proof for release.ps1. last-pass.txt cannot serve: the next fast run writes over it.
+if ($Whole) {
+    $NoProof = @(Get-NoProofReasons $Before (Get-CodeState $Root) $(if ($NoBuild) { Get-StaleBinary -Root $Root }))
+    if ($NoProof.Count) { Write-Host "No release proof written: $($NoProof -join '; ')." }
+    else { Write-FullPass $Root $Before.Commit; Write-Host "Release proof written for $($Before.Commit)." }
+}
 Write-Host 'CHECKS PASSED'
 exit 0

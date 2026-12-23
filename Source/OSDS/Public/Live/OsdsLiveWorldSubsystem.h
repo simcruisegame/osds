@@ -31,7 +31,7 @@ class UMaterialInstanceDynamic;
  * Command line: -OsdsNoLive turns it off; -OsdsLive turns it on in unattended
  * runs (tests and captures are offline by default). -OsdsLiveRecord= and -OsdsLiveReplay=
  * use saved answers (OsdsLiveSaved.h, the review drives). A chosen sky (-OsdsConditions,
- * -OsdsCloud, -OsdsVisibilityKm, -OsdsRain) wins over the live weather.
+ * -OsdsCloud, -OsdsVisibilityKm, -OsdsRain, -OsdsHumidity, -OsdsWindMs) wins over the live weather.
  * Console: OSDS.Live.Report, OSDS.Live.Refresh.
  */
 UCLASS()
@@ -114,9 +114,9 @@ private:
 	bool TakeRequestSlot(const FString& Url);
 
 	/**
-	 * Every 3 s: the road water (the environment's, or WetOverride) on every asphalt material
-	 * ("Wet"), the tide and waves on every sea material ("SeaLevelCm", "WaveScale", "WaveDir"),
-	 * and the wind on the palm fronds ("WindMs", "WindDir").
+	 * Every 3 s: the road water (the environment's, or WetOverride), the tide and the waves to the
+	 * tiles' materials (UOsdsWorldResources::SetSurfaceWeather), and the wind to the palm fronds'.
+	 * It must never search all objects: that grows with every tile and froze the game each time.
 	 */
 	void ApplyRoadWater();
 	double NextRoadWaterAt = 0.0;
@@ -128,9 +128,6 @@ public:
 	/** Test override of the road water 0..1 (OSDS.Live.Wet); negative follows the weather. */
 	float WetOverride = -1.0f;
 
-	/** Test override of the wind in the palms, m/s (-OsdsLiveWind); negative follows the weather. */
-	float WindOverride = -1.0f;
-
 private:
 	TMap<FString, double> HostNextAt;
 	TArray<double> RecentRequests;
@@ -140,6 +137,9 @@ private:
 	{
 		bool bOk = false;
 		FString Error;
+		/** The place it was asked for. */
+		double Lat = 0.0;
+		double Lon = 0.0;
 		FOsdsLiveWeather Weather;
 		TArray<FOsdsMetar> Metars;
 		FOsdsLiveAir Air;
@@ -159,7 +159,7 @@ private:
 	void ApplyFeed(EFeed Feed, FParsedFeed& Parsed, const FDateTime& ReceivedUtc, bool bFromCache);
 
 	/** Synchronous parse and apply (the cache at the start of a drive). */
-	void OnFeed(EFeed Feed, const FString& Body, const FDateTime& ReceivedUtc, bool bFromCache);
+	void OnFeed(EFeed Feed, const FString& Body, const FDateTime& ReceivedUtc, bool bFromCache, double Lat, double Lon);
 	void ApplyWeather();
 	void Announce();
 	FString CachePath(EFeed Feed) const;
@@ -205,10 +205,6 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<AOsdsLiveSky> Sky;
-
-	/** The palm fronds' material with the live wind on it (the palms' meshes share the layer material). */
-	UPROPERTY(Transient)
-	TObjectPtr<UMaterialInstanceDynamic> FrondMaterial;
 
 	FDelegateHandle RebaseHandle;
 };

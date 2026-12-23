@@ -19,6 +19,7 @@
 #include "Engine/World.h"
 #include "Environment/OsdsEnvironment.h"
 #include "Environment/OsdsEnvironmentSubsystem.h"
+#include "Environment/OsdsHaze.h"
 #include "Gameplay/OsdsControls.h"
 #include "Gameplay/OsdsHaptics.h"
 #include "Gameplay/OsdsTyreEffects.h"
@@ -38,6 +39,8 @@ namespace
 {
 	TAutoConsoleVariable<float> CVarBeamScale(TEXT("osds.Lamps.BeamScale"), 1.f,
 		TEXT("Look development: multiplies the low beams' intensity (1 = the real 15 000 cd)."));
+	TAutoConsoleVariable<float> CVarRivalBeams(TEXT("osds.Lamps.RivalBeamsM"), 120.f,
+		TEXT("At night the other race cars' low beams light the road up to this many metres from the camera, and cast no shadows (a full field had two shadow-casting lights a car). 0: every car's beams with shadows, as 4.3."));
 	TAutoConsoleVariable<int32> CVarSunOnRoad(TEXT("osds.Surface.SunOnRoad"), 1,
 		TEXT("1: the sun warms the road over the air (tyre heat, hot binder grip); 0: the road at the air's temperature (vehicle benches)."));
 	TAutoConsoleVariable<float> CVarSurfaceLog(TEXT("osds.Surface.Log"), 0.f,
@@ -58,10 +61,13 @@ namespace
 		TEXT("The mirror capture runs every Nth frame (1: every frame)."));
 	TAutoConsoleVariable<int32> CVarBeamPattern(TEXT("osds.Lamps.Pattern"), 1,
 		TEXT("1: the low beams carry their photometric pattern and cut-off (light function); 0: plain cones."));
+	TAutoConsoleVariable<int32> CVarBeamEvenRoad(TEXT("osds.Lamps.EvenRoad"), 1,
+		TEXT("1: the low beams throw little light on the first metres of road, as a real lamp's pattern does; 0: the near road burns out white, as in 4.3."));
 }
 #include "Vehicle/OsdsPhysicsClock.h"
 #include "Vehicle/OsdsUnits.h"
 #include "Vehicle/OsdsVehicleMovementComponent.h"
+#include "World/OsdsHitch.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsVehiclePawn, Log, All);
 
@@ -263,6 +269,7 @@ bool AOsdsVehicle::AttachCarModel()
 	}
 	HeadLampLights.Reset();
 	bHeadLampsShown = false;
+	BeamEvenRoad = -1;
 	TArray<FVector> Lamps = CarModel->GetHeadLampLocations();
 	if (Lamps.IsEmpty())
 	{
@@ -313,14 +320,28 @@ bool AOsdsVehicle::AttachCarModel()
 void AOsdsVehicle::UpdateHeadLamps()
 {
 	const bool bLit = AreLampsWanted();
-	if (bLit != bHeadLampsShown)
+	bool bBeams = bLit;
+	const double RivalM = FMath::Max(static_cast<double>(CVarRivalBeams.GetValueOnGameThread()), 0.0);
+	const bool bRival = !IsPlayerControlled() && RivalM > 0.0;
+	if (bLit && bRival)
 	{
-		bHeadLampsShown = bLit;
+		// Beyond that the lit lenses are what you see.
+		const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+		const APlayerCameraManager* View = Player ? Player->PlayerCameraManager.Get() : nullptr;
+		if (View) bBeams = RivalBeamsReach(FVector::Dist(View->GetCameraLocation(), GetActorLocation()) / 100.0, RivalM, bHeadLampsShown);
+	}
+	for (USpotLightComponent* Light : HeadLampLights)
+	{
+		if (Light && static_cast<bool>(Light->CastShadows) == bRival) Light->SetCastShadows(!bRival);
+	}
+	if (bBeams != bHeadLampsShown)
+	{
+		bHeadLampsShown = bBeams;
 		for (USpotLightComponent* Light : HeadLampLights)
 		{
 			if (Light)
 			{
-				Light->SetVisibility(bLit);
+				Light->SetVisibility(bBeams);
 			}
 		}
 	}
@@ -328,17 +349,24 @@ void AOsdsVehicle::UpdateHeadLamps()
 	{
 		const float Scale = FMath::Max(CVarBeamScale.GetValueOnGameThread(), 0.f);
 		const bool bPattern = CVarBeamPattern.GetValueOnGameThread() != 0;
+		const int32 EvenRoad = CVarBeamEvenRoad.GetValueOnGameThread() != 0 ? 1 : 0;
 		for (USpotLightComponent* Light : HeadLampLights)
 		{
 			if (!Light) continue;
 			const float Want = static_cast<float>(LowBeamPeakCandela) * Scale;
 			if (!FMath::IsNearlyEqual(Light->Intensity, Want)) Light->SetIntensity(Want);
+			Light->SetVolumetricScatteringIntensity(FOsdsHaze::LampScatter());
 			if (!bPattern && Light->LightFunctionMaterial) { BeamPatterns.Add(Light, Light->LightFunctionMaterial); Light->SetLightFunctionMaterial(nullptr); }
 			if (bPattern && !Light->LightFunctionMaterial)
 			{
 				if (TObjectPtr<UMaterialInterface>* Saved = BeamPatterns.Find(Light)) Light->SetLightFunctionMaterial(*Saved);
 			}
+			if (BeamEvenRoad != EvenRoad)
+			{
+				if (UMaterialInstanceDynamic* Beam = Cast<UMaterialInstanceDynamic>(Light->LightFunctionMaterial)) Beam->SetScalarParameterValue(TEXT("EvenRoad"), static_cast<float>(EvenRoad));
+			}
 		}
+		if (bPattern) BeamEvenRoad = EvenRoad;
 	}
 	// The player's eye adapts to the road his own lamps light.
 	if (IsPlayerControlled())
@@ -347,7 +375,7 @@ void AOsdsVehicle::UpdateHeadLamps()
 		{
 			if (AOsdsEnvironment* Environment = Subsystem->GetEnvironment())
 			{
-				const double Lux = bLit && !HeadLampLights.IsEmpty() ? NightAdaptationLux : 0.0;
+				const double Lux = FMath::Max(bLit && !HeadLampLights.IsEmpty() ? NightAdaptationLux : 0.0, TrackLightLux);
 				Environment->SetArtificialIlluminanceLux(Lux);
 			}
 		}
@@ -514,6 +542,19 @@ FString AOsdsVehicle::RequestGearChange(int32 Step)
 	return FString();
 }
 
+FString AOsdsVehicle::RequestGear(int32 Gear)
+{
+	FOsdsVehicleTelemetry Telemetry;
+	VehicleMovement->CopyTelemetry(Telemetry);
+	if (!Telemetry.bManual && !bManualRequested)
+	{
+		return OsdsControls::Fill(TEXT("Automatic shifting · {key:ToggleTransmission} ({pad:ToggleTransmission}) for manual"));
+	}
+	LastShownGearMessage.Reset();
+	VehicleMovement->SelectGear(Gear);
+	return FString();
+}
+
 void AOsdsVehicle::SetManualTransmission(bool bManual)
 {
 	bManualRequested = bManual;
@@ -533,6 +574,7 @@ void AOsdsVehicle::ResetVehicle(const FTransform& WorldTransform)
 
 void AOsdsVehicle::Tick(float DeltaSeconds)
 {
+	OSDS_HITCH_SCOPE("tick: car");
 	Super::Tick(DeltaSeconds);
 	UpdateHeadLamps();
 	UpdateFarPhysics(DeltaSeconds);
@@ -598,6 +640,7 @@ void AOsdsVehicle::Tick(float DeltaSeconds)
 			if (AOsdsEnvironment* Environment = Environments->GetEnvironment()) Environment->SetDriverView(bCarInFrame && !IsHidden()); // hidden: a capture of the world alone
 		}
 	}
+	if (CarModel) CarModel->SetPlayerView(IsPlayerControlled(), bInSeat && !IsHidden());
 	const bool bWantMirrors = IsPlayerControlled() && bInSeat && CVarMirrors.GetValueOnGameThread() != 0 && CarModel;
 	const bool bWantCabinFill = IsPlayerControlled() && bInSeat && !IsHidden() && CarModel;
 	if (bWantCabinFill != bCabinFillLive && CarModel)
@@ -1074,6 +1117,10 @@ bool AOsdsVehicle::AreLampsWanted() const
 	if (bLampsOn)
 	{
 		return true;
+	}
+	if (bTrackNoLamps)
+	{
+		return false;
 	}
 	const UOsdsEnvironmentSubsystem* Subsystem = UOsdsEnvironmentSubsystem::Get(GetWorld());
 	const AOsdsEnvironment* Environment = Subsystem ? Subsystem->GetEnvironment() : nullptr;

@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Components/SceneComponent.h"
 #include "GameFramework/Actor.h"
+#include "Presentation/OsdsCarWeather.h"
 #include "UObject/Interface.h"
 #include "OsdsCarPresentationComponent.generated.h"
 
@@ -14,6 +15,7 @@ class USceneCaptureComponent2D;
 class UTextureRenderTarget2D;
 struct FOsdsBuiltCar;
 struct FOsdsDialSpec;
+struct FOsdsGlassRain;
 
 /** One road wheel as the physics sees it this frame (vehicle frame, Unreal axes). */
 USTRUCT(BlueprintType)
@@ -142,6 +144,8 @@ public:
 	/** Rim centre and rotation of the steering wheel at rest, component space. */
 	FTransform GetSteeringWheelRestTransform() const { return SteeringRest; }
 	bool HasSteeringWheel() const { return SteeringWheelMesh != nullptr; }
+	/** The roof (the highest point of the body) over the vehicle origin, cm; 0 without a car. */
+	double GetRoofCm() const { return RoofCm; }
 	double GetSteeringRatio() const { return SteeringRatio; }
 	/** The ratio the cockpit wheel turns at: the driver's tuned one when set (Tune car), else the real car's. */
 	double GetWheelSteeringRatio() const { return TunedSteeringRatio > 1.0 ? TunedSteeringRatio : SteeringRatio; }
@@ -205,6 +209,16 @@ public:
 	 */
 	void SetMirrorsLive(bool bLive, USceneComponent* Parent = nullptr, const FVector& RelativeEyeCm = FVector::ZeroVector);
 
+	/**
+	 * Tell the car who drives it, each frame: the player's own car gathers rain on its glass (OsdsGlassRain), drawn
+	 * only while he looks out from its seat.
+	 */
+	void SetPlayerView(bool bPlayersCar, bool bFromSeat) { bPlayerDriven = bPlayersCar; bSeatView = bPlayersCar && bFromSeat; }
+	/** The rain on the glass and its wipers (tests and the drive check); null before the player drove the car. */
+	const FOsdsGlassRain* GetGlassRain() const { return GlassRain.Get(); }
+	bool IsGlassRainShown() const { return bGlassRainShown; }
+	const FOsdsCarWeather& GetPaintWeather() const { return PaintWeather; }
+
 	/** Sky bounce for the player in the driver's seat. */
 	void SetCabinFillLive(bool bLive, USceneComponent* Parent = nullptr, const FVector& RelativeEyeCm = FVector::ZeroVector);
 
@@ -259,6 +273,7 @@ private:
 	int32 WaitingLivery = INDEX_NONE;
 	FLinearColor SharedPaint = FLinearColor::White;
 	FVector StaticHubs[4];
+	double RoofCm = 0.0;
 	FTransform SteeringRest = FTransform::Identity;
 	FVector DriverEyeCm = FVector::ZeroVector;
 	double SteeringRatio = 15.0;
@@ -289,6 +304,23 @@ private:
 	void UpdateCabinFill(const class AOsdsEnvironment& Environment);
 	UPROPERTY(Transient)
 	TObjectPtr<UTextureRenderTarget2D> MirrorTarget;
+	/** The body's glass, and the wet layer over it while it shows. */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> BodyGlass;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> GlassRainMaterial;
+	TSharedPtr<FOsdsGlassRain> GlassRain;
+	bool bPlayerDriven = false;
+	bool bSeatView = false;
+	bool bGlassRainShown = false;
+	void UpdateGlassRain(float DeltaTime);
+	void ShowGlassRain(bool bShow);
+	/** Water and dust on the paint; the player's car keeps its own, the others go by the road's water. */
+	FOsdsCarWeather PaintWeather;
+	FLinearColor ShownPaintWeather = FLinearColor(0.f, 1.f, 0.f, 0.f);
+	float PaintWeatherCheck = 0.f;
+	bool bOwnPaintWeather = false;
+	void UpdatePaintWeather(float DeltaTime);
 	uint32 MirrorFrame = 0;
 	int32 ClockMinutes = -1;
 	float EnvironmentCheck = 0.f;

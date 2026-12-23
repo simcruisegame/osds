@@ -21,6 +21,6 @@ namespace OsdsLowBeamPattern
 	/** The light function material: the saved asset, or (editor builds) one built in memory. Null without either. */
 	OSDS_API UMaterialInterface* Get();
 
-	/** Fraction of the peak intensity at a direction relative to the road (degrees; + up, + toward the curb side). */
-	OSDS_API double Relative(double ElevationDeg, double CurbwardAzimuthDeg);
+	/** Fraction of the peak intensity at a direction relative to the road (degrees; + up, + toward the curb side). bEvenRoad: osds.Lamps.EvenRoad. */
+	OSDS_API double Relative(double ElevationDeg, double CurbwardAzimuthDeg, bool bEvenRoad = true);
 }

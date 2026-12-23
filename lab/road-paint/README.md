@@ -1,6 +1,6 @@
 # Surveyed pavement markings
 
-Southbound US 1 at 25.087060, −80.449145 in Key Largo has two straight-ahead arrows, one per through lane. The 1.0.3 development tile also contains nine observed divider dashes and three sections of the right edge stripe totaling 118.4 m. The field measurements are registered in WGS84. The renderer clips the guessed center dashes only between consecutive measured ones on the named one-way carriageway. It draws small terrain-following pieces with the existing road-paint material. [Street and render comparison](../holdout/views/key-largo-road-paint/street-and-renders.webp) · [Stock driver camera](../holdout/views/key-largo-road-paint/cockpit.webp)
+Southbound US 1 at 25.087060, −80.449145 in Key Largo has two straight-ahead arrows, one per through lane. The 1.0.3 development tile also contains nine observed divider dashes and three sections of the right edge stripe totaling 118.4 m. The field measurements are registered in WGS84. The renderer clips the guessed center dashes only between consecutive measured ones on the named one-way carriageway. It draws small terrain-following pieces with the existing road-paint material. [Street and render comparison](https://github.com/simcruisegame/osds/blob/v4.3.0/lab/holdout/views/key-largo-road-paint/street-and-renders.webp) · [Stock driver camera](https://github.com/simcruisegame/osds/blob/v4.3.0/lab/holdout/views/key-largo-road-paint/cockpit.webp)
 
 ## What the map supplies
 

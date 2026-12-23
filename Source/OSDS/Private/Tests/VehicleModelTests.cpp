@@ -678,6 +678,29 @@ bool FOsdsVehicleModelAutoClutchUpshiftTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVehicleModelGearLeverTest, "OSDS.Vehicle.Model.GearLever", VehicleTestFlags)
+bool FOsdsVehicleModelGearLeverTest::RunTest(const FString& Parameters)
+{
+	// An H shifter at 25 m/s: 4th, neutral, 3rd. Step by step the box would go through 1st and 2nd, and refuse 1st at this speed.
+	FOsdsVehicleSim Sim;
+	if (!OsdsAutoClutchCar(*this, Sim, 4, 25.0, 0.0)) return false;
+	Sim.QueueManualGear(0);
+	OsdsRollFor(Sim, 0.4, 25.0, 0.0, [](double) {});
+	TestEqual(TEXT("neutral in one move"), Sim.GetGearText(), FString(TEXT("N")));
+	Sim.QueueManualGear(3);
+	bool bPassedThrough = false;
+	OsdsRollFor(Sim, 1.0, 25.0, 0.0, [&](double) { bPassedThrough |= Sim.GetGearText() == TEXT("1") || Sim.GetGearText() == TEXT("2"); });
+	TestEqual(TEXT("3rd"), Sim.GetGearText(), FString(TEXT("3")));
+	TestFalse(TEXT("straight there"), bPassedThrough);
+	TestTrue(TEXT("no refusal"), Sim.ConsumeGearChangeMessage().IsEmpty());
+	TestFalse(TEXT("no stall"), Sim.State.bStalled);
+	Sim.QueueManualGear(1);
+	OsdsRollFor(Sim, 1.0, 25.0, 0.0, [](double) {});
+	TestEqual(TEXT("1st at 25 m/s is refused, and 3rd stays"), Sim.GetGearText(), FString(TEXT("3")));
+	TestFalse(TEXT("with the reason"), Sim.ConsumeGearChangeMessage().IsEmpty());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVehicleModelAutoClutchDownshiftTest, "OSDS.Vehicle.Model.AutoClutchDownshift", VehicleTestFlags)
 bool FOsdsVehicleModelAutoClutchDownshiftTest::RunTest(const FString& Parameters)
 {
@@ -921,7 +944,7 @@ namespace
 	TArray<FOsdsCarDefinition> OsdsGearedCars(FAutomationTestBase& Test)
 	{
 		TArray<FOsdsCarDefinition> Cars;
-		for (const TCHAR* CarId : { TEXT("audittt"), TEXT("camaro87"), TEXT("crv25"), TEXT("formulacar"), TEXT("gt1"), TEXT("meridian_z"),
+		for (const TCHAR* CarId : { TEXT("carboncoupe"), TEXT("audittt"), TEXT("camaro87"), TEXT("crv25"), TEXT("formulacar"), TEXT("gt1"), TEXT("meridian_z"),
 			TEXT("mini15s"), TEXT("mustang65"), TEXT("nb1999"), TEXT("nb2001"), TEXT("nb2001_lowered"), TEXT("nextgenstock"), TEXT("odyssey18"),
 			TEXT("ovalcar"), TEXT("porsche992"), TEXT("prototype"), TEXT("stockcar") })
 		{

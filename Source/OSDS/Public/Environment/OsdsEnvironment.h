@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Environment/OsdsSolarPosition.h"
+#include "Environment/OsdsTimeOfDay.h"
 #include "Environment/OsdsWeather.h"
 #include "Environment/OsdsColourLook.h"
 #include "GameFramework/Actor.h"
@@ -16,6 +17,7 @@ class UPostProcessComponent;
 class UProceduralMeshComponent;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
+class UStaticMeshComponent;
 class UVolumetricCloudComponent;
 
 /**
@@ -60,6 +62,31 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "OSDS|Environment")
 	void StartInDaylight();
 
+	/**
+	 * Starts the clock on a choice of Settings > Time of day (OsdsTimeOfDay). My clock and the place's time now keep in
+	 * step with the PC; the others start there, at once and again at each new place, and run on at TimeScale. SetUtcTime,
+	 * FollowSystemClock and StartInDaylight end it.
+	 */
+	void SetTimeChoice(int32 Choice);
+	/**
+	 * Starts the clock on the saved choice of Settings, or at 10:00 with osds.Time.MyClock 0. Both are read again at each
+	 * new place, until SetTimeChoice or one of those that end it.
+	 */
+	void StartFromSettings();
+	bool IsFromSettings() const { return bFromSettings; }
+	/** The choice the clock runs on; INDEX_NONE when a launch option, a console command or a test set the time, and for the 10:00 start. */
+	int32 GetTimeChoice() const { return TimeChoice; }
+
+	/** What the clocks at the place read: the PC's own clock with My clock. Right in a pause too, when nothing ticks. */
+	FDateTime GetLocalTime() const;
+
+	/**
+	 * The place's offset from UTC as the live weather gives it at AtUtc, better than the boundaries this class knows.
+	 * With My clock or a set hour only the first answer at a place counts, so the sun does not jump an hour when you
+	 * drive over a time zone's line. Asked is where the weather was asked for: a first answer for another place is refused.
+	 */
+	void SetLiveUtcOffset(int32 OffsetSeconds, const FDateTime& AtUtc, double AskedLat, double AskedLon);
+
 	/** 10:00 local mean solar time on the local date of Now at a longitude, in UTC. */
 	static FDateTime MorningUtc(double LongitudeDeg, const FDateTime& NowUtc, double LocalSolarHour = 10.0);
 
@@ -90,6 +117,19 @@ public:
 	/** The camera's reference exposure: EV100 of an 18 % grey horizontal card under this sky. */
 	UFUNCTION(BlueprintPure, Category = "OSDS|Environment")
 	float GetReferenceEV100() const { return ReferenceEV100; }
+
+	/**
+	 * The sky alone is dark enough for lamps to matter (reference EV under 6), so MegaLights draws them all for one fixed
+	 * cost. Lamps do not count: under an oval's floodlights the eye is at EV 6.5, where the most lamps would else cost the most.
+	 */
+	bool IsSkyDarkForLamps() const;
+
+	/** How far the closed cloud deck (FOsdsHaze::IsClosedDeck) has taken over the sky, 0 to 1. 0 with osds.Look.Haze 0. */
+	float GetClosedDeck() const { return DeckShare; }
+	/** The cloud cover the sky shows now: it eases to the weather's (at once with osds.Look.Haze 0). */
+	float DrawnCloudCover() const;
+	/** Draw the present weather at once instead of easing to it (console, lab and tests). */
+	void SettleAir();
 
 	/** Illuminance on a horizontal surface from the sun, sky and moon. */
 	double GetNaturalGroundIlluminanceLux() const;
@@ -313,6 +353,38 @@ private:
 	void UpdateRain(float DeltaSeconds);
 	void ApplyAtmosphere();
 	void ApplyFog();
+	/** The air as drawn: it follows a change of weather over about three quarters of a minute, so nothing jumps. */
+	bool EaseAir(float DeltaSeconds);
+	void SnapAir();
+	/** Every frame: the easing, the fog's height, the drifting deck, and the switch turned by hand. */
+	void TickAir(float DeltaSeconds);
+	void ApplyDeck();
+	/** The lowest ground around the car, one probe at a time: morning mist lies there. */
+	void ProbeValley(const FVector& Here, float DeltaSeconds);
+	/** Whether the overcast sky can be drawn; makes it (hidden) if it was not there yet. */
+	bool HasDeckSky();
+	void MakeDeck();
+	double WantMist() const;
+	double Humidity() const;
+	float DrawnCover = 0.12f;
+	float DrawnVisibilityKm = 40.0f;
+	float DeckShare = 0.0f;
+	float DrawnHumidity = 60.0f;
+	float DrawnOpticalDepth = 0.0f;
+	float DrawnRain = 0.0f;
+	float DrawnMist = 0.0f;
+	double MistShareNow = 0.0;
+	bool bAirWaits = false;
+	float SecondsSinceAir = 0.0f;
+	int32 HazeWas = -1;
+	double FogBaseCm = 0.0;
+	double ValleyCm = 0.0;
+	double ValleyWantCm = 0.0;
+	bool bAirHasGround = false;
+	double ValleyNextCm = TNumericLimits<double>::Max();
+	int32 ValleyProbe = 0;
+	float SecondsSinceProbe = 0.0f;
+	FVector2D DeckDriftKm = FVector2D::ZeroVector;
 	double SkyGlowNits = 0.0;
 	void ApplyClouds();
 	void ApplyExposure();
@@ -330,9 +402,31 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> RainMesh;
 
+	/** The overcast sky (OsdsOvercast), made at the start and hidden under any other sky. */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> DeckDome;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> DeckMaterial;
+
 	FVector RainTravel = FVector::ZeroVector;
 	TArray<FVector> RainVertices;
 	TArray<FColor> RainColors;
+
+	/** The instant a clock that keeps in step with the PC shows now. */
+	FDateTime ReadClock() const;
+	/** The season the drive's clock has, read at each place: the trees there are built in it too. */
+	void ReadSeason();
+	void ReadSettings();
+	/** Starts TimeChoice, or the 10:00 start, at the place. */
+	void StartClock();
+	int32 TimeChoice = INDEX_NONE;
+	bool bFromSettings = false;
+	/** The chosen season's month at this place; 0: today's. */
+	int32 ClockMonth = 0;
+	bool bSeasonRead = false;
+	OsdsTimeOfDay::FZone Zone;
+	bool bLiveZone = false;
 
 	FDateTime UtcTime;
 	FOsdsWeatherConditions Weather;

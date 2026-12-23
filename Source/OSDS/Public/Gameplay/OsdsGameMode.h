@@ -4,12 +4,16 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "Gameplay/OsdsLoadingSteps.h"
 #include "Gameplay/OsdsPlaces.h"
 #include "Gameplay/OsdsStartSettle.h"
+#include "Gameplay/OsdsStartWait.h"
 #include "Math/RandomStream.h"
 #include "OsdsGameMode.generated.h"
 
 class APlayerController;
+class AOsdsRegionalTerrain;
+class AOsdsTrees;
 class AOsdsWorldStreamer;
 
 /**
@@ -36,6 +40,7 @@ class AOsdsWorldStreamer;
  *   -OsdsStartSeed=<n>        repeat a random start sequence
  *   -OsdsStartRoad=<name>     the road to start on near the start point
  *   -OsdsNoWorld              drive the loaded map instead (its player start)
+ *   -OsdsFreezeReport=<file>  write the start report (the longest freezes and their causes) as JSON; works in the packaged game
  *   -OsdsDriveCapture         documentation captures (see AOsdsDriveCapture)
  */
 UCLASS(config = Game)
@@ -51,6 +56,7 @@ public:
 	virtual void StartPlay() override;
 	virtual void RestartPlayer(AController* NewPlayer) override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/** Put the player's car back upright at rest: on the nearest road when the
 	 *  real place is streamed, otherwise on the ground below it. */
@@ -93,8 +99,18 @@ public:
 		double SecondsLeft = -1.0;
 		/** The roads are there: the player may drive now and let the rest come in later. */
 		bool bCanDrive = false;
+		/** What the car waits for, counted (osds.Start.HonestBar); no totals with the switch off. */
+		FOsdsStartParts Parts;
+		/** The same wait in the order it is built, for the loading screen of 4.4 (osds.Loading.Look). */
+		OsdsLoadingSteps::FSteps Steps;
+		bool bJet = false;
+		/** Above 0: no road at the place itself, the search has gone this many steps outwards. */
+		int32 RoadHuntStep = 0;
 	};
 	FLoading GetLoading() const;
+	/** The point the start tiles lie round (a road hunt moves it), and how many tiles each way the start waits for. */
+	const FVector& GetStartCm() const { return StartCm; }
+	int32 GetStartRadius() const { return bSportJet ? 0 : 1; }
 	/** The longest wait for the sharpening once the roads are there (s); what is left then comes in while driving. */
 	static constexpr double MaxSharpenSeconds = 60.0;
 	/** The ground pictures at four times the size have their own limit (osds.Ground.UpscaleSeconds, a little more for the last one's packing). */
@@ -161,6 +177,11 @@ private:
 		const FVector& GroundNormal = FVector::UpVector);
 	void HandleRebased(const FVector& OffsetCm);
 	void UpdateLoadingMessage();
+	/** What the start waits for, counted: its tiles, the car's model and the traffic models not built before it. */
+	FOsdsStartParts CountStartParts() const;
+	OsdsLoadingSteps::FSteps CountStartSteps() const;
+	/** Prints the start's gates and every phase's longest freeze with its cause, and writes them to -OsdsFreezeReport=. */
+	void ReportStart(const TCHAR* When) const;
 	/** The place did not load: the next place of the chain, else the bundled place. */
 	void TravelFailed(const FString& Reason);
 	/** Hold the players' cars (destroyed) until the next place is built. */
@@ -198,6 +219,10 @@ private:
 	TArray<FCarPicture> StartPictures;
 	/** Traffic and parked-car models built so far while the start tiles load. */
 	int32 PrebuiltModels = 0;
+	/** The same when this place's wait began. */
+	int32 PrebuiltAtStart = 0;
+	/** When each thing the start waits for was ready. */
+	FOsdsStartWait StartWait;
 	FVector StartCm = FVector::ZeroVector;
 	/** Where the car was first placed for this place (moves with the floating origin): Restart goes back here. */
 	FVector DriveStartCm = FVector::ZeroVector;
@@ -217,9 +242,13 @@ private:
 	/** When the roads were ready and only the sharpening was left (0: not yet), and the photographs done when this wait began (-1: not begun). */
 	double SharpenSinceSeconds = 0.0;
 	int32 PhotosBefore = INDEX_NONE;
+	/** The roads are there and the start still holds for the photographs: Enter or A drives now (OsdsPhotoWait). */
+	bool bWaitsForPhotos = false;
 	double LastMessageSeconds = -100.0;
 	TArray<TWeakObjectPtr<AController>> PendingPlayers;
 	TWeakObjectPtr<AOsdsWorldStreamer> Streamer;
+	TWeakObjectPtr<AOsdsTrees> StartTrees;
+	TWeakObjectPtr<AOsdsRegionalTerrain> StartLand;
 
 	FOsdsPlace CurrentPlace;
 	/** Places to try, in order, when the current one does not load (StartPool RETRIES). */

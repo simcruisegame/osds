@@ -77,7 +77,7 @@ foreach ($Car in $Cars) {
     $GameArgs = @("`"$Project`"", '-game', '-OsdsWorld', '-OsdsBundledStart', '-OsdsNoLive', '-OsdsNoNeural', "-OsdsGraphics=$Graphics",
         '-OsdsUtc=2026-11-12T17:00:00Z', "-OsdsCar=$Car", "`"-OsdsHudShots=$RunDir`"",
         # Traffic off (2.0.3 has none): sc.Feature.Traffic where it exists, and no cars either way.
-        '-DPCVars=osds.Traffic.Cars=0,sc.Feature.Traffic=0,sc.Feature.Aircraft=0,osds.Hud.FitCheck=1',
+        '-DPCVars=osds.Traffic.Cars=0,sc.Feature.Traffic=0,sc.Feature.Planes=0,osds.Hud.FitCheck=1',
         '-NoLiveCoding', '-nosplash', '-unattended', '-log', "`"-abslog=$Log`"") + @(Get-TestWindowArgs $ShowWindow) + @(Get-TestResolution $Size)
     ("`"$Editor`" " + ($GameArgs -join ' ')) | Set-Content -Encoding utf8 (Join-Path $RunDir 'command-line.txt')
     if (-not (Enter-EditorLock -GpuTest -TimeoutMinutes $LockTimeoutMinutes -Why "HUD shots $Car on $Root")) { exit 1 }

@@ -22,6 +22,8 @@ struct FOsdsRoadRow
 	double WidthM = 8.0;       // paved width (helper/road-widths.mjs)
 	FString Surface;           // "paved", "unpaved" or empty
 	bool bBridge = false;
+	int32 Level = 0;           // helper `road_levels`: the map's layer (a bridge without one 1), 0 on the ground or an older helper
+	bool bFreeway = false;     // helper `road_levels`: a motorway's main lanes, not a ramp: nothing crosses it at grade
 	int32 Lanes = 0;           // the map's lanes tag over most of the row (helper `road_lanes`), 0 not known
 };
 
@@ -68,7 +70,7 @@ struct FOsdsLandPolygon
 	FString Layer;
 	FString Class;
 	TArray<TArray<FVector2d>> Rings;
-	/** The source's tags the game decides from, comma separated (water: "intermittent", "tunnel"). */
+	/** The source's tags the game decides from, comma separated (water: "intermittent", "tunnel"; landcover: "meadow", "golf_course", "orchard" ...). */
 	FString Tags;
 };
 

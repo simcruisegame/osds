@@ -56,6 +56,7 @@
 #include <atomic>
 #include "World/OsdsBridges.h"
 #include "World/OsdsGeo.h"
+#include "World/OsdsHitch.h"
 #include "World/OsdsMaterialLayer.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileBuilder.h"
@@ -542,28 +543,60 @@ namespace OsdsPreflightRules
 	}
 }
 
-void FOsdsFrameTimes::Keep(double Seconds, float TotalMs)
+FString OsdsPreflightText::Freezes(const TArray<FVector2f>& Times, const TArray<FString>& Causes, int32 First, int32 Last)
 {
-	AllTotalMs.Add(TotalMs);
-	if (TotalMs > OsdsPreflightRules::HitchMs) Hitches.Add(FVector2d(Seconds, TotalMs));
+	FString Out;
+	for (int32 I = FMath::Max(First, 0); I < FMath::Min(Last, Times.Num()); ++I)
+	{
+		const bool bKnown = Causes.IsValidIndex(I) && !Causes[I].IsEmpty();
+		Out += FString::Printf(TEXT("%s{\"at_s\": %.1f, \"ms\": %.0f%s}"), Out.IsEmpty() ? TEXT("") : TEXT(", "), Times[I].X, Times[I].Y,
+			bKnown ? *FString::Printf(TEXT(", \"cause\": \"%s\""), *OsdsHitch::JsonText(Causes[I])) : TEXT(""));
+	}
+	return Out;
 }
 
-void FOsdsFrameTimes::RecordLoading(double NowS, float TotalMs)
+FString OsdsPreflightText::Longest(const TArray<FVector2f>& Times, const TArray<FString>& Causes)
 {
-	if (TotalMs > OsdsPreflightRules::HitchMs) LoadingHitches.Add(FVector2d(NowS, TotalMs));
+	int32 Best = INDEX_NONE;
+	for (int32 I = 0; I < Times.Num(); ++I)
+	{
+		if (Best == INDEX_NONE || Times[I].Y > Times[Best].Y) Best = I;
+	}
+	if (Best == INDEX_NONE) return FString();
+	return FString::Printf(TEXT("%.0f ms at %.1f s, cause: %s"), Times[Best].Y, Times[Best].X,
+		Causes.IsValidIndex(Best) && !Causes[Best].IsEmpty() ? *Causes[Best] : TEXT("not known"));
+}
+
+void FOsdsFrameTimes::Keep(double Seconds, float TotalMs, const FString& Cause)
+{
+	AllTotalMs.Add(TotalMs);
+	if (TotalMs > OsdsPreflightRules::HitchMs)
+	{
+		Hitches.Add(FVector2d(Seconds, TotalMs));
+		Causes.Add(Cause);
+	}
+}
+
+void FOsdsFrameTimes::RecordLoading(double NowS, float TotalMs, const FString& Cause)
+{
+	if (TotalMs > OsdsPreflightRules::HitchMs)
+	{
+		LoadingHitches.Add(FVector2d(NowS, TotalMs));
+		LoadingCauses.Add(Cause);
+	}
 	LoadingEndS = NowS;
 }
 
-void FOsdsFrameTimes::RecordBeforeDrive(double NowS, float TotalMs)
+void FOsdsFrameTimes::RecordBeforeDrive(double NowS, float TotalMs, const FString& Cause)
 {
-	Keep(NowS, TotalMs);
+	Keep(NowS, TotalMs, Cause);
 	BeforeDrive = Hitches.Num();
 	DriveStartS = NowS;
 }
 
-void FOsdsFrameTimes::Record(float DriveSeconds, float TotalMs, float GameMs, int32 Leg)
+void FOsdsFrameTimes::Record(float DriveSeconds, float TotalMs, float GameMs, int32 Leg, const FString& Cause)
 {
-	Keep(DriveSeconds, TotalMs);
+	Keep(DriveSeconds, TotalMs, Cause);
 	if (DriveSeconds > OsdsPreflightRules::FrameWarmupS)
 	{
 		TimedTotalMs.Add(TotalMs);
@@ -579,6 +612,8 @@ void FOsdsFrameTimes::Fill(FOsdsPreflightStats& Stats) const
 	Stats.TimedFrames = TimedTotalMs.Num();
 	Stats.FrameP95Ms = OsdsPreflightRules::Percentile95(TimedTotalMs);
 	Stats.GameP95Ms = OsdsPreflightRules::Percentile95(TimedGameMs);
+	Stats.HitchCauses = Causes;
+	Stats.LoadingHitchCauses = LoadingCauses;
 	Stats.LoadingHitchTimes.Reset(LoadingHitches.Num());
 	for (const FVector2d& H : LoadingHitches) Stats.LoadingHitchTimes.Add(FVector2f(static_cast<float>(H.X - LoadingEndS), static_cast<float>(H.Y)));
 	Stats.HitchTimes.Reset(Hitches.Num());
@@ -1031,7 +1066,7 @@ void AOsdsPreflight::RecordFrameBeforeDrive(double Now)
 	if (OsdsPreflightRules::IsCheckFrame(GFrameCounter, LastCheckFrame)) return;
 	const float Ms = static_cast<float>(FApp::GetDeltaTime() * 1000.0);
 	const float Seconds = static_cast<float>(Now - PlayerCanDriveSince);
-	FrameTimes.RecordBeforeDrive(Now, Ms);
+	FrameTimes.RecordBeforeDrive(Now, Ms, OsdsHitch::LastCause());
 	if (Ms > OsdsPreflightRules::HitchMs)
 	{
 		UE_LOG(LogOsdsPreflight, Display, TEXT("Pre-flight: stall %.0f ms before the drive, %.1f s after the player could drive"), Ms, Seconds);
@@ -1040,6 +1075,7 @@ void AOsdsPreflight::RecordFrameBeforeDrive(double Now)
 
 void AOsdsPreflight::Tick(float DeltaSeconds)
 {
+	OSDS_HITCH_SCOPE("tick: pre-flight robot (tests only)");
 	Super::Tick(DeltaSeconds);
 	const double Now = FPlatformTime::Seconds();
 	AOsdsPlayerController* Player = Cast<AOsdsPlayerController>(UGameplayStatics::GetPlayerController(this, 0));
@@ -1081,7 +1117,7 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 			bViewDone &= It->IsFinished();
 		}
 		// This tick's frame time is that of the frame before it: in the first tick without the loading screen, still one behind it.
-		if (!bPlaced || !bWasPlaced) FrameTimes.RecordLoading(Now, static_cast<float>(FApp::GetDeltaTime() * 1000.0));
+		if (!bPlaced || !bWasPlaced) FrameTimes.RecordLoading(Now, static_cast<float>(FApp::GetDeltaTime() * 1000.0), OsdsHitch::LastCause());
 		bWasPlaced = bPlaced;
 		// From here a player could drive: the car is placed, the loading screen is gone and no editor
 		// shader compile (a player has none) holds the frame. Our start checks may still wait: those frames count.
@@ -1216,7 +1252,7 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 			const float Ms = static_cast<float>(FApp::GetDeltaTime() * 1000.0);
 			FrameMs.Add(Ms);
 			// Every frame is judged, the ones a screenshot slows too: the player watching sees them.
-			FrameTimes.Record(Stats.DriveSeconds, Ms, static_cast<float>(FPlatformTime::ToMilliseconds(GGameThreadTime)), Leg);
+			FrameTimes.Record(Stats.DriveSeconds, Ms, static_cast<float>(FPlatformTime::ToMilliseconds(GGameThreadTime)), Leg, OsdsHitch::LastCause());
 			if (Ms > 50.f)
 			{
 				UE_LOG(LogOsdsPreflight, Display, TEXT("Pre-flight: stall %.0f ms at %.0f m (%.0f km/h)"), Ms, PathM, Player->GetTelemetry().BodyVelocityMps.X * 3.6);
@@ -2402,17 +2438,15 @@ void AOsdsPreflight::Finish()
 	}
 	const bool bPass = Reasons.IsEmpty();
 	// The first 40 freezes with their time: a longer list says no more.
-	FString Freezes;
-	for (int32 I = 0; I < FMath::Min(Stats.HitchTimes.Num(), 40); ++I)
-	{
-		Freezes += FString::Printf(TEXT("%s{\"at_s\": %.1f, \"ms\": %.0f}"), I ? TEXT(", ") : TEXT(""), Stats.HitchTimes[I].X, Stats.HitchTimes[I].Y);
-	}
+	const FString Freezes = OsdsPreflightText::Freezes(Stats.HitchTimes, Stats.HitchCauses, 0, 40);
 	// The loading screen's own freezes, apart: the last 40, nearest the drive.
-	FString LoadingFreezes;
-	const int32 FirstLoading = FMath::Max(Stats.LoadingHitchTimes.Num() - 40, 0);
-	for (int32 I = FirstLoading; I < Stats.LoadingHitchTimes.Num(); ++I)
+	const FString LoadingFreezes = OsdsPreflightText::Freezes(Stats.LoadingHitchTimes, Stats.LoadingHitchCauses, Stats.LoadingHitchTimes.Num() - 40, Stats.LoadingHitchTimes.Num());
+	// Always both, so a run says it in one line: the longest freeze a player sees, and the longest the loading screen hides.
+	for (const bool bLoading : { false, true })
 	{
-		LoadingFreezes += FString::Printf(TEXT("%s{\"at_s\": %.1f, \"ms\": %.0f}"), I > FirstLoading ? TEXT(", ") : TEXT(""), Stats.LoadingHitchTimes[I].X, Stats.LoadingHitchTimes[I].Y);
+		const FString Longest = bLoading ? OsdsPreflightText::Longest(Stats.LoadingHitchTimes, Stats.LoadingHitchCauses) : OsdsPreflightText::Longest(Stats.HitchTimes, Stats.HitchCauses);
+		UE_LOG(LogOsdsPreflight, Display, TEXT("PREFLIGHT LONGEST FREEZE %s: %s"), bLoading ? TEXT("behind the loading screen") : TEXT("in the drive"),
+			Longest.IsEmpty() ? *FString::Printf(TEXT("none over %.0f ms"), HitchMs) : *Longest);
 	}
 	if (!Stats.LoadingHitchTimes.IsEmpty())
 	{

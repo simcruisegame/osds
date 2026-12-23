@@ -31,6 +31,14 @@ struct OSDS_API FOsdsWeatherConditions
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weather")
 	bool bRaining = false;
 
+	/** How hard it rains, mm/h; 0 when nobody said (FOsdsWeather::RainRateMmPerH). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weather")
+	float RainMmPerH = 0.0f;
+
+	/** Thunder now, near or in the distance. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weather")
+	bool bThunder = false;
+
 	/** Frozen precipitation now (snow, grains, pellets, hail). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weather")
 	bool bSnowing = false;
@@ -56,12 +64,24 @@ struct OSDS_API FOsdsWeatherConditions
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weather")
 	float WindSpeedMs = 0.0f;
 
+	/** The gusts' peak, m/s; 0 when not reported. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weather")
+	float WindGustMs = 0.0f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weather")
 	float WindFromDeg = 0.0f;
+
+	/** Somebody chose this wind (a start option, the console): real water then takes it like a measured one, 0 too. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weather")
+	bool bWindSet = false;
 
 	/** Air temperature at 2 m, degrees C (NaN-free default: a mild 20). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weather")
 	float TemperatureC = 20.0f;
+
+	/** Relative humidity at 2 m, percent; negative when unknown (FOsdsHaze then takes the climate's usual one). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weather")
+	float HumidityPct = -1.0f;
 
 	/** True when these conditions came from an observation rather than the default sky. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weather")
@@ -71,9 +91,24 @@ struct OSDS_API FOsdsWeatherConditions
 /** Parsing and the slow-changing state derived from weather (surface water). */
 struct OSDS_API FOsdsWeather
 {
+	/** A wind chosen by hand: the old report's gusts do not belong to it (they are then 1.6 times the wind, OsdsWind). */
+	static void SetWind(FOsdsWeatherConditions& Weather, float SpeedMs);
+	/** The wind in m/s that real water draws: a light breeze when nobody measured or chose one (estimate). */
+	static float WaterWindMs(const FOsdsWeatherConditions& Weather);
+
 	/** METAR present-weather rules (wxString): liquid precipitation, and frozen precipitation. */
 	static bool IsRainWx(const FString& Wx);
 	static bool IsSnowWx(const FString& Wx);
+	/** TS, also in the vicinity (VCTS). */
+	static bool IsThunderWx(const FString& Wx);
+	/**
+	 * How hard it rains, mm/h: 0 in the dry, and 4 (moderate rain) when only "rain" is known. The words of a report stand
+	 * for the middle of their class in the AMS Glossary of Meteorology (light to 2.5, moderate to 7.6, heavy above;
+	 * 1.5, 4 and 10 here), drizzle for 0.5 (estimate).
+	 */
+	static double RainRateMmPerH(const FOsdsWeatherConditions& Weather);
+	static float RainRateOfWx(const FString& Wx);
+	static float RainRateOfWmo(int32 WmoCode);
 
 	/**
 	 * Reads one conditions object as written by helper/conditions.mjs. An empty object

@@ -283,6 +283,8 @@ struct FOsdsRaceResetTestAccess
 	double InsideM() const { return Race.InsideEdgeM(); }
 	double LaneM() const { return Race.Racers[0].LaneM; }
 	double StuckS() const { return Race.Racers[0].StuckS; }
+	/** It has not stood for long, but has lain on the other car for this long (s). */
+	void SetLies(double Seconds) { Race.Racers[0].StuckS = 0.0; Race.Racers[0].TangledS = Seconds; }
 };
 
 // The rules above are pure; this steps UOsdsRaceSubsystem's own reset of a race car on real ground, and looks at where the car is put (#272).
@@ -346,6 +348,15 @@ bool FOsdsRaceCarResetTest::RunTest(const FString& Parameters)
 	Lap.Set(*Car, Road.Z, Other(FOsdsRaceResetTestAccess::RoadS, Inside, 0.0));
 	TestTrue(TEXT("a car on the spot: it waits too"), Lap.Wait() > 3.7);
 	CheckPose(TEXT("car on the spot"), -8.0);
+
+	// It lies on that car: back after 2 s of it, with no wait for the car under it.
+	Lap.Set(*Car, Road.Z, Other(FOsdsRaceResetTestAccess::RoadS, Inside, 0.0));
+	Lap.SetLies(2.1);
+	TestEqual(TEXT("on top of another car for 2.1 s: back in the first step"), Lap.Wait(), 0.1, 0.01);
+	CheckPose(TEXT("on another car"), -8.0);
+	Lap.Set(*Car, Road.Z, Other(FOsdsRaceResetTestAccess::RoadS, Inside, 0.0));
+	Lap.SetLies(1.5);
+	TestTrue(TEXT("for 1.5 s: only the usual rule"), Lap.Wait() > 5.0);
 	return true;
 }
 

@@ -2,6 +2,7 @@
 
 #include "Gameplay/OsdsHUD.h"
 #include "Gameplay/OsdsControls.h"
+#include "Gameplay/OsdsLoadingScreen.h"
 #include "Gameplay/OsdsUiPanel.h"
 
 #include "Engine/Texture2D.h"
@@ -100,6 +101,8 @@ namespace
 	}
 }
 
+static TAutoConsoleVariable<int32> CVarCoverFilm(TEXT("osds.Start.CoverFilm"), 1,
+	TEXT("1: the loading picture covers the film cameras' views too until the car can drive; 0: they show the world while it is built, as in 4.3."));
 static TAutoConsoleVariable<int32> CVarHudMessageQueue(TEXT("osds.Hud.MessageQueue"), 1, TEXT("1: race messages wait their turn, 2.5 s each at least, the most urgent first. 0: each replaces the last at once."));
 
 AOsdsHUD::AOsdsHUD()
@@ -240,7 +243,13 @@ void AOsdsHUD::DrawHUD()
 	}
 	else PhysicsView.Reset();
 	if (Canvas && (UOsdsWorldBuildView::Shown() < OsdsWorldBuild::LayerCount || FParse::Param(FCommandLine::Get(), TEXT("OsdsBuildCaption")))) DrawBuildCaption();
-	// A film shot has no panels in it.
+	// A film shot has no panels in it. The loading picture is not a panel: without it a shot began under the ground or in a
+	// half-built world (the 4.3 recordings). A shot of the world being built layer by layer shows it on purpose.
+	if (Canvas && FOsdsFilmCamera::IsOn() && !FOsdsFilmCamera::IsPlayerView() &&
+		OsdsStartCover::InFilm(CVarCoverFilm.GetValueOnGameThread() != 0, UOsdsWorldBuildView::Shown() < OsdsWorldBuild::LayerCount))
+	{
+		DrawLoading(Canvas->ClipY / 900.f);
+	}
 	if (!Canvas || (FOsdsFilmCamera::IsOn() && !FOsdsFilmCamera::IsPlayerView()))
 	{
 		return;
@@ -256,6 +265,7 @@ void AOsdsHUD::DrawHUD()
 		if (!JetHud.IsValid()) JetHud = MakeShared<FOsdsJetHud>();
 		JetHud->Draw(*this, *Jet, DeltaTimeS);
 		DrawMessage(Scale);
+		if (FOsdsLoadingScreen::IsOn()) DrawLoading(Scale);
 		return;
 	}
 
@@ -676,9 +686,60 @@ void AOsdsHUD::DrawMinimap(float Scale, float Alpha)
 	}
 }
 
+void AOsdsHUD::DrawLoadingScreen(const AOsdsGameMode* Mode)
+{
+	const double NowS = FPlatformTime::Seconds();
+	const AOsdsPlayerController* Controller = Cast<AOsdsPlayerController>(PlayerOwner);
+	const bool bPad = Controller && Controller->IsUsingGamepad();
+	if (!Mode || !Mode->IsWorldDrive() || Mode->IsDriveReady())
+	{
+		if (!bLoadingShown || !LoadingScreen.IsValid()) return;
+		// The picture goes in a third of a second, so the drive does not jump at the player. Not in a film shot, and not
+		// for a player who wants no movement.
+		constexpr double GoS = 0.35;
+		if (LoadingDoneS < 0.0) LoadingDoneS = NowS;
+		const double Gone = (NowS - LoadingDoneS) / GoS;
+		if (!Mode || !Mode->IsWorldDrive() || Gone >= 1.0 || FOsdsFilmCamera::IsOn() || !FOsdsLoadingScreen::HasMotion())
+		{
+			bLoadingShown = false;
+			LoadingScreen.Reset();
+			return;
+		}
+		LoadingScreen->Draw(Canvas, *Mode, bPad, false, NowS, static_cast<float>(1.0 - Gone));
+		return;
+	}
+	const FString& Title = Mode->GetPlace().Title;
+	if (!bLoadingShown || !LoadingScreen.IsValid() || LoadingTitle != Title || LoadingDoneS >= 0.0)
+	{
+		if (!LoadingScreen.IsValid()) LoadingScreen = MakeShared<FOsdsLoadingScreen>();
+		LoadingScreen->Begin(NowS);
+		LoadingTitle = Title;
+		LoadingDoneS = -1.0;
+		RallyWish.Begin();
+		LoadingRallyLastS = -1.0;
+		LoadingRally.Reset(static_cast<uint32>(FPlatformTime::Cycles()));
+		bLoadingShown = true;
+	}
+	// The loading game takes the dial's place only when the player plays it, and gives it back after a while.
+	const bool bGame = RallyWish.Step(RallyAxis(), NowS);
+	LoadingScreen->Draw(Canvas, *Mode, bPad, bGame, NowS, 1.f);
+	if (bGame)
+	{
+		const FOsdsLoadingScreen::FPage Page = FOsdsLoadingScreen::FPage::Fit(Canvas->ClipX, Canvas->ClipY);
+		const FBox2f Court = FOsdsLoadingScreen::GameBox();
+		DrawLoadingRally(Page.S * 1080.f / 900.f, Page.X0 + Court.Min.X * Page.S, Page.X0 + Court.Max.X * Page.S, Page.Y0 + Court.Min.Y * Page.S, Page.Y0 + Court.Max.Y * Page.S);
+	}
+	else LoadingRallyLastS = -1.0;
+}
+
 void AOsdsHUD::DrawLoading(float Scale)
 {
 	const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+	if (FOsdsLoadingScreen::IsOn())
+	{
+		DrawLoadingScreen(Mode);
+		return;
+	}
 	if (!Mode || !Mode->IsWorldDrive() || Mode->IsDriveReady())
 	{
 		// The game closes with the loading screen; the next load starts a new match.
@@ -710,7 +771,7 @@ void AOsdsHUD::DrawLoading(float Scale)
 	const FString Sub = Loading.bCanDrive
 		? FString::Printf(TEXT("Sharpening the ground · %d of %d%s  ·  %s: drive now"), Loading.Photos, Loading.PhotosTotal,
 			Loading.SecondsLeft >= 1.0 ? *FString::Printf(TEXT(" · about %d s left"), FMath::CeilToInt(Loading.SecondsLeft)) : TEXT(""), TEXT("Enter or A"))
-		: FString::Printf(TEXT("Building the real roads · %d of 9 tiles  ·  %s to choose another place"), Tiles,
+		: FString::Printf(TEXT("%s  ·  %s to choose another place"), *OsdsStartCover::Doing(Loading.Parts, Tiles),
 			*OsdsControls::Fill(bPad ? TEXT("{pad:ToggleAtlas}") : TEXT("{key:FindPlace} or {key:ToggleAtlas}")));
 	const FVector2D SubSize = MeasureText(Sub, false, 14.f * Scale);
 	DrawTextAt(Sub, false, 14.f * Scale, (Canvas->ClipX - SubSize.X) * 0.5f, TitleY + 48.f * Scale, Dim);
@@ -726,31 +787,33 @@ void AOsdsHUD::DrawLoading(float Scale)
 	};
 	Bar(BarW, FLinearColor(Paper.R, Paper.G, Paper.B, 0.18f));
 	Bar(BarW * LoadingFraction, Lime);
-	DrawLoadingRally(Scale, TitleY + 122.f * Scale, Canvas->ClipY * 0.92f);
+	DrawLoadingRally(Scale, Canvas->ClipX * 0.15f, Canvas->ClipX * 0.85f, TitleY + 122.f * Scale, Canvas->ClipY * 0.92f);
 }
 
-void AOsdsHUD::DrawLoadingRally(float Scale, float Top, float Bottom)
+double AOsdsHUD::RallyAxis() const
+{
+	const APlayerController* PC = PlayerOwner.Get();
+	if (!PC) return 0.0;
+	if (PC->IsInputKeyDown(EKeys::S) || PC->IsInputKeyDown(EKeys::Down) || PC->IsInputKeyDown(EKeys::Gamepad_DPad_Down)) return -1.0;
+	if (PC->IsInputKeyDown(EKeys::W) || PC->IsInputKeyDown(EKeys::Up) || PC->IsInputKeyDown(EKeys::Gamepad_DPad_Up)) return 1.0;
+	return PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftY);
+}
+
+void AOsdsHUD::DrawLoadingRally(float Scale, float RangeLeft, float RangeRight, float Top, float Bottom)
 {
 	using R = FOsdsLoadingRally;
 	// The frame time in real seconds: the world may be paused or slowed while it loads.
 	const double NowS = FPlatformTime::Seconds();
 	const double FrameS = LoadingRallyLastS < 0.0 ? 0.0 : NowS - LoadingRallyLastS;
 	LoadingRallyLastS = NowS;
-	// Up is +Y in the model and up on the screen: the left stick, W and S, or the arrow keys.
-	double Axis = 0.0;
-	if (APlayerController* PC = PlayerOwner.Get())
-	{
-		Axis = PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftY);
-		if (PC->IsInputKeyDown(EKeys::W) || PC->IsInputKeyDown(EKeys::Up) || PC->IsInputKeyDown(EKeys::Gamepad_DPad_Up)) Axis = 1.0;
-		if (PC->IsInputKeyDown(EKeys::S) || PC->IsInputKeyDown(EKeys::Down) || PC->IsInputKeyDown(EKeys::Gamepad_DPad_Down)) Axis = -1.0;
-	}
-	LoadingRally.Advance(FrameS, Axis);
+	// Up is +Y in the model and up on the screen.
+	LoadingRally.Advance(FrameS, RallyAxis());
 
 	// The court: as wide as fits the space, 16 x 9 units.
 	const float Space = FMath::Max(Bottom - Top - 64.f * Scale, 60.f);
-	const float Unit = FMath::Min(Space / float(2.0 * R::HalfWidthM), Canvas->ClipX * 0.7f / float(2.0 * R::HalfLengthM));
+	const float Unit = FMath::Min(Space / float(2.0 * R::HalfWidthM), (RangeRight - RangeLeft) / float(2.0 * R::HalfLengthM));
 	const float W = Unit * float(2.0 * R::HalfLengthM), H = Unit * float(2.0 * R::HalfWidthM);
-	const float X0 = (Canvas->ClipX - W) * 0.5f, Y0 = Top + 58.f * Scale; // room for the score over the kerb
+	const float X0 = (RangeLeft + RangeRight - W) * 0.5f, Y0 = Top + 58.f * Scale; // room for the score over the kerb
 	auto ToScreen = [&](double X, double Y) { return FVector2D(X0 + (X + R::HalfLengthM) * Unit, Y0 + (R::HalfWidthM - Y) * Unit); };
 	auto Rect = [&](const FVector2D& P, const FVector2D& S, const FLinearColor& C)
 	{
@@ -836,5 +899,5 @@ void AOsdsHUD::DrawLoadingRally(float Scale, float Top, float Bottom)
 	}
 	const FString Hint = LoadingRally.IsAttract() ? TEXT("Left stick, W and S or the arrows: play while the place loads") : TEXT("First to 5");
 	const FVector2D HintSize = MeasureText(Hint, false, 12.f * Scale);
-	DrawTextAt(Hint, false, 12.f * Scale, (Canvas->ClipX - HintSize.X) * 0.5f, Y0 + H + KerbH + 10.f * Scale, Dim);
+	DrawTextAt(Hint, false, 12.f * Scale, (RangeLeft + RangeRight - HintSize.X) * 0.5f, Y0 + H + KerbH + 10.f * Scale, Dim);
 }

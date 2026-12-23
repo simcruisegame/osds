@@ -130,6 +130,7 @@ public:
 	virtual void GetVehicleTelemetry(FOsdsDriveTelemetry& OutTelemetry) const override;
 	virtual void ApplyDriverCommand(const FOsdsDriverCommand& Command) override;
 	virtual FString RequestGearChange(int32 Step) override;
+	virtual FString RequestGear(int32 Gear) override;
 	virtual void SetManualTransmission(bool bManual) override;
 	virtual void RequestEngineStart() override;
 	/** WorldTransform is a ground pose (the car origin on the road), as the shell's recover passes it. */
@@ -142,6 +143,8 @@ public:
 	static void ToDriveTelemetry(const FOsdsCarDefinition& Car, const FOsdsVehicleTelemetry& In, FOsdsDriveTelemetry& Out);
 	/** Map the vehicle's telemetry to the car model's pose (exposed for tests). */
 	static void ToVisualState(const FOsdsCarDefinition& Car, const FOsdsVehicleTelemetry& In, FOsdsCarVisualState& Out);
+	/** Do another car's beams light the road at this distance from the camera? A tenth further once lit, so they do not flicker at the edge. */
+	static bool RivalBeamsReach(double DistanceM, double LimitM, bool bWereLit) { return DistanceM < LimitM * (bWereLit ? 1.1 : 1.0); }
 
 	/**
 	 * Low-beam photometry (a halogen H4 reflector lamp of the late 1990s):
@@ -167,6 +170,8 @@ public:
 
 	/** The beam lights (empty until AttachCarModel, or when the model has no head lamps). */
 	const TArray<TObjectPtr<USpotLightComponent>>& GetHeadLampLights() const { return HeadLampLights; }
+	/** A floodlit track: its light on the road (lux, 0: none) for the driver's eye, and whether this car then runs without its night lamps. */
+	void SetTrackLight(double Lux, bool bNoLamps) { TrackLightLux = Lux; bTrackNoLamps = bNoLamps; }
 	/** Head and tail lamps lit this frame. */
 	bool AreLampsLit() const { return AreLampsWanted(); }
 
@@ -213,6 +218,10 @@ private:
 
 	void UpdateHeadLamps();
 	bool bHeadLampsShown = false;
+	double TrackLightLux = 0.0;
+	bool bTrackNoLamps = false;
+	/** osds.Lamps.EvenRoad as the beams have it now; -1 before the first look. */
+	int32 BeamEvenRoad = -1;
 
 	bool bHasDefinition = false;
 	FOsdsCarDefinition RealCar;

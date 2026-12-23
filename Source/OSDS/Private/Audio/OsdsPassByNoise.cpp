@@ -14,6 +14,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/ScopeLock.h"
 #include "Vehicle/OsdsVehicle.h"
+#include "World/OsdsHitch.h"
 #include "World/OsdsTraffic.h"
 
 namespace
@@ -171,6 +172,7 @@ void UOsdsPassByNoise::Scan()
 
 void UOsdsPassByNoise::Tick(float DeltaTime)
 {
+	OSDS_HITCH_SCOPE("tick: pass-by noise");
 	Super::Tick(DeltaTime);
 	UWorld* World = GetWorld();
 	const AOsdsPlayerController* Player = Cast<AOsdsPlayerController>(World->GetFirstPlayerController());

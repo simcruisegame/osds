@@ -8,6 +8,7 @@
 #include "OsdsTileDetail.h"
 #include "OsdsVenueMeshes.h"
 #include "World/OsdsGeo.h"
+#include "World/OsdsPeople.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsStreetProps.h"
@@ -24,6 +25,8 @@ static TAutoConsoleVariable<int32> CVarGarages(TEXT("osds.Track.Garages"), 1,
 	TEXT("Garages and pit buildings with doors at race tracks, in new tiles: 0 off (plain boxes), 1 on."), ECVF_Default);
 static TAutoConsoleVariable<int32> CVarWalls(TEXT("osds.Track.Walls"), 1,
 	TEXT("Walls, guard rails and tyre walls along the mapped lines, guard rails by rule where none are mapped, in new tiles: 0 off, 1 on, 2 mapped only."), ECVF_Default);
+static TAutoConsoleVariable<int32> CVarWallFeet(TEXT("osds.Track.WallFeet"), 1,
+	TEXT("1 (default): a mapped wall at a race track is lifted clear of the rises in the ground along it, in new tiles. 0: on the ground at its ends alone, where it sank into every rise between them, as in 4.3."), ECVF_Default);
 static TAutoConsoleVariable<int32> CVarFences(TEXT("osds.Track.Fences"), 1,
 	TEXT("Fences along the mapped fence lines at race tracks, in new tiles: 0 off, 1 on."), ECVF_Default);
 static TAutoConsoleVariable<int32> CVarGround(TEXT("osds.Track.Ground"), 1,
@@ -737,6 +740,7 @@ namespace OsdsTrackVenue
 		};
 
 		constexpr double StandStepM = 6.0;   // stations along a run's front (a curve of 300 m radius is 1.5 cm off a chord)
+		constexpr double PersonClearM = 12.0; // a person behind a fence, from the racing (estimate)
 		constexpr double StandRowM = 0.8;    // a row's tread, as the seat blocks (estimate: 32 in)
 
 		/**
@@ -861,6 +865,33 @@ namespace OsdsTrackVenue
 				return Here(P) && !OnRoad(P, RadiusM + 0.4) && RacingEdgeM(X.B.Roads, P, RacingM + RadiusM + 1.0) >= RacingM + RadiusM
 					&& !InStand(P) && !Plan->Walls().Contains(P) && !(X.IsWater && X.IsWater(P));
 			}
+			/** A place for a person (AOsdsPeople), Z the ground under the feet. */
+			void Person(const FVector2d& P, double Z, const FVector2d& Front, uint32 H, bool bOnStand)
+			{
+				FOsdsPersonSpot& Q = X.B.PeopleSpots.AddDefaulted_GetRef();
+				Q.Kind = EOsdsPersonSpot::Venue;
+				Q.LocationCm = FVector(P.X * 100.0, P.Y * 100.0, Z * 100.0);
+				Q.YawDeg = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Front.Y, Front.X)) + 40.0 * (VM::Unit(VM::Mix(H, 41u)) - 0.5));
+				Q.Rank = static_cast<float>(0.999 * VM::Unit(VM::Mix(H, 42u)));
+				Q.Hash = H;
+				Q.bOnStand = bOnStand;
+				if (!bOnStand) Q.Back = FVector2f(-Front);
+				++PeopleSpots;
+			}
+			/** Nobody stands where a vehicle was parked after the fence went up. */
+			void ClearPeople()
+			{
+				X.B.PeopleSpots.RemoveAll([this](const FOsdsPersonSpot& Q)
+				{
+					return X.B.VenueInstances.ContainsByPredicate([&Q](const FOsdsVenueInstance& I)
+					{
+						if (I.Kind < EOsdsVenueMesh::TyreWall || I.Kind == EOsdsVenueMesh::LowFencePosts) return false; // seats and fences
+						const double Reach = I.Kind >= EOsdsVenueMesh::HaulerWhite ? 1200.0 : I.Kind >= EOsdsVenueMesh::MotorhomeWhite ? 650.0 : I.Kind == EOsdsVenueMesh::TyreWall ? 200.0 : 380.0;
+						return FVector::DistSquaredXY(I.LocationCm, Q.LocationCm) < Reach * Reach;
+					});
+				});
+			}
+			int32 PeopleSpots = 0;
 			void Instance(EOsdsVenueMesh Kind, const FVector2d& P, double Z, const FVector2d& Along, double ScaleX = 1.0, double PitchDeg = 0.0, double ScaleZ = 1.0) const
 			{
 				FOsdsVenueInstance I;
@@ -890,6 +921,7 @@ namespace OsdsTrackVenue
 				return true;
 			}
 			void Dressing();
+			void PaddockThings(int32 Placed);
 
 			void Stand(const TArray<FVector2d>& Ring, double HeightM, uint32 Seed);
 			void SweptStand(const TArray<FVector2d>& Ring, double HeightM, uint32 Seed);
@@ -903,7 +935,8 @@ namespace OsdsTrackVenue
 			void Vehicles();
 			void Paddock();
 			void Rail(const FVector2d& A, const FVector2d& B);
-			void Wall(const FVector2d& A, const FVector2d& B, double HighM, double HalfM);
+			/** Za and Zb: the height of its foot at A and B. */
+			void Wall(const FVector2d& A, const FVector2d& B, double Za, double Zb, double HighM, double HalfM);
 		};
 
 		void FBuilder::Stand(const TArray<FVector2d>& Ring, double HeightM, uint32 Seed)
@@ -1277,6 +1310,36 @@ namespace OsdsTrackVenue
 					X.B.AddBuildingFootprint({ A.F, B.F, B.F + B.D * B.Rear, A.F + A.D * A.Rear }, FMath::Min(A.Z, B.Z) - 0.5, FMath::Max(A.Z, B.Z) + Pr.TopZ);
 				}
 			}
+			// People who stand up in front of the painted crowd: on the walkway and the first rows of the lowest band, a body's
+			// width apart and facing the track (how many: estimates; the emptier the stand, the fewer).
+			const int32 Rake = Pr.Surf.IndexOfByKey(ESurf::Rake);
+			if (Rake != INDEX_NONE && Pr.P.IsValidIndex(Rake + 1) && Fill > 0.f)
+			{
+				constexpr double AcrossM = 1.1;
+				const FProfilePt& R0 = Pr.P[Rake];
+				const FProfilePt& R1 = Pr.P[Rake + 1];
+				for (const FPiece& Piece : Pieces)
+				for (int32 s = 0; s + 1 < Piece.St.Num(); ++s)
+				{
+					const FSt &A = Piece.St[s], &B = Piece.St[s + 1];
+					const double Along = FVector2d::Distance(A.F, B.F);
+					const int32 Count = FMath::FloorToInt(Along / AcrossM);
+					for (int32 k = 0; k < Count; ++k)
+					for (int32 Row = -1; Row < 4; ++Row)
+					{
+						const uint32 H = VM::Mix(VM::Mix(Seed, 9000u + static_cast<uint32>(FMath::RoundToInt(A.Arc * 10.0))), static_cast<uint32>(k * 8 + Row + 1));
+						if (VM::Unit(H) > (Row < 0 ? 0.25 : 0.5) * Fill || PeopleSpots >= OsdsPeople::MaxVenueSpots) continue;
+						// On the walkway in front of the band there must be room to stand.
+						if (Row < 0 && R0.A < 1.0) continue;
+						const double Depth = Row < 0 ? R0.A - 0.5 : R0.A + (Row + 0.5) * StandRowM;
+						if (Depth > R1.A - 0.3) continue;
+						const double T = (k + 0.3 + 0.4 * VM::Unit(VM::Mix(H, 1u))) / Count, Sc2 = FMath::Lerp(A.Sc, B.Sc, T);
+						const double Up = Row < 0 ? R0.Z : FMath::Lerp(R0.Z, R1.Z, (Depth - R0.A) / FMath::Max(R1.A - R0.A, 0.1));
+						const FVector2d D = FMath::Lerp(A.D, B.D, T).GetSafeNormal(), P = FMath::Lerp(A.F, B.F, T) + D * (Depth * Sc2);
+						if (Here(P)) Person(P, FMath::Lerp(A.Z, B.Z, T) + Up * Sc2, -D, H, true);
+					}
+				}
+			}
 			// Group portable toilets on the spectator side of a mapped stand, away from roads and the track.
 			if (V.Card.IsValid())
 			{
@@ -1334,6 +1397,8 @@ namespace OsdsTrackVenue
 			const FLinearColor Doors[3] = { VM::Rgb(218, 218, 214), VM::Rgb(120, 126, 132), VM::Rgb(64, 78, 104) };
 			const FLinearColor Wall = Walls[VM::Mix(Seed, 1u) % 4u], Door = Doors[VM::Mix(Seed, 2u) % 3u], Open = VM::Rgb(30, 31, 33), Glass = VM::Rgb(28, 34, 38), Trim = VM::Rgb(92, 96, 100);
 			Solid.Seed = Seen.Seed = static_cast<float>(VM::Unit(Seed));
+			constexpr int32 MaxWallLamps = 8; // a garage
+			int32 Lamps = 0;
 			double Twice = 0.0;
 			for (int32 i = 0, j = Ring.Num() - 1; i < Ring.Num(); j = i++) Twice += Ring[j].X * Ring[i].Y - Ring[i].X * Ring[j].Y;
 			for (int32 i = 0; i < Ring.Num(); ++i)
@@ -1362,6 +1427,18 @@ namespace OsdsTrackVenue
 					Panel(S, 4.0, Z - 0.1, Up + 0.22, 0.03, Trim, VK::Trim);
 					Panel(S, 3.75, Z - 0.1, Up + 0.1, 0.05, bOpen ? Open : Door, VK::Trim);
 					if (!bOpen) for (int32 l = 1; l < 5; ++l) Panel(S, 3.75, Z + l * Up / 5.0, 0.035, 0.06, Door * 0.6f, VK::Trim);
+					// A work light over every third door, its back on the wall (world-props.json).
+					const int32 Lamp = k % 3 == 1 && Lamps < MaxWallLamps ? OsdsStreetProps::EntryFor(TEXT("venue_flood_wall"), Seed) : INDEX_NONE;
+					if (Lamp != INDEX_NONE && Here(A + T * S))
+					{
+						const FVector2d L = A + T * S + N2 * 0.03;
+						FOsdsPropInstance I;
+						I.Entry = Lamp;
+						I.LocationCm = FVector(L.X * 100.0, L.Y * 100.0, (Z + Up + 0.16) * 100.0);
+						I.YawDeg = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(N2.Y, N2.X)) + OsdsCarlaCatalog::Entries()[Lamp].YawDeg);
+						X.B.PropInstances.Add(I);
+						++Lamps;
+					}
 					if (Tall >= 7.0) Panel(S, Pitch - 0.5, Z + Up + 1.2, FMath::Min(1.7, Tall - Up - 2.0), 0.05, Glass, VK::Railing);
 				}
 			}
@@ -1384,11 +1461,10 @@ namespace OsdsTrackVenue
 			}
 		}
 
-		void FBuilder::Wall(const FVector2d& A, const FVector2d& B, double HighM, double HalfM)
+		void FBuilder::Wall(const FVector2d& A, const FVector2d& B, double Za, double Zb, double HighM, double HalfM)
 		{
 			FOsdsMeshData& M = X.B.Layer(EOsdsTileLayer::Concrete);
 			const FVector2d T = (B - A).GetSafeNormal(), N2(-T.Y, T.X);
-			const double Za = Ground(A), Zb = Ground(B);
 			const double Under = 0.5 + OsdsTrackDetail::FootDropM(A, B, Za, Zb, HalfM, [&](const FVector2d& P) { return Ground(P); });
 			auto Quad = [&](const FVector3d& P0, const FVector3d& P1, const FVector3d& P2, const FVector3d& P3, const FVector3d& Facing)
 			{
@@ -1501,7 +1577,18 @@ namespace OsdsTrackVenue
 				{
 					// 32 in for a Jersey barrier (FHWA); 1.07 m (42 in) for a track's concrete wall (estimate).
 					const double High = Kind == TEXT("jersey_barrier") || Kind == TEXT("block") ? 0.81 : 1.07;
-					AlongRuns(S.P, bClosed, X.Side, 6.0, Blocked, [&](const FVector2d& A, const FVector2d& B) { Wall(A, B, High, 0.15); });
+					const bool bFeet = CVarWallFeet.GetValueOnAnyThread() != 0;
+					// Shorter pieces with it (10 ft, a barrier's own length): the wall then follows the ground more closely.
+					TArray<TPair<FVector2d, FVector2d>> Kept;
+					AlongRuns(S.P, bClosed, X.Side, bFeet ? 3.05 : 6.0, Blocked, [&](const FVector2d& A, const FVector2d& B) { Kept.Emplace(A, B); });
+					TArray<FVector2d> Feet;
+					if (bFeet) Feet = OsdsTrackDetail::WallFeet(Kept, [&](const FVector2d& P) { return Ground(P); },
+						[&](const FVector2d& P) { return P.X < 0.01 || P.Y < 0.01 || P.X > X.Side - 0.01 || P.Y > X.Side - 0.01; });
+					for (int32 i = 0; i < Kept.Num(); ++i)
+					{
+						const FVector2d &A = Kept[i].Key, &B = Kept[i].Value;
+						Wall(A, B, bFeet ? Feet[i].X : Ground(A), bFeet ? Feet[i].Y : Ground(B), High, 0.15);
+					}
 				}
 			}
 		}
@@ -1553,6 +1640,17 @@ namespace OsdsTrackVenue
 					const double L = FVector2d::Distance(A, B), Za = Ground(A), Zb = Ground(B);
 					Instance(EOsdsVenueMesh::LowFence, 0.5 * (A + B), 0.5 * (Za + Zb), (B - A) / L, L / VM::LowFencePanelM, FMath::RadiansToDegrees(FMath::Atan2(Zb - Za, L)));
 					++Out.Fences;
+					// Some watch from behind the fence, in loose groups, where the track is in sight (estimates).
+					const FVector2d M = 0.5 * (A + B), N2 = FVector2d(-(B - A).Y, (B - A).X) / L;
+					const double Edge = RacingEdgeM(X.B.Roads, M, 46.0);
+					if (Edge < 45.0 && L > 1.0)
+					{
+						const FVector2d Away = RacingEdgeM(X.B.Roads, M + N2, 48.0) >= RacingEdgeM(X.B.Roads, M - N2, 48.0) ? N2 : -N2;
+						const uint32 Group = VM::Mix(static_cast<uint32>(FMath::FloorToInt(M.X / 14.0)) * 73856093u, static_cast<uint32>(FMath::FloorToInt(M.Y / 14.0)));
+						const uint32 H = VM::Mix(Group, static_cast<uint32>(FMath::RoundToInt(M.X * 10.0)) * 31u + static_cast<uint32>(FMath::RoundToInt(M.Y * 10.0)));
+						const FVector2d P = M + Away * (0.8 + 0.5 * VM::Unit(VM::Mix(H, 1u)));
+						if (VM::Unit(Group) < 0.45 && VM::Unit(H) < 0.6 && PeopleSpots < OsdsPeople::MaxVenueSpots && Free(P, 0.45, PersonClearM)) Person(P, Ground(P), -Away, H, false);
+					}
 				});
 			}
 		}
@@ -1600,6 +1698,65 @@ namespace OsdsTrackVenue
 						if (InCamp(P)) Prop(TEXT("venue_toilet"), P, Side, VM::Mix(H, 20u + k));
 					}
 				}
+			}
+			if (OsdsCarlaCatalog::MoreOn()) PaddockThings(Placed);
+		}
+
+		/**
+		 * Behind the team trucks: a line of crowd barriers that closes the paddock, tyres set out by the tailgate, a table for the crew
+		 * and now and then a bank of toilets (how many: estimates). Only what the trucks' own spots allow: Prop keeps 18 m off the racing
+		 * surface and out of roads and stands, and nothing goes where a vehicle of the first Placed instances is parked.
+		 */
+		void FBuilder::PaddockThings(int32 Placed)
+		{
+			auto IsTruck = [](EOsdsVenueMesh K) { return K == EOsdsVenueMesh::HaulerWhite || K == EOsdsVenueMesh::HaulerBlue || K == EOsdsVenueMesh::HaulerDark || K == EOsdsVenueMesh::HaulerRed; };
+			TArray<FVector2d> Trucks, Tails, Others;
+			for (int32 i = 0; i < Placed; ++i)
+			{
+				const FOsdsVenueInstance I = X.B.VenueInstances[i];
+				const FVector2d C(I.LocationCm.X / 100.0, I.LocationCm.Y / 100.0);
+				const double Yaw = FMath::DegreesToRadians(I.YawDeg);
+				if (IsTruck(I.Kind)) { Trucks.Add(C); Tails.Emplace(FMath::Cos(Yaw), FMath::Sin(Yaw)); }
+				else if (I.Kind == EOsdsVenueMesh::MotorhomeWhite || I.Kind == EOsdsVenueMesh::MotorhomeTan || I.Kind == EOsdsVenueMesh::TravelTrailer
+					|| I.Kind == EOsdsVenueMesh::PickupWhite || I.Kind == EOsdsVenueMesh::PickupDark || I.Kind == EOsdsVenueMesh::CarWhite || I.Kind == EOsdsVenueMesh::CarBlack
+					|| I.Kind == EOsdsVenueMesh::CarGrey || I.Kind == EOsdsVenueMesh::CarRed || I.Kind == EOsdsVenueMesh::CarBlue) Others.Add(C);
+			}
+			for (int32 t = 0; t < Trucks.Num(); ++t)
+			{
+				const FVector2d C = Trucks[t], Tail = Tails[t], Side(-Tail.Y, Tail.X);
+				const uint32 H = VM::Mix(GetTypeHash(X.Data.Id), static_cast<uint32>(t) * 53u + 11u);
+				// A truck reaches 10.5 m back from its middle (Paddock) and stands 4.6 m from the next.
+				auto Put = [&](const TCHAR* Kind, double Back, double Across, const FVector2d& Front, uint32 Salt)
+				{
+					const FVector2d P = C + Tail * Back + Side * Across;
+					if (Others.ContainsByPredicate([&](const FVector2d& Q) { return FVector2d::DistSquared(P, Q) < FMath::Square(4.5); })) return;
+					for (int32 o = 0; o < Trucks.Num(); ++o)
+					{
+						if (o == t) continue;
+						const FVector2d D = P - Trucks[o];
+						if (FMath::Abs(FVector2d::DotProduct(D, Tails[o])) < 11.0 && FMath::Abs(FVector2d::CrossProduct(D, Tails[o])) < 1.8) return;
+					}
+					Prop(Kind, P, Front, VM::Mix(H, Salt), 150.0);
+				};
+				if (VM::Unit(VM::Mix(H, 1u)) < 0.8) for (const double Across : { -1.15, 1.15 }) Put(TEXT("venue_crowd_barrier"), 14.0, Across, Side, 2u);
+				if (VM::Unit(VM::Mix(H, 3u)) < 0.5) for (int32 k = 0; k < 5; ++k) Put(TEXT("yard_tire"), 11.5, 0.5 + 0.2 * k, Side, 4u);
+				if (VM::Unit(VM::Mix(H, 5u)) < 0.3) Put(TEXT("yard_table_set"), 12.2, -1.0, Side, 6u);
+				// The crew's tools and lights by the tailgate (world-props.json; how many: estimates), for the first trucks of a tile.
+				constexpr int32 MaxToolTrucks = 16;
+				if (t < MaxToolTrucks)
+				{
+					if (VM::Unit(VM::Mix(H, 8u)) < 0.5)
+					{
+						Put(TEXT("venue_generator"), 11.4, -1.9, -Side, 9u);
+						Put(TEXT("venue_jerrycan"), 11.3, -1.2, Tail, 10u);
+					}
+					if (VM::Unit(VM::Mix(H, 12u)) < 0.6) Put(TEXT("venue_tool_cart"), 12.7, 1.8, -Side, 13u);
+					if (VM::Unit(VM::Mix(H, 14u)) < 0.4) Put(TEXT("venue_tool_chest"), 12.7, 0.8, Tail, 15u);
+					if (VM::Unit(VM::Mix(H, 16u)) < 0.3) Put(TEXT("venue_hand_truck"), 11.3, 2.0, Tail, 17u);
+					if (VM::Unit(VM::Mix(H, 18u)) < 0.35) Put(TEXT("venue_flood_stand"), 13.3, 0.2, -Tail, 19u);
+					else if (VM::Unit(VM::Mix(H, 20u)) < 0.3) Put(TEXT("venue_flood_floor"), 11.3, -0.4, Tail, 21u);
+				}
+				if (t % 12 == 5) for (int32 k = 0; k < 3; ++k) Put(TEXT("venue_toilet"), 16.5, 1.4 * (k - 1), -Tail, 7u);
 			}
 		}
 
@@ -1725,6 +1882,7 @@ namespace OsdsTrackVenue
 		if (CVarPaddock.GetValueOnAnyThread() != 0) B.Paddock();
 		B.Vehicles();
 		B.Dressing();
+		B.ClearPeople();
 		return Out;
 	}
 }

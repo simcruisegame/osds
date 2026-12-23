@@ -9,8 +9,10 @@
 #include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsCellContext.h"
 #include "World/OsdsGeo.h"
+#include "World/OsdsPeople.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsStreetFurniture.h"
+#include "World/OsdsStreetProps.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTileDetail.h"
@@ -18,11 +20,13 @@
 #include "OsdsStreetFronts.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/ScopeExit.h"
 
 namespace
 {
 	TAutoConsoleVariable<int32> CVarDressing(TEXT("osds.World.AssetDressing"), 1,
 		TEXT("CARLA models placed by the asset knowledge map (data/knowledge/assets/carla.json) on tiles built after the change. 1: on; 0: off."));
+	// Off in 4.4: the road work is guessed, not mapped, and the ROAD WORK sign has a blank face (its note in carla.json).
 	TAutoConsoleVariable<int32> CVarWorkZones(TEXT("osds.World.AssetDressing.WorkZones"), 0,
 		TEXT("Place experimental, inferred shoulder work zones. 0: off; 1: on."));
 	TAutoConsoleVariable<float> CVarDressingScale(TEXT("osds.World.AssetDressingScale"), 1.0f,
@@ -31,8 +35,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarStreets(TEXT("osds.World.AssetDressing.Streets"), 1,
 		TEXT("Sidewalks dressed on the ground that is really open, from the kerb to the wall, with racks, post boxes and cabinets by rule where the map has none. 0: the drawn walk's width only, no such kinds. Tiles built after the change."));
 
-	TAutoConsoleVariable<int32> CVarStreetTrees(TEXT("osds.World.StreetTrees"), 0,
-		TEXT("Rows of street trees by rule on wide kerbed sidewalks, where the canopy map has no crown. 1: on; 0 (default until their frame time is measured): only the trees the canopy map has. Tiles built after the change."));
+	// On since 4.4. Their frame time is not measured yet: 0 is the way back if a downtown drive is slower.
+	TAutoConsoleVariable<int32> CVarStreetTrees(TEXT("osds.World.StreetTrees"), 1,
+		TEXT("Rows of street trees by rule on wide kerbed sidewalks, where the canopy map has no crown. 1 (default): on; 0: only the trees the canopy map has. Tiles built after the change."));
 
 	/**
 	 * Street trees by rule. The canopy map does not see the small trees between a kerb and a tower: beside Michigan Avenue in
@@ -163,6 +168,10 @@ namespace
 		double Scale = 1.0;
 		uint32 TileSeed = 0;
 		FTaken Taken;
+		/** What World Sense guessed: everything makes way for it but a mapped fence or wall, which was there first. */
+		FTaken Guessed;
+		bool bMappedLines = false;
+		bool Open(const FVector2d& P, double R) const { return Taken.Free(P, R) && (bMappedLines || Guessed.Free(P, R)); }
 		/** Per kind: the models this tile draws (at most VariantsPerTile, picked by the tile's seed). */
 		TMap<FString, TArray<int32>> Variants;
 		/** Last group of each kind per ribbon side: the spacing rule. */
@@ -183,17 +192,26 @@ namespace
 		{
 			if (const TArray<int32>* Have = Variants.Find(Kind)) return *Have;
 			TArray<int32> All;
-			for (const int32 I : Candidates) if (OsdsCarlaCatalog::Entries()[I].Kind == Kind) All.Add(I);
+			for (const int32 I : Candidates)
+			{
+				const FOsdsCarlaEntry& E = OsdsCarlaCatalog::Entries()[I];
+				if (E.Kind != Kind) continue;
+				// A model of ours draws with the prop material: only once it is loaded and sound (OsdsStreetProps::Warm).
+				if (E.bFurniture && (OsdsStreetProps::EntryFor(Kind, 0u) == INDEX_NONE || !OsdsStreetProps::Problem(I).IsEmpty())) continue;
+				All.Add(I);
+			}
 			// Shuffle by the tile's seed, keep a few: variety across the country, a bounded cost per tile.
 			for (int32 i = All.Num() - 1; i > 0; --i) All.Swap(i, Mix(TileSeed, GetTypeHash(Kind) + i) % (i + 1));
 			if (All.Num() > VariantsPerTile) All.SetNum(VariantsPerTile);
 			return Variants.Add(Kind, MoveTemp(All));
 		}
 
-		bool Clear(const FVector2d& P, double R) const
+		/** TileEdgeM: how far from the tile's edge, where that is not R (below 0: R). */
+		bool Clear(const FVector2d& P, double R, double TileEdgeM = -1.0) const
 		{
-			if (P.X < R || P.Y < R || P.X > X.Side - R || P.Y > X.Side - R) return false;
-			if (!X.B.Roads.CanStandAt(P, FMath::Max(R, 0.3))) return false;
+			const double In = TileEdgeM >= 0.0 ? TileEdgeM : R;
+			if (P.X < In || P.Y < In || P.X > X.Side - In || P.Y > X.Side - In) return false;
+			if (!X.B.Roads.CanStandAt(P, FMath::Max(R, 0.3))) return false; // 1.2 m from the tile's edge too
 			const double TrackClearM = OsdsTrackVenue::SolidClearM + R;
 			if (X.B.Venue.IsValid() && OsdsTrackVenue::RacingEdgeM(X.B.Roads, P, TrackClearM + 1.0) < TrackClearM) return false;
 			FOsdsRoadHit Hit;
@@ -205,7 +223,7 @@ namespace
 				const double A = UE_DOUBLE_HALF_PI * k;
 				if (Walls.Contains(P + FVector2d(FMath::Cos(A), FMath::Sin(A)) * R)) return false;
 			}
-			return Taken.Free(P, R);
+			return Open(P, R);
 		}
 
 		void Stand(int32 Entry, const FVector2d& P, double Z, double YawDeg, double Scale01)
@@ -248,18 +266,18 @@ namespace
 			{
 				if (!X.B.Roads.CanStandAt(Q, 0.3) || Walls.Contains(Q)) return false;
 			}
-			return Taken.Free(P, Half);
+			return Open(P, Half);
 		}
 
-		/** Paved ground, as the tile draws it (the ground mask: mapped plazas and what PaveStreetFronts paves to the shops). */
-		bool IsPaved(const FVector2d& P) const
+		/** Paved ground, as the tile draws it (the ground mask: mapped plazas and what PaveStreetFronts paves to the shops). bLots: a car park counts too. */
+		bool IsPaved(const FVector2d& P, bool bLots = false) const
 		{
 			constexpr int32 Size = OsdsGroundMask::Size;
 			if (X.B.Mask.Num() != Size * Size) return X.IsPavedPath && X.IsPavedPath(P);
 			const int32 U = FMath::Clamp(FMath::FloorToInt(P.X / X.Side * Size), 0, Size - 1);
 			const int32 V = FMath::Clamp(FMath::FloorToInt(P.Y / X.Side * Size), 0, Size - 1);
 			const FColor& C = X.B.Mask[V * Size + U];
-			return C.B > 200 && C.G < 128; // green too: a car park (OsdsGroundLots)
+			return C.B > 200 && (bLots || C.G < 128); // green too: a car park (OsdsGroundLots)
 		}
 
 		/**
@@ -307,6 +325,8 @@ namespace
 			FString Kind;
 			FName MapKind;
 			bool bFrontage = false;
+			bool bLawn = false; // behind the walk, on the open ground ("behind_walk")
+			double NearTradeM = 0.0;
 			const TArray<int32>* Candidates = nullptr;
 			const FBuiltKind* Built = nullptr;
 			double Per100m = 0.0, SpacingM = 0.0, SetbackM = 0.0, SpanM = 0.0, LengthM = 1.0, DepthM = 1.0;
@@ -320,6 +340,23 @@ namespace
 			if (Kind.IsNone()) return false;
 			for (const FOsdsStreetPiece& Q : X.B.StreetPieces) if (Q.bMapped && Q.Kind == Kind && FVector2d::DistSquared(Q.P, P) < WithinM * WithinM) return true;
 			return false;
+		}
+
+		/** On a home's driveway, or within RadiusM of it. */
+		bool OnDrive(const FVector2d& P, double RadiusM) const
+		{
+			return X.B.Drives.ContainsByPredicate([&](const FOsdsOpenOutline& D) { return D.DistanceM(P) <= RadiusM; });
+		}
+
+		/**
+		 * A piece for open ground (behind a walk, on a verge) would stand on a drive, a path, a plaza or a car park: at its middle, at
+		 * either end or on the side away from the road. Not asked towards the road: its setback keeps it off the walk there.
+		 */
+		bool OnPaving(const FVector2d& P, const FVector2d& ToRoad, const FVector2d& Along, double LengthM, double DepthM) const
+		{
+			const double Half = 0.5 * LengthM;
+			for (const FVector2d& Q : { P, P + Along * Half, P - Along * Half, P - ToRoad * (0.5 * DepthM) }) if (IsPaved(Q, true)) return true;
+			return OnDrive(P, FMath::Max(Half, 0.5 * DepthM) + 0.3);
 		}
 
 		/** One group of a rule at a random spot of the cell: null when it stood, else why not. */
@@ -342,13 +379,17 @@ namespace
 			if (Rule.bFrontage && !bWall) return TEXT("no wall");
 			double L = Rule.bFrontage ? Open - Rule.SetbackM - 0.5 * Rule.DepthM : Rule.SetbackM + Rule.SpanM * Unit(Mix(H, 2u));
 			const bool bFits = Rule.bFrontage ? L - 0.5 * Rule.DepthM - Rule.SpreadM >= AccessRouteM : L + 0.5 * Rule.DepthM + Rule.SpreadM + AccessRouteM <= Open;
-			if (!bFits)
+			if (Rule.bLawn) L = Open + Rule.SetbackM + 0.5 * Rule.DepthM + Rule.SpanM * Unit(Mix(H, 2u));
+			else if (!bFits)
 			{
 				if (!Rule.Built || !Rule.Built->bBehindWalk) return TEXT("narrow");
 				L = Open + 0.3 + 0.5 * Rule.DepthM;
 			}
 			const FVector2d ToRoad = -At.R * Sgn, Along(-ToRoad.Y, ToRoad.X);
 			const FVector2d P = At.C - ToRoad * (Face + L);
+			// Behind the walk is grass or soil: a drive, a plaza or a car park there stays open (Group asks again for each piece).
+			if (Rule.bLawn && OnPaving(P, ToRoad, Along, Rule.LengthM, Rule.DepthM)) return TEXT("paved behind the walk");
+			if (Rule.NearTradeM > 0.0 && !Trade.ContainsByPredicate([&](const FVector2d& Q) { return FVector2d::DistSquared(P, Q) < FMath::Square(Rule.NearTradeM); })) return TEXT("no shop near");
 			FOsdsRoadHit Cross;
 			constexpr int32 StreetRank = 2; // FOsdsRoadNetwork::ClassRank: 1 is a service road, an alley, a driveway
 			if (Roads.FindCarriageway(P, Cross, Cell.Ribbon, WalkClearOfCrossingM + Rule.AlongM, StreetRank) || Roads.FindCarriageway(P, Cross, Cell.Ribbon, WalkClearOfAlleyM + Rule.AlongM)) return TEXT("crossing");
@@ -410,8 +451,9 @@ namespace
 					Counts.WalkWidths.Add(OpenWidthM(Cell.Ribbon, Mid, Sgn, WalkM));
 					const TArray<int32> Kerbside = OsdsCarlaCatalog::FindWhere(TEXT("sidewalk"), Place, Band);
 					const TArray<int32> Frontage = OsdsCarlaCatalog::FindWhere(TEXT("frontage"), Place, Band);
+					const TArray<int32> Lawn = OsdsCarlaCatalog::FindWhere(TEXT("behind_walk"), Place, Band);
 					TArray<FWalkRule> Rules;
-					for (const TArray<int32>* Pool : { &Kerbside, &Frontage })
+					for (const TArray<int32>* Pool : { &Kerbside, &Frontage, &Lawn })
 					{
 						TMap<FString, int32> ByKind;
 						Kinds(*Pool, ByKind);
@@ -424,6 +466,10 @@ namespace
 							R.LengthM = 2.0 * E.RadiusM; R.DepthM = E.DepthM > 0.0 ? E.DepthM : R.LengthM;
 							R.SpreadM = E.ClusterMax > 1 && E.Facing == TEXT("random") ? 0.35 * E.ClusterRM : 0.0;
 							R.AlongM = E.ClusterMax > 1 ? E.ClusterRM : 0.0;
+							R.bLawn = Pool == &Lawn;
+							R.NearTradeM = E.NearTradeM;
+							// A row reaches half its length beyond its middle piece either way.
+							if (E.RowGapM >= 0.0) R.AlongM = 0.5 * (E.ClusterMax - 1) * (2.0 * E.RadiusM + E.RowGapM);
 						}
 					}
 					for (const FBuiltKind& K : BuiltKinds)
@@ -466,10 +512,11 @@ namespace
 			if (!StationAt(Rb, S, At)) return false;
 			const double Gap = FMath::Min(RS.MedianAt(At.K), RS.MedianAt(At.K + 1));
 			if (Gap < TreeMedianM || Ribbon > RS.MedianRibbon[At.K]) return false;
+			if (RS.MedianBed.IsValidIndex(At.K) && RS.MedianBed[At.K] <= 0.f) return false; // paved: no bed for a tree
 			// Where the median ends, at a crossing or a turn bay, the view stays open.
 			for (const double Way : { -TreeClearOfCrossingM, TreeClearOfCrossingM }) if (!StationAt(Rb, S + Way, End) || RS.MedianAt(End.K) <= 0.0) return false;
 			const FVector2d P = At.C + At.R * ((Side == 1 ? 1.0 : -1.0) * (At.HalfW + 0.5 * Gap));
-			if (!X.B.Roads.CanStandAt(P, 1.0) || !Taken.Free(P, 1.0)) return false;
+			if (!X.B.Roads.CanStandAt(P, 1.0) || !Open(P, 1.0)) return false;
 			X.B.StreetTrees.Add({ P, FMath::Lerp(6.0, 9.0, Unit(Mix(H, 3u))), FMath::Min(FMath::Lerp(4.0, TreeCrownMaxM, Unit(Mix(H, 2u))), Gap + 1.0) });
 			Taken.Add(P, 1.0);
 			return true;
@@ -552,6 +599,136 @@ namespace
 			}
 		}
 
+		/** A person's place at station S, L metres behind the kerb's face: on the walk, on the ground, clear of all that stands by RadiusM. */
+		bool PersonAt(int32 Ribbon, int32 Side, double S, double L, double RadiusM, FVector& OutM, FVector2d& OutToRoad) const
+		{
+			const FOsdsRoadNetwork& Roads = X.B.Roads;
+			const FOsdsRibbon& Rb = Roads.Ribbons[Ribbon];
+			const FOsdsRibbonSide& RS = Rb.Sides[Side];
+			FAt At;
+			if (!StationAt(Rb, S, At) || !RS.Edge.IsValidIndex(At.K + 1) || !RS.SidewalkM.IsValidIndex(At.K)) return false;
+			if (RS.Edge[At.K] != EOsdsRoadEdge::Kerb || RS.Edge[At.K + 1] != EOsdsRoadEdge::Kerb || Rb.St[At.K].bBridge || Rb.St[At.K + 1].bBridge) return false;
+			if (RS.Cut.IsValidIndex(At.K + 1) && (RS.Cut[At.K] || RS.Cut[At.K + 1])) return false;
+			const double Sgn = Side == 1 ? 1.0 : -1.0;
+			OutToRoad = -At.R * Sgn;
+			const FVector2d P = At.C - OutToRoad * (At.HalfW + GutterM + CurbBatterM + L);
+			if (P.X < 1.5 || P.Y < 1.5 || P.X > X.Side - 1.5 || P.Y > X.Side - 1.5) return false;
+			if (L > CurbTopM + RS.SidewalkM[At.K] && !IsPaved(P)) return false;
+			if (X.IsWater && X.IsWater(P)) return false;
+			if (X.B.Venue.IsValid() && OsdsTrackVenue::RacingEdgeM(Roads, P, OsdsTrackVenue::SolidClearM + 1.0) < OsdsTrackVenue::SolidClearM) return false;
+			FOsdsRoadHit Hit;
+			if (Roads.FindCarriageway(P, Hit, INDEX_NONE, 1.0) || Roads.FindCarriageway(P, Hit, Ribbon, WalkClearOfCrossingM, 2) || Roads.FindCarriageway(P, Hit, Ribbon, WalkClearOfAlleyM)) return false;
+			if (OnDrive(P, 1.0) || !Open(P, RadiusM)) return false;
+			if (!Roads.CanStandAt(P, 0.3) || Walls.Contains(P)) return false;
+			for (int32 k = 0; k < 4; ++k)
+			{
+				const double A = UE_DOUBLE_HALF_PI * k;
+				if (Walls.Contains(P + FVector2d(FMath::Cos(A), FMath::Sin(A)) * 0.6)) return false; // arms and a step from the wall
+			}
+			const FOsdsRibbonStation& A = Rb.St[At.K];
+			const FOsdsRibbonStation& B = Rb.St[At.K + 1];
+			const double ZNear = FMath::Lerp(A.Height(At.HalfW * Sgn), B.Height(At.HalfW * Sgn), At.Tt) - GutterDropM + CurbFaceM + SidewalkSlope * L;
+			bool bRoad = false;
+			const double Z = X.B.StandingHeightAt(P, ZNear, &bRoad);
+			if (bRoad || FMath::Abs(Z - ZNear) > 0.35) return false;
+			OutM = FVector(P.X, P.Y, Z);
+			return true;
+		}
+
+		/** People on the walks of busy streets: some walk to and fro, the rest stand alone or in twos (how many: estimates). */
+		void People()
+		{
+			if (!X.Cells) return;
+			constexpr double WalkerEveryM = 60.0, StandPer100M = 6.0;
+			constexpr int32 LeastWalk = 14, MostWalk = 40; // m
+			TMap<int32, double> LastWalker; // station by ribbon side
+			auto YawOf = [](const FVector2d& D) { return static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X))); };
+			auto Put = [&](const FVector& P, float YawDeg, double Share, uint32 H)
+			{
+				FOsdsPersonSpot& Q = X.B.PeopleSpots.AddDefaulted_GetRef();
+				Q.LocationCm = P * 100.0;
+				Q.YawDeg = YawDeg;
+				Q.Rank = static_cast<float>(0.999 * Unit(Mix(H, 40u)));
+				Q.Share = static_cast<float>(Share);
+				Q.Hash = H;
+			};
+			int32 Walking = 0, Standing = 0;
+			// The walkers' ways first: who stands keeps out of them.
+			for (const bool bWalkers : { true, false })
+			for (const FOsdsCellContext& Cell : X.Cells->Cells)
+			{
+				if (!X.B.Roads.Ribbons.IsValidIndex(Cell.Ribbon)) continue;
+				const FOsdsRibbon& Rb = X.B.Roads.Ribbons[Cell.Ribbon];
+				const double Len = Cell.S1 - Cell.S0;
+				FAt Mid;
+				if (Rb.bService || Rb.bTrack || Rb.bPit || Len < 2.0 || !StationAt(Rb, 0.5 * (Cell.S0 + Cell.S1), Mid)) continue;
+				for (int32 Side = 0; Side < 2; ++Side)
+				{
+					const FOsdsRibbonSide& RS = Rb.Sides[Side];
+					if (!RS.Edge.IsValidIndex(Mid.K) || RS.Edge[Mid.K] != EOsdsRoadEdge::Kerb || !RS.SidewalkM.IsValidIndex(Mid.K)) continue;
+					const double Sgn = Side == 1 ? 1.0 : -1.0;
+					const float WalkM = RS.SidewalkM[Mid.K];
+					const double Share = OsdsPeople::PlaceShare(StreetPlace(Rb, Cell, Side, WalkM, Mid.C, Mid.R * Sgn));
+					if (Share <= 0.0) continue;
+					const double Space = FMath::Min(OpenWidthM(Cell.Ribbon, Mid, Sgn, WalkM), 6.0) - 0.6 - OsdsPeople::BehindKerbM;
+					if (Space < 0.1) continue;
+					const uint32 H0 = Mix(Cell.Seed + static_cast<uint32>(Side) * 7919u, 0x5045u);
+					FVector P;
+					FVector2d ToRoad;
+					if (bWalkers)
+					{
+						const int32 Key = Cell.Ribbon * 2 + Side;
+						const double* Last = LastWalker.Find(Key);
+						if (Walking >= OsdsPeople::MaxWalkSpots || (Last && FMath::Abs(Cell.S0 - *Last) < WalkerEveryM)) continue;
+						const double L = OsdsPeople::BehindKerbM + 0.2 + FMath::Max(0.0, Space - 0.2) * Unit(Mix(H0, 1u));
+						TArray<FVector3f> Path;
+						TArray<FVector2d> Way;
+						for (int32 m = 0; m <= MostWalk; ++m)
+						{
+							if (!PersonAt(Cell.Ribbon, Side, Cell.S0 + m, L, 0.5, P, ToRoad)) break;
+							if (Path.Num() > 0 && FMath::Abs(P.Z * 100.0 - Path.Last().Z) > 15.0) break; // a step in the ground
+							Path.Add(FVector3f(P * 100.0));
+							Way.Emplace(P.X, P.Y);
+						}
+						if (Path.Num() <= LeastWalk) continue;
+						for (const FVector2d& Q : Way) Taken.Add(Q, 0.35);
+						LastWalker.Add(Key, Cell.S0);
+						Put(FVector(Path[Path.Num() / 2]) * 0.01, 0.f, Share, Mix(H0, 2u));
+						X.B.PeopleSpots.Last().PathCm = MoveTemp(Path);
+						++Walking;
+						continue;
+					}
+					const double Want = StandPer100M * Len / 100.0;
+					int32 N = FMath::FloorToInt(Want);
+					if (Unit(Mix(H0, 3u)) < Want - N) ++N;
+					for (int32 i = 0; i < N && Standing < OsdsPeople::MaxStreetSpots; ++i)
+					{
+						const uint32 H = Mix(H0, 10u + static_cast<uint32>(i));
+						const double S = FMath::Lerp(Cell.S0, Cell.S1, Unit(Mix(H, 1u))), L = OsdsPeople::BehindKerbM + Space * Unit(Mix(H, 2u));
+						if (!PersonAt(Cell.Ribbon, Side, S, L, 0.4, P, ToRoad)) continue;
+						const FVector2d Along(-ToRoad.Y, ToRoad.X);
+						FVector Other;
+						FVector2d Unused;
+						// Two who talk stand 0.9 m apart and face each other.
+						const bool bTwo = Unit(Mix(H, 3u)) < 0.4 && PersonAt(Cell.Ribbon, Side, S + 0.9, L, 0.4, Other, Unused);
+						const double Dice = Unit(Mix(H, 4u));
+						const FVector2d Face = bTwo ? FVector2d(Other.X - P.X, Other.Y - P.Y) : Dice < 0.4 ? ToRoad : Dice < 0.65 ? Along : Dice < 0.9 ? -Along : -ToRoad;
+						const float Turn = static_cast<float>(24.0 * (Unit(Mix(H, 5u)) - 0.5));
+						Put(P, YawOf(Face) + Turn, Share, H);
+						Taken.Add(FVector2d(P.X, P.Y), 0.45);
+						++Standing;
+						if (!bTwo) continue;
+						const float Rank = X.B.PeopleSpots.Last().Rank;
+						Put(Other, YawOf(-Face) - Turn, Share, Mix(H, 6u));
+						X.B.PeopleSpots.Last().Rank = Rank; // they come and go together
+						Taken.Add(FVector2d(Other.X, Other.Y), 0.45);
+						++Standing;
+					}
+				}
+			}
+			if (Walking + Standing > 0) UE_LOG(LogTemp, Display, TEXT("OSDS tile %d,%d: places for %d people who stand and %d who walk"), X.Data.Id.X, X.Data.Id.Y, Standing, Walking);
+		}
+
 		/** One group of a kind round a spot: ClusterMin..Max pieces within ClusterRM, each checked. */
 		int32 Group(const TArray<int32>& Pool, const FVector2d& Spot, const FVector2d& ToRoad, const FVector2d& Along, double ZNear, bool bWalk, uint32 H, double DepthM = 0.0)
 		{
@@ -562,10 +739,12 @@ namespace
 			for (int32 p = 0; p < Pieces && Room(); ++p)
 			{
 				const uint32 Hp = Mix(H, 100u + p);
-				const int32 Entry = Pool[Hp % Pool.Num()];
+				const bool bRow = Lead.RowGapM >= 0.0;
+				const int32 Entry = Pool[(bRow ? Mix(H, 4u) : Hp) % Pool.Num()]; // a row is of one model
 				const FOsdsCarlaEntry& E = OsdsCarlaCatalog::Entries()[Entry];
 				FVector2d P = Spot;
-				if (p > 0 && Lead.ClusterRM > 0.0)
+				if (bRow) P += Along * ((p - 0.5 * (Pieces - 1)) * (2.0 * E.RadiusM + E.RowGapM + 0.01));
+				else if (p > 0 && Lead.ClusterRM > 0.0)
 				{
 					// Spread along the road more than across it (a row of bags at the kerb, a pile of bales).
 					// On a walk (DepthM set) a loose pile strays away from the kerb only, and a row of bollards or planters stays a row.
@@ -573,8 +752,18 @@ namespace
 					P += Along * (Lead.ClusterRM * (2.0 * Unit(Mix(Hp, 1u)) - 1.0)) + ToRoad * (0.35 * Lead.ClusterRM * Across);
 				}
 				if (DepthM > 0.0 ? !ClearOnWalk(P, Along, 2.0 * E.RadiusM, DepthM) : !Clear(P, E.RadiusM)) continue;
-				const double Z = bWalk ? X.B.StandingHeightAt(P, ZNear) : (X.B.TerrainN > 0 ? X.B.TerrainHeightAt(P) : ZNear);
+				if (E.bMore && (E.Where == TEXT("behind_walk") || E.Where == TEXT("verge")) && OnPaving(P, ToRoad, Along, 2.0 * E.RadiusM, DepthM > 0.0 ? DepthM : 2.0 * E.RadiusM)) continue;
+				const bool bRock = E.bLate && !bWalk && E.ZOffsetM < 0.0;
+				if (bRock && OnPaving(P, ToRoad, Along, 2.0 * E.RadiusM, 2.0 * E.RadiusM)) continue;
+				double Z = bWalk ? X.B.StandingHeightAt(P, ZNear) : (X.B.TerrainN > 0 ? X.B.TerrainHeightAt(P) : ZNear);
 				if (bWalk && FMath::Abs(Z - ZNear) > 0.6) continue;
+				if (bRock && X.B.TerrainN > 0)
+				{
+					// On a slope the lowest side decides, so no edge of a boulder hangs in the air; a slope that would bury it gets none.
+					const double Middle = Z, Reach = 0.8 * E.RadiusM;
+					for (const FVector2d& D : { FVector2d(Reach, 0.0), FVector2d(-Reach, 0.0), FVector2d(0.0, Reach), FVector2d(0.0, -Reach) }) Z = FMath::Min(Z, X.B.TerrainHeightAt(P + D));
+					if (Middle - Z > 0.35 * E.RadiusM) continue;
+				}
 				Stand(Entry, P, Z, Yaw(E, ToRoad, Along, Hp), Unit(Mix(Hp, 5u)));
 				++Stood;
 			}
@@ -731,7 +920,7 @@ namespace
 						const TArray<int32>& Pool = PoolOf(KV.Key, Candidates);
 						const int32 Entry = Pool[Mix(H, 2u) % Pool.Num()];
 						const FOsdsCarlaEntry& E = OsdsCarlaCatalog::Entries()[Entry];
-						if (P.X < 1.0 || P.Y < 1.0 || P.X > X.Side - 1.0 || P.Y > X.Side - 1.0 || !Taken.Free(P, E.RadiusM)) continue;
+						if (P.X < 1.0 || P.Y < 1.0 || P.X > X.Side - 1.0 || P.Y > X.Side - 1.0 || !Open(P, E.RadiusM)) continue;
 						FOsdsRoadHit Hit;
 						if (Roads.FindCarriageway(P, Hit, Cell.Ribbon, 0.3)) continue; // not in a crossing road
 						const FOsdsRibbonStation& A = Rb.St[At.K];
@@ -744,9 +933,13 @@ namespace
 			}
 		}
 
-		/** Follow the mapped fence geometry. Track cards place fences at race venues. */
-		void FenceLines()
+		/** Follow the mapped fences, or the mapped walls. Track cards place fences at race venues. */
+		void FenceLines(bool bWall)
 		{
+			const int32 Before = Counts.FenceSegments; // the walls and the fences each have their own bound
+			TArray<FVector2d> Stood; // the walls' panels: taken ground once the whole pass is done, so two of them may touch
+			bMappedLines = true;
+			ON_SCOPE_EXIT { for (const FVector2d& P : Stood) Taken.Add(P, 1.2); bMappedLines = false; };
 			if (!X.Cells || X.B.Venue.IsValid()) return;
 			FOsdsRoadside Roadside;
 			if (!OsdsRoadsideData::ForTile(X.Data.Id, Roadside)) return;
@@ -755,14 +948,19 @@ namespace
 			const FVector2d TileOrigin(X.Data.Id.X, X.Data.Id.Y);
 			for (const FOsdsRoadsideWay& Way : Roadside.Barriers)
 			{
-				if (Way.Kind != TEXT("fence")) continue;
+				if (Way.Kind != FName(bWall ? TEXT("wall") : TEXT("fence"))) continue;
 				for (int32 i = 1; i < Way.LonLat.Num(); ++i)
 				{
-					if (!Room() || Counts.FenceSegments >= MaxFenceSegmentsPerTile) return;
+					if (!Room() || Counts.FenceSegments - Before >= MaxFenceSegmentsPerTile) return;
 					const FVector2d A = OsdsGeo::LonLatToTile(Way.LonLat[i - 1].X, Way.LonLat[i - 1].Y) - TileOrigin;
 					const FVector2d B = OsdsGeo::LonLatToTile(Way.LonLat[i].X, Way.LonLat[i].Y) - TileOrigin;
 					double Start = 0.0, End = 1.0;
-					if (!OsdsTrackDetail::ClipToSquare(A, B, 1.0, Start, End)) continue;
+					// A wall starts where a thing may stand (CanStandAt: 1.2 m from the tile's edge). Clipped at the edge itself, its whole first
+					// panel was refused there, up to 6 m on both sides of a seam; now about 2.5 m stay open where a wall crosses straight.
+					constexpr double WallEdgeM = 1.25;
+					const double In = bWall ? WallEdgeM / X.Side : 0.0, Shrink = 1.0 - 2.0 * In;
+					const FVector2d Corner(In, In);
+					if (!OsdsTrackDetail::ClipToSquare((A - Corner) / Shrink, (B - Corner) / Shrink, 1.0, Start, End)) continue;
 					const FVector2d From = FMath::Lerp(A, B, Start) * X.Side;
 					const FVector2d To = FMath::Lerp(A, B, End) * X.Side;
 					const double Length = FVector2d::Distance(From, To);
@@ -778,30 +976,44 @@ namespace
 					const double Station = FMath::Lerp(Road.St[Hit.Station].S, Road.St[Hit.Station + 1].S, Hit.T);
 					const FString Place = OsdsAssetDressing::PlaceType(Road, X.Cells->At(Hit.Ribbon, Station), Side, bKerb, Walk, bDenseCore);
 					if (Place == TEXT("downtown") || Place == TEXT("main_street")) continue;
-					const TArray<int32> Candidates = OsdsCarlaCatalog::FindWhere(TEXT("fence_line"), Place, Band);
+					TArray<int32> Candidates = OsdsCarlaCatalog::FindWhere(bWall ? TEXT("wall_line") : TEXT("fence_line"), Place, Band);
+					// A long panel leaves gaps along a line that bends often: the short ones follow it.
+					if (bWall) Candidates.RemoveAll([Length](int32 I) { return OsdsCarlaCatalog::Entries()[I].LengthM > 3.0 && Length < 5.0 * OsdsCarlaCatalog::Entries()[I].LengthM; });
 					if (Candidates.IsEmpty()) continue;
 					const int32 Entry = Candidates[GetTypeHash(Way.Id) % Candidates.Num()];
 					const FOsdsCarlaEntry& E = OsdsCarlaCatalog::Entries()[Entry];
 					if (E.LengthM < 0.5) continue;
 					const FVector2d Direction = (To - From) / Length;
 					const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(Direction.Y, Direction.X));
-					for (double At = 0.0; At + E.LengthM <= Length && Room() && Counts.FenceSegments < MaxFenceSegmentsPerTile; At += E.LengthM)
+					// A wall is closed from end to end: its panels take a tenth more or less each. A shorter stretch than that allows stays as it was, open.
+					const int32 Panels = FMath::Max(1, FMath::RoundToInt(Length / E.LengthM));
+					const double Fit = bWall ? Length / (Panels * E.LengthM) : 1.0;
+					if (bWall && (Fit < 0.9 || Fit > 1.1)) continue;
+					const double Step = E.LengthM * Fit;
+					for (double At = 0.0; At + Step <= Length + 1e-3 && Room() && Counts.FenceSegments - Before < MaxFenceSegmentsPerTile; At += Step)
 					{
 						const FVector2d P0 = From + Direction * At;
-						const FVector2d P1 = P0 + Direction * E.LengthM;
+						const FVector2d P1 = P0 + Direction * Step;
 						const FVector2d Mid = (P0 + P1) * 0.5;
 						const double Clearance = bKerb ? Walk + GutterM + 0.4 : 0.4;
-						if (!Clear(P0, Clearance) || !Clear(Mid, Clearance) || !Clear(P1, Clearance)) continue;
+						const double EdgeM = bWall ? 1.2 : -1.0;
+						if (!Clear(P0, Clearance, EdgeM) || !Clear(Mid, Clearance, EdgeM) || !Clear(P1, Clearance, EdgeM)) continue;
+						if (bWall && OnDrive(Mid, 0.5 * Step + 0.3)) continue; // the way in
 						const double Z = FMath::Min(X.B.TerrainHeightAt(P0), X.B.TerrainHeightAt(P1));
 						FOsdsPropInstance& Instance = X.B.PropInstances.AddDefaulted_GetRef();
 						Instance.Entry = Entry;
 						Instance.LocationCm = FVector(Mid.X * 100.0, Mid.Y * 100.0, Z * 100.0 - 5.0);
 						Instance.YawDeg = static_cast<float>(Yaw + E.YawDeg);
-						Instance.Scale = 1.0f;
+						Instance.Scale = static_cast<float>(Fit);
+						if (bWall)
+						{
+							const int32 Spots = FMath::CeilToInt(Step / 2.0);
+							for (int32 k = 0; k < Spots; ++k) Stood.Add(FMath::Lerp(P0, P1, (k + 0.5) / Spots));
+						}
 						Used.Add(Entry);
 						++Counts.Pieces;
 						++Counts.FenceSegments;
-						Counts.ByWhere.FindOrAdd(TEXT("fence_line"))++;
+						Counts.ByWhere.FindOrAdd(bWall ? TEXT("wall_line") : TEXT("fence_line"))++;
 					}
 				}
 			}
@@ -853,7 +1065,7 @@ namespace
 						const FVector2d P = At.C + At.R * (Sgn * Lateral);
 						const int32 Entry = Pool[Mix(H, static_cast<uint32>(S)) % Pool.Num()];
 						const FOsdsCarlaEntry& E = OsdsCarlaCatalog::Entries()[Entry];
-						if (P.X < 1.0 || P.Y < 1.0 || P.X > X.Side - 1.0 || P.Y > X.Side - 1.0 || !Taken.Free(P, E.RadiusM)) continue;
+						if (P.X < 1.0 || P.Y < 1.0 || P.X > X.Side - 1.0 || P.Y > X.Side - 1.0 || !Open(P, E.RadiusM)) continue;
 						FOsdsRoadHit Hit;
 						// Clear of every other carriageway (a junction's crossing road), and of this one's lanes.
 						if (Roads.FindCarriageway(P, Hit, INDEX_NONE, E.RadiusM * 0.5)) continue;
@@ -957,11 +1169,9 @@ bool OsdsAssetDressing::PlaceKind(const OsdsTileDetail::FContext& X, const FStri
 	return true;
 }
 
-void OsdsAssetDressing::StreetTrees(const OsdsTileDetail::FContext& X)
+/** What stands on the tile, for things placed after it. */
+static void MarkStanding(FBuilder& B, const OsdsTileDetail::FContext& X)
 {
-	if (CVarStreetTrees.GetValueOnAnyThread() == 0) return;
-	FBuilder B(X);
-	B.TileSeed = X.Cells ? X.Cells->TileSeed : GetTypeHash(X.Data.Id);
 	const TArray<FOsdsCarlaEntry>& All = OsdsCarlaCatalog::Entries();
 	for (const FOsdsPropInstance& I : X.B.PropInstances)
 	{
@@ -973,8 +1183,30 @@ void OsdsAssetDressing::StreetTrees(const OsdsTileDetail::FContext& X)
 	for (const FVector& L : X.B.LampBasesCm) B.Taken.Add(FVector2d(L.X, L.Y) * 0.01, 2.0);
 	for (const FVector& L : X.B.SignPointsCm) B.Taken.Add(FVector2d(L.X, L.Y) * 0.01, 1.0);
 	for (const FVector2d& Q : X.B.PolesM) B.Taken.Add(Q, 0.9); // a tree's own 0.8 m more: trunks 1.7 m from a utility pole (estimate)
+}
+
+void OsdsAssetDressing::StreetTrees(const OsdsTileDetail::FContext& X)
+{
+	if (CVarStreetTrees.GetValueOnAnyThread() == 0) return;
+	FBuilder B(X);
+	B.TileSeed = X.Cells ? X.Cells->TileSeed : GetTypeHash(X.Data.Id);
+	MarkStanding(B, X);
 	B.StreetTrees();
 	if (X.B.StreetTrees.Num() > 0) UE_LOG(LogTemp, Display, TEXT("OSDS tile %d,%d: %d street trees by rule"), X.Data.Id.X, X.Data.Id.Y, X.B.StreetTrees.Num());
+}
+
+void OsdsAssetDressing::People(const OsdsTileDetail::FContext& X)
+{
+	FBuilder B(X);
+	B.TileSeed = X.Cells ? X.Cells->TileSeed : GetTypeHash(X.Data.Id);
+	MarkStanding(B, X);
+	// A place at the venue that something was put on later is nobody's.
+	X.B.PeopleSpots.RemoveAll([&](const FOsdsPersonSpot& Q) { return !B.Taken.Free(FVector2d(Q.LocationCm.X, Q.LocationCm.Y) * 0.01, 0.4); });
+	for (const FOsdsStreetTree& T : X.B.StreetTrees) B.Taken.Add(T.P, 0.6);
+	for (const FVector2d& Door : X.B.DoorsM) B.Taken.Add(Door, 0.6);
+	if (X.Cells) B.bDenseCore = X.Cells->TileFacts.Get(FName(TEXT("district:dense_core"))) >= 0.5f;
+	for (const FOsdsPoi& Poi : X.Data.Pois) if (OsdsTileDetail::IsTradePlace(Poi.Kind)) B.Trade.Add(Poi.Unit * X.Side);
+	B.People();
 }
 
 OsdsAssetDressing::FCounts OsdsAssetDressing::Build(const OsdsTileDetail::FContext& X)
@@ -1001,17 +1233,21 @@ OsdsAssetDressing::FCounts OsdsAssetDressing::Build(const OsdsTileDetail::FConte
 	B.bDenseCore = B.Facts.Get(FName(TEXT("district:dense_core"))) >= 0.5f;
 	// Keep clear of what already stands: the street furniture and the yard objects (furniture models) placed before.
 	const TArray<FOsdsCarlaEntry>& All = OsdsCarlaCatalog::Entries();
+	for (const FOsdsStreetPiece& Q : X.B.StreetPieces) (Q.bGuessed ? B.Guessed : B.Taken).Add(Q.P, Q.RadiusM);
 	for (const FOsdsPropInstance& I : X.B.PropInstances)
 	{
-		if (All.IsValidIndex(I.Entry) && (All[I.Entry].bFurniture || !All[I.Entry].Where.IsEmpty())) B.Taken.Add(FVector2d(I.LocationCm.X, I.LocationCm.Y) * 0.01, 0.6);
+		if (!All.IsValidIndex(I.Entry) || !(All[I.Entry].bFurniture || !All[I.Entry].Where.IsEmpty())) continue;
+		const FVector2d P = FVector2d(I.LocationCm.X, I.LocationCm.Y) * 0.01;
+		(B.Guessed.Free(P, 0.0) ? B.Taken : B.Guessed).Add(P, 0.6); // a model of World Sense stands in its own piece
 	}
-	for (const FOsdsStreetPiece& Q : X.B.StreetPieces) B.Taken.Add(Q.P, Q.RadiusM);
 	for (const FOsdsPoi& Poi : X.Data.Pois) if (OsdsTileDetail::IsTradePlace(Poi.Kind)) B.Trade.Add(Poi.Unit * X.Side);
 	if (CVarWorkZones.GetValueOnAnyThread() != 0) B.WorkZones();
+	// What the map knows comes before what a rule strews.
+	if (OsdsCarlaCatalog::MoreOn()) B.FenceLines(true);
 	if (bStreets) B.Walks();
 	B.RoadSides();
 	B.Gutters();
-	B.FenceLines();
+	B.FenceLines(false);
 	Out = B.Counts;
 	Out.Entries = B.Used.Num();
 	if (Out.Pieces > 0)

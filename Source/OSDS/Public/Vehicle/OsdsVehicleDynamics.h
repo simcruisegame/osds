@@ -226,6 +226,37 @@ namespace OsdsDynamics
 	/** osds.Vehicle.SteadyShifts. */
 	bool SteadyShiftsOn();
 
+	/** osds.Vehicle.EngineBrakeLosses: when the wheels turn the engine, the driveline's losses slow the car too. */
+	bool EngineBrakeLossesOn();
+	/** osds.Vehicle.RollingByLoad: each tyre rolls against the load on it, downforce included. */
+	bool RollingByLoadOn();
+	/** osds.Vehicle.RoadLoad: the rolling and speed terms fitted to a maker's certified road load, on the cars that have them. */
+	bool RoadLoadOn();
+	/** osds.Vehicle.BodyAir: the race cars' drag at its own height and the air's push on a sliding car's flank. */
+	bool BodyAirOn();
+	/** osds.Vehicle.SolidAxle: a solid rear axle's lean and its propeller shaft's torque reaction. */
+	bool SolidAxleOn();
+	/** osds.Vehicle.RaceLinks: the race cars' roll centres and anti-dive and anti-squat links. */
+	bool RaceLinksOn();
+	/** osds.Vehicle.LaunchFoot: a race driver's throttle foot off the line, on the cars that have launch_foot. */
+	bool LaunchFootOn();
+	/** osds.Vehicle.RaceBrakes: shares a car's brake torque out by its race_brake_front_share. Once, as the car is loaded. */
+	OSDS_API void UseRaceBrakes(FOsdsCarDefinition& Car);
+	/** osds.Race.SideDraft: the side draft of all cars beside this one, -1 to 1 (OsdsSlipstream::SideDraft); 0 when it is off. */
+	OSDS_API double SideDraftNow(double Sum);
+	/** Tyre width on an axle (0 front, 1 rear), m (osds.Vehicle.AxleTyres). */
+	double TyreWidthM(const FOsdsCarDefinition& Car, int32 Axle);
+
+	/**
+	 * The axle's torque for a torque at the gearbox (times the ratio). The driveline always loses: driving, the axle gets
+	 * the efficiency's share; on the overrun it takes 1 / efficiency of the engine's drag to turn the engine.
+	 */
+	double DrivelineGain(const FOsdsCarDefinition& Car, bool bOverrun);
+	/** Rolling resistance coefficient of the tyres on dense asphalt. */
+	double RollingCoefficient(const FOsdsCarDefinition& Car);
+	/** The part of the road load that grows with speed (N at SpeedMps): tyres, bearings, dragging pads and gears. */
+	double SpeedDragN(const FOsdsCarDefinition& Car, double SpeedMps);
+
 	/** The pedal as the change down reads it, one step on: a lift or the floor counts at once, a deeper part pedal once held. */
 	double StepHeldPedal(double HeldPedal, double Pedal, double DeltaTimeS);
 

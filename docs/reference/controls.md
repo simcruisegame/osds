@@ -7,8 +7,9 @@ The game opens on the start screen. Choose a row with the arrow keys or the D-pa
 | Row | What it does |
 |---|---|
 | Drive, or Continue | Starts on a road somewhere, or where you left off |
-| Race | Race cars like yours at a real US track |
-| Ten-minute race | You and 11 others in stock cars, 32 laps at Bristol, Tennessee, no stages. Your own car, laps and field stay saved; the drivers are at the level you chose |
+| Race | Race cars like yours at a real US track. You choose the laps, from 1 to the full distance; the minutes are beside them |
+| Ten-minute race | You and 11 others in stock cars at Bristol, Tennessee, no stages. 32 laps, or as many as you choose. Your own car and field stay saved |
+| Season | A set of races against the same cars, with a points table. It is kept on your PC only |
 | Free drive | Pick any US place and drive there |
 | Race tracks | 22 ovals and 14 road courses |
 | Road trip | Drive to a town you pick, or a surprise town 15 to 60 km away by road. A card at the end shows the distance, time and average speed |
@@ -252,23 +253,36 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
   - Stick dead zone: 12 % (default) up to 25 %. The rest of the stick still reaches full lock.
   - Throttle trigger: linear 1.0, gentle 1.4, progressive 1.8 (default) or very progressive 2.4.
 - **Night:** the picture adjusts to the road your low beams light. The beams reach 250 m.
-- **Time of day:** a drive starts at 10:00 local sun time at the place.
-- **Season** (Settings page): *Summer* (default), *Autumn*, *Winter*, *Spring* or *Today*. It sets the grass, the leaves and the height of the sun, from the next place you go to.
+- **Time of day** (Settings page, saved):
+  - *My clock* (default): the drive has the time on your PC, wherever you drive, with today's date for the sun and the moon. 8:15 PM on your PC is 8:15 PM there.
+  - *Place's time now*: the real time at the place.
+  - *Morning*, *Noon*, *Sunset*, *Night* or an hour from *12 AM* to *11 PM*: every drive starts then, and the clock runs on from there.
+  - It changes at once. In northern Alaska the sun does not rise in midwinter or set in midsummer, so there you get the nearest the place has.
+  - With *My clock*, a wrong clock on your PC gives the same wrong time in the drive.
+- **Live weather and the time:** the weather, the temperature and the real aircraft are those at the place right now, whatever time you choose. The number of cars on the road follows the time in the drive.
+- **At night** your headlights are on by themselves. L turns them on by day. If your clock makes the drive dark, the game says once where to choose daylight.
+- **Season** (Settings page): *Today* (default), *Summer*, *Autumn*, *Winter* or *Spring*. It sets the grass, the leaves and the height of the sun, from the next place you go to.
 
 ### New versions
 
 - At each start the game sends one request to GitHub (the public releases page of the project) to ask for the newest version. It sends nothing about you or your PC, and it gives up after 5 seconds.
-- When there is a newer version, the pause menu shows "Version X.Y.Z is available", and the Drive page gets a last row, **Get the new version**. The row opens the release page in your web browser. The game downloads and installs nothing itself.
+- The version you have is on the start screen, in the pause menu and in Settings > **Game version**. That row can also look for a new version at once.
+- When there is a newer version, the menu says "OSDS X.Y.Z is ready. You have A.B.C.", and the start screen and the Drive page get a row, **Update OSDS**. It shows the size and what is new, with **Update now**, **Later** and **See what's new**.
+- **Update now** downloads the setup from GitHub while you play. It shows how far it is, and you can cancel it. After a break it goes on where it stopped. The game then checks the file, tells you when it is ready (after your race, if you are in one), and asks you before it closes and installs. It starts again after that. Your settings, lap times and cars stay.
+- Nothing is downloaded or installed until you choose it.
+- Only a copy installed with **Install for me only** can update itself. For a zip, or an install for all users, the menu says what to do and opens the download page.
 - When you are offline, or GitHub does not answer, nothing is shown.
 - Settings > **Check for updates** turns the request off (from the next start).
 
 ## A USB steering wheel
 
-- Plug it in before you start the game. It needs a Windows GameInput driver (for example Logitech G920/G923, or Thrustmaster and Fanatec wheels with Xbox support). The HUD shows its name.
+- Plug it in before or during the game. The HUD shows its name, and says when it is unplugged.
+- Wheels with a Windows GameInput driver (for example Logitech G920/G923, or Thrustmaster and Fanatec wheels with Xbox support) work at once.
+- Others (such as the PlayStation G29), and pedals, shifters or a handbrake with a USB plug of their own, go through DirectInput. Stop the car and choose Settings > **Steering wheel**: turn the wheel and press each pedal as the screen asks. What your wheel does not have is skipped after 8 seconds, and Esc stops the setup. If your wheel works already, only separate pedals, a handbrake and a shifter are asked for. A finished setup turns `osds.Wheel.DirectInput` on and is saved on this PC. A wheel that GameInput drives is left to GameInput; to set that one up here too, use `osds.Wheel.DirectInput 2` first.
 - The wheel turns the car's front wheels at the car's real steering ratio (Miata 15:1, and each other car has its own).
-- Pedals work directly. Paddles or a sequential shifter change gear. A handbrake lever holds the rear wheels.
+- Pedals work directly. Paddles or a sequential shifter change gear. An H shifter chooses the gear in manual mode (your clutch down, or the automatic clutch). A handbrake lever holds the rear wheels.
 - Force feedback comes from the front tyres: heavy as they grip, light as they slide. A light centring spring and damping sit under it.
-- Not yet tested on a real wheel. Wheels with only a DirectInput driver (such as the PlayStation G29) do not work yet.
+- Not yet tested on a real wheel.
 
 ## Advanced
 
@@ -292,7 +306,10 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 | `osds.Lap.Helpers` | Turn helpers at a race track: 0 none (default), 1 the next-corner card, 2 the card and the racing line (remembered as `track_helpers`) |
 | `osds.Race.Cars` | Race cars against you (0-11, default 5; 0 a lap alone) |
 | `osds.Race.Bot` | 1: an Ace driver drives your car in the race (test drives at race pace) |
-| `osds.Race.Laps` | Laps of a race (1-50, default 3) |
+| `osds.Race.LapsFirst` | Every race asks for its laps, 1 to the full distance, and remembers them: 1 on (default), 0 the race menus of 4.3 |
+| `osds.Race.Laps` | Laps of a race (1-1000, default 20), used when `osds.Race.Length` is 0. Set here, it wins over the laps chosen in the menu |
+| `osds.Race.Length` | Share of the full race in percent (default 10); 0 uses `osds.Race.Laps` |
+| `osds.Race.Season` | The Season row and its points: 1 on (default), 0 off |
 | `osds.Lap.Ghost` | A see-through ghost of this car's best lap at the track: 1 on (default), 0 off |
 | `osds.Hud.Tyres` | Tyre card: 2 at race tracks (default), 1 always, 0 off |
 | `osds.Vehicle.TyreHeat` | Tyre and brake heat on / off (off: grip as measured, for comparisons) |
@@ -301,6 +318,9 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 | `osds.Lens.ScreenInches`, `osds.Lens.ViewDistanceCm` | Screen size and eye distance for the true field of view |
 | `osds.Wheel.Force` | Wheel force strength, 0 to 1 (default 0.6) |
 | `osds.Wheel.MaxTorqueNm` | Your wheel's peak torque in N m (default 2.5). Force is linear up to a quarter of this value, then increases more gently to preserve changes in grip. |
+| `osds.Wheel.DirectInput` | Wheels, pedals and shifters through DirectInput: 0 off (default), 1 beside GameInput, 2 instead of it |
+| `osds.Wheel.Setup` | Starts the wheel setup, as Settings > Steering wheel does |
+| `osds.Wheel.Shifter` | An H shifter chooses the gear: 1 on (default), 0 off |
 | `osds.Wheel.ForceSign -1` | Flips a wheel that pushes the wrong way |
 | `osds.Rumble.Strength` | Rumble strength |
 | `osds.TriggerGamma` | Throttle trigger curve: 1 = linear, up to 3 (default 1.8) |
@@ -309,8 +329,11 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 | `osds.Pad.SteerSpeed` | Stick steering speed |
 | `osds.Pad.SteerLinearity` | Stick response |
 | `osds.Pad.SteerDeadZone` | Extra stick dead zone on top of the fixed 12 % |
-| `sc.Feature.Traffic`, `sc.Feature.Aircraft` | Moving traffic (1 = on, the default) and aircraft (0 = off, the default) |
-| `-OsdsRealTime` | Launch option: follow your computer's clock |
+| `sc.Feature.Traffic`, `sc.Feature.Planes` | Moving traffic (1 = on, the default) and real planes with their data credit (0 = off, the default) |
+| `osds.Time.MyClock` | A drive follows Settings > Time of day: 1 on (default), 0 every drive starts at 10:00 local sun time, in summer unless you chose a season, as before 4.4. It counts from the next place you go to |
+| `osds.Lamps.RivalBeamsM` | At night the other race cars' headlights light the road up to this many metres from you (default 120), without shadows; 0 always, with shadows |
+| `-OsdsTime=sunset` | Launch option: a time for this run (`mine`, `place`, `morning`, `noon`, `sunset`, `night` or `0` to `23`), whatever Settings says. Settings then shows this time; a choice there is saved for the next start |
+| `-OsdsRealTime` | Launch option: the real time at the place |
 | `-OsdsUtc=2026-11-12T01:30:00Z` | Launch option: fix a moment in time |
 
 More launch options: [unreal-building.md](../unreal-building.md#drive-it).

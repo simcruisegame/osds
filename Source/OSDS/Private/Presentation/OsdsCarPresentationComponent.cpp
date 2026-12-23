@@ -8,6 +8,7 @@
 #include "Gameplay/OsdsSpeedUnits.h"
 #include "Presentation/OsdsCarClock.h"
 #include "Presentation/OsdsCarMirror.h"
+#include "Presentation/OsdsGlassRain.h"
 #include "ImageUtils.h"
 #include "Misc/FileHelper.h"
 #include "TextureResource.h"
@@ -27,6 +28,7 @@
 #include "Presentation/OsdsCarAssets.h"
 #include "Presentation/OsdsCarMaterialLibrary.h"
 #include "Presentation/OsdsCarTextures.h"
+#include "World/OsdsHitch.h"
 
 namespace OsdsPresentationComponentPrivate
 {
@@ -37,6 +39,10 @@ namespace OsdsPresentationComponentPrivate
 	}
 }
 using OsdsPresentationComponentPrivate::FreeName;
+
+static TAutoConsoleVariable<int32> CVarMirrorCloudMatch(
+	TEXT("osds.Mirrors.CloudMatch"), 1,
+	TEXT("1: the mirrors show the street in the light under the clouds and a grey sky when it is grey. 0: in full sunshine whatever the weather, as in 4.3 (white glass on a grey day)."));
 
 UOsdsCarPresentationComponent::UOsdsCarPresentationComponent()
 {
@@ -145,6 +151,10 @@ void UOsdsCarPresentationComponent::ClearParts()
 	Knuckles.Reset();
 	Spinners.Reset();
 	SteeringWheelMesh = nullptr;
+	BodyGlass = nullptr;
+	GlassRainMaterial = nullptr;
+	GlassRain.Reset();
+	bGlassRainShown = false;
 	Materials.Reset();
 	ScreenMaterial = nullptr;
 	ScreenRpm = 0.0;
@@ -176,6 +186,62 @@ namespace
 			SharedCarMaterials.Remove(Key);
 		}
 		return nullptr;
+	}
+
+	/** Water and dust as the shared materials of each world show them. */
+	TMap<TWeakObjectPtr<const UWorld>, FLinearColor> SharedPaintWeather;
+
+	FOsdsCarWeather RoadsideWeather(const UWorld* World)
+	{
+		const UOsdsEnvironmentSubsystem* Environments = UOsdsEnvironmentSubsystem::Get(World);
+		const AOsdsEnvironment* Environment = Environments ? Environments->GetEnvironment() : nullptr;
+		return FOsdsCarWeather::Of(Environment ? Environment->GetRoadWetness() : 0.0);
+	}
+
+	/** Parked cars have no tick: whichever car ticks first keeps their paint up to date. */
+	void UpdateSharedPaintWeather(const UWorld* World, const FLinearColor& Parameter)
+	{
+		FLinearColor& Shown = SharedPaintWeather.FindOrAdd(World, FLinearColor(-1.f, 0.f, 0.f, 0.f));
+		if (Shown == Parameter) return;
+		Shown = Parameter;
+		for (const TPair<FString, TWeakObjectPtr<UMaterialInstanceDynamic>>& Pair : SharedCarMaterials)
+		{
+			if (Pair.Value.IsValid() && Pair.Value->GetWorld() == World) FOsdsCarWeather::Set(Pair.Value.Get(), Parameter);
+		}
+		for (auto It = SharedPaintWeather.CreateIterator(); It; ++It)
+		{
+			if (!It->Key.IsValid()) It.RemoveCurrent();
+		}
+	}
+}
+
+void UOsdsCarPresentationComponent::UpdatePaintWeather(float DeltaTime)
+{
+	PaintWeatherCheck -= DeltaTime;
+	if (PaintWeatherCheck > 0.f || !Built.IsValid()) return;
+	const double Passed = 1.0 - PaintWeatherCheck;
+	PaintWeatherCheck = 1.f;
+	const FOsdsCarWeather Roadside = RoadsideWeather(GetWorld());
+	UpdateSharedPaintWeather(GetWorld(), Roadside.Parameter());
+	if (bSharedMaterials) return;
+	const UOsdsEnvironmentSubsystem* Environments = UOsdsEnvironmentSubsystem::Get(GetWorld());
+	const AOsdsEnvironment* Environment = Environments ? Environments->GetEnvironment() : nullptr;
+	if (bPlayerDriven && bOwnPaintWeather && Environment)
+	{
+		PaintWeather.Step(Passed, FOsdsWeather::RainRateMmPerH(Environment->GetWeather()), LastState.SpeedMps, Environment->GetRoadWetness());
+	}
+	else
+	{
+		// Its own from here on, once the player has it.
+		PaintWeather = Roadside;
+		bOwnPaintWeather = bPlayerDriven;
+	}
+	const FLinearColor Parameter = PaintWeather.Parameter();
+	if (Parameter == ShownPaintWeather) return;
+	ShownPaintWeather = Parameter;
+	for (const TPair<int32, TObjectPtr<UMaterialInstanceDynamic>>& Pair : Materials)
+	{
+		if (Built->RoleOf(Pair.Key) == EOsdsCarMaterialRole::Paint) FOsdsCarWeather::Set(Pair.Value, Parameter);
 	}
 }
 
@@ -222,6 +288,7 @@ UMaterialInstanceDynamic* UOsdsCarPresentationComponent::MaterialFor(int32 Mater
 					if (!It->Value.IsValid()) It.RemoveCurrent();
 				}
 				SharedCarMaterials.Add(Key, Shared);
+				FOsdsCarWeather::Set(Shared, RoadsideWeather(GetWorld()).Parameter());
 			}
 		}
 		// No clock, screen, mirror or lamp lists: lamps are set off above, and the one surface a car draws on
@@ -310,6 +377,7 @@ UMaterialInstanceDynamic* UOsdsCarPresentationComponent::MaterialFor(int32 Mater
 			MirrorMaterials.Add(MID);
 		}
 	}
+	if (Role == EOsdsCarMaterialRole::Paint) FOsdsCarWeather::Set(MID, ShownPaintWeather);
 	Materials.Add(MaterialIndex, MID);
 	if (Role == EOsdsCarMaterialRole::LampRear)
 	{
@@ -369,8 +437,12 @@ bool UOsdsCarPresentationComponent::InitializeForCar(const FString& InCarId)
 		return false;
 	}
 	RigLog = Built->Log;
+	PaintWeather = RoadsideWeather(GetWorld());
+	ShownPaintWeather = PaintWeather.Parameter();
+	bOwnPaintWeather = false;
 	SteeringRatio = Built->SteeringRatio;
 	DriverEyeCm = Built->DriverEyeCm;
+	RoofCm = Built->Body.Mesh.IsValid() ? Built->Body.Mesh->GetBoundingBox().Max.Z : 0.0;
 	for (int32 W = 0; W < 4; ++W)
 	{
 		StaticHubs[W] = Built->HubsCm[W];
@@ -383,6 +455,11 @@ bool UOsdsCarPresentationComponent::InitializeForCar(const FString& InCarId)
 		return Solid;
 	};
 	AddPart(this, Built->Body, FTransform::Identity);
+	for (USceneComponent* Part : Parts)
+	{
+		UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(Part);
+		if (Mesh && Built->Body.Glass.IsValid() && Mesh->GetStaticMesh() == Built->Body.Glass.Get()) BodyGlass = Mesh;
+	}
 	for (int32 W = 0; W < 4; ++W)
 	{
 		UObject* Outer = GetOwner() ? static_cast<UObject*>(GetOwner()) : static_cast<UObject*>(this);
@@ -880,6 +957,7 @@ void UOsdsCarPresentationComponent::ApplyVisualState(const FOsdsCarVisualState& 
 
 void UOsdsCarPresentationComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
+	OSDS_HITCH_SCOPE("tick: car look");
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	if (WaitingLivery != INDEX_NONE && Built.IsValid() && OsdsCarTextures::WantLivery(*Built, WaitingLivery) != OsdsCarTextures::EState::Waiting) SetLivery(WaitingLivery);
 	EnvironmentCheck -= DeltaTime;
@@ -893,7 +971,8 @@ void UOsdsCarPresentationComponent::TickComponent(float DeltaTime, ELevelTick Ti
 				if (CabinFill) UpdateCabinFill(*Environment);
 				if (ClockMaterial)
 				{
-					const int32 Minutes = OsdsCarClock::LocalMinutes(Environment->GetUtcTime(), Environment->LatitudeDeg, Environment->LongitudeDeg);
+					const FDateTime Local = Environment->GetLocalTime();
+					const int32 Minutes = Local.GetHour() * 60 + Local.GetMinute();
 					if (Minutes != ClockMinutes)
 					{
 						ClockMinutes = Minutes;
@@ -950,10 +1029,20 @@ void UOsdsCarPresentationComponent::TickComponent(float DeltaTime, ELevelTick Ti
 			FVector(-1.0, -0.21, -0.05).GetSafeNormal(), FVector(-1.0, 0.0, -0.01).GetSafeNormal(), FVector(-1.0, 0.32, -0.06).GetSafeNormal()};
 		static const float Curvature[3] = {0.f, 0.f, 1.f / 130.f};
 		const FTransform& Car = GetComponentTransform();
+		OsdsCarMirror::FSky MirrorSky;
+		if (CVarMirrorCloudMatch.GetValueOnGameThread() != 0)
+		{
+			const UOsdsEnvironmentSubsystem* Environments = UOsdsEnvironmentSubsystem::Get(GetWorld());
+			if (const AOsdsEnvironment* Environment = Environments ? Environments->GetEnvironment() : nullptr)
+			{
+				MirrorSky = OsdsCarMirror::SkyFor(Environment->GetSunPosition().ApparentElevationDeg, Environment->DrawnCloudCover(), Environment->GetClosedDeck());
+			}
+		}
 		// The eye is where the driver's camera (and the capture) sits.
 		const FVector EyeCm = Car.InverseTransformPosition(Eye.GetLocation());
 		for (UMaterialInstanceDynamic* Mirror : MirrorMaterials)
 		{
+			Mirror->SetVectorParameterValue(TEXT("Sky"), FLinearColor(MirrorSky.Ground, MirrorSky.CloudNits, MirrorSky.CloudShare, 0.f));
 			Mirror->SetVectorParameterValue(TEXT("Fwd"), FLinearColor(Fwd.X, Fwd.Y, Fwd.Z, 0.f));
 			Mirror->SetVectorParameterValue(TEXT("Right"), FLinearColor(Right.X, Right.Y, Right.Z, 0.f));
 			Mirror->SetVectorParameterValue(TEXT("Up"), FLinearColor(Up.X, Up.Y, Up.Z, 0.f));
@@ -980,6 +1069,47 @@ void UOsdsCarPresentationComponent::TickComponent(float DeltaTime, ELevelTick Ti
 		}
 	}
 	UpdateDials(DeltaTime);
+	if (bPlayerDriven || bGlassRainShown) UpdateGlassRain(DeltaTime);
+	UpdatePaintWeather(DeltaTime);
+}
+
+void UOsdsCarPresentationComponent::ShowGlassRain(bool bShow)
+{
+	if (bShow == bGlassRainShown || !BodyGlass || !Built.IsValid()) return;
+	if (bShow && !GlassRainMaterial)
+	{
+		UMaterialInterface* Base = OsdsGlassRain::GetMaterial();
+		if (!Base) return;
+		GlassRainMaterial = UMaterialInstanceDynamic::Create(Base, this);
+	}
+	bGlassRainShown = bShow;
+	for (int32 Slot = 0; Slot < Built->Body.GlassMaterials.Num() && Slot < BodyGlass->GetNumMaterials(); ++Slot)
+	{
+		// Windows only: lamp lenses share the mesh.
+		const EOsdsCarMaterialRole Role = Built->RoleOf(Built->Body.GlassMaterials[Slot]);
+		if (Role != EOsdsCarMaterialRole::Glass && Role != EOsdsCarMaterialRole::GlassDark) continue;
+		BodyGlass->SetOverlayMaterial(bShow ? GlassRainMaterial.Get() : nullptr, true, Slot);
+	}
+}
+
+void UOsdsCarPresentationComponent::UpdateGlassRain(float DeltaTime)
+{
+	if (!Built.IsValid() || !Built->Windscreen.bValid || !BodyGlass || !OsdsGlassRain::IsOn())
+	{
+		ShowGlassRain(false);
+		return;
+	}
+	const UOsdsEnvironmentSubsystem* Environments = UOsdsEnvironmentSubsystem::Get(GetWorld());
+	const AOsdsEnvironment* Environment = Environments ? Environments->GetEnvironment() : nullptr;
+	const double RainMmPerH = Environment ? FOsdsWeather::RainRateMmPerH(Environment->GetWeather()) : 0.0;
+	if (!GlassRain.IsValid()) GlassRain = MakeShared<FOsdsGlassRain>();
+	// It goes on in the other views too, so the glass is as wet as it should be on the way back to the seat.
+	GlassRain->Step(DeltaTime, RainMmPerH, LastState.SpeedMps, OsdsGlassRain::Wipers());
+	ShowGlassRain(bSeatView && GlassRain->IsWet());
+	if (bGlassRainShown && GlassRainMaterial)
+	{
+		GlassRain->Apply(*GlassRainMaterial, Built->Windscreen, DriverEyeCm.Y, OsdsGlassRain::Quality());
+	}
 }
 
 static TAutoConsoleVariable<float> CVarCabinFillScale(
@@ -1063,7 +1193,7 @@ void UOsdsCarPresentationComponent::SetMirrorsLive(bool bLive, USceneComponent* 
 	if (!MirrorTarget)
 	{
 		MirrorTarget = NewObject<UTextureRenderTarget2D>(this);
-		MirrorTarget->RenderTargetFormat = RTF_RGBA16f;
+		MirrorTarget->RenderTargetFormat = RTF_RGBA32f; // its alpha is the depth: a half float ends at 655 m, nearer than the hills (2.6 MB more)
 		MirrorTarget->bAutoGenerateMips = true; // the glass samples mips (blocky when small without them)
 		MirrorTarget->ClearColor = FLinearColor::Black;
 		MirrorTarget->InitAutoFormat(SizeX, SizeY);
@@ -1081,7 +1211,7 @@ void UOsdsCarPresentationComponent::SetMirrorsLive(bool bLive, USceneComponent* 
 	}
 	MirrorCapture->TextureTarget = MirrorTarget;
 	MirrorCapture->ProfilingEventName = TEXT("OSDS Rear-view Mirrors");
-	MirrorCapture->CaptureSource = SCS_SceneColorHDR;
+	MirrorCapture->CaptureSource = SCS_SceneColorSceneDepth; // the same picture with the depth in its alpha: the glass tells sky from street
 	MirrorCapture->bCaptureEveryFrame = false;
 	MirrorCapture->bCaptureOnMovement = false;
 	MirrorCapture->bAlwaysPersistRenderingState = true;

@@ -369,6 +369,13 @@ void FOsdsDroneFrame::Update(const FTransform& Body, const FVector& WorldVelocit
 	OutBankDeg = BankDeg;
 }
 
+double OsdsCameraGround::EyeZ(double EyeZCm, const double* GroundAtEye, double CarZCm, const double* GroundAtCar, double ClearCm)
+{
+	constexpr double UnderCm = 200.0; // a car this far under the land is in a tunnel, not in a dip of the grid (estimate)
+	if (!GroundAtEye || (GroundAtCar && *GroundAtCar - CarZCm > UnderCm)) return EyeZCm;
+	return FMath::Max(EyeZCm, *GroundAtEye + ClearCm);
+}
+
 FVector2D FOsdsGMeter::Update(const FTransform& Body, const FVector& WorldVelocityMps, double DeltaTimeS, double SimTimeS)
 {
 	if (DeltaTimeS <= 0.0)

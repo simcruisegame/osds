@@ -3,9 +3,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "World/OsdsBeingBrain.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsScan.h"
+#include "World/OsdsTileTimes.h"
 
 struct FOsdsTileData;
 class FStaticMeshRenderData;
@@ -229,6 +231,7 @@ struct FOsdsStreetPiece
 	double RadiusM = 0.5;                   // the ground it needs to itself
 	FName Kind;                             // FOsdsFurniture's kinds, or "driveway"
 	bool bMapped = false;                   // OpenStreetMap has it (else a rule)
+	bool bGuessed = false;                  // World Sense stood it, clear of every mapped line: a mapped fence or wall never makes way for it
 };
 
 /** A street tree placed by rule (OsdsAssetDressing::StreetTrees): AOsdsTrees plants it where the canopy map has no crown. */
@@ -237,6 +240,44 @@ struct FOsdsStreetTree
 	FVector2d P = FVector2d::ZeroVector;    // tile metres
 	double HeightM = 0.0;
 	double CrownM = 0.0;                    // fits the room to the wall
+};
+
+/** The free ground round a place (tile metres, OsdsBeingRooms) and how the ground slopes there (rise over run along x and y). */
+struct FOsdsBeingRoom
+{
+	OsdsBeings::FRoom Room;
+	FVector2f Slope = FVector2f::ZeroVector;
+};
+
+/** A cow or a dog among the PropInstances (the same LocationCm): where it may go when a car comes (AOsdsLife). */
+struct FOsdsAnimalSpot
+{
+	int32 Entry = INDEX_NONE;
+	FVector LocationCm = FVector::ZeroVector;
+	FOsdsBeingRoom Room;
+};
+
+/** Where a person may stand (OsdsPeople). */
+enum class EOsdsPersonSpot : uint8 { Street, Venue };
+
+/** One place for a person beside the road, planned with the tile (OsdsAssetDressing::People, OsdsTrackVenue); AOsdsPeople fills it. */
+struct FOsdsPersonSpot
+{
+	FVector LocationCm = FVector::ZeroVector; // the feet, tile cm
+	float YawDeg = 0.f;
+	float Rank = 0.f;                         // 0-1: in use while it is under Share times the hour's and the weather's share
+	float Share = 1.f;                        // the place's own
+	uint32 Hash = 0;
+	EOsdsPersonSpot Kind = EOsdsPersonSpot::Street;
+	/** Somebody who walks to and fro: the way, a point a metre, tile cm. Empty: stands. */
+	TArray<FVector3f> PathCm;
+	/** Where he may go when a car comes; one more for each point of PathCm. */
+	FOsdsBeingRoom Room;
+	TArray<FOsdsBeingRoom> PathRooms;
+	/** Away from the fence he stands behind (a unit vector); zero: no fence. */
+	FVector2f Back = FVector2f::ZeroVector;
+	/** Among the seats of a stand: he looks and cheers, but stays. */
+	bool bOnStand = false;
 };
 
 /** A small mapped outline that is no building: a bus shelter or a subway stair (#271). OsdsStreetFurniture draws it. */
@@ -356,6 +397,10 @@ struct OSDS_API FOsdsTileBuild
 	/** The level (m) of the drawn water in each of WaterCells x WaterCells squares, far below ground where there is none; empty without water. */
 	TArray<float> WaterLevels;
 	int32 WaterCells = 0;
+	/** What water that is, square by square (for the sounds): 0 none, 1 sea, 2 a narrow river or stream that falls, 3 other fresh water. */
+	TArray<uint8> WaterKinds;
+	/** 4 x 4 squares of the tile, row by row: bit set where its middle is farm land, grass or meadow (for the sounds). */
+	uint16 FieldSquares = 0;
 
 	// Transitions (ADR 0008): bit i = EOsdsTransition i has a ground vertex in this tile; ground vertices a road's
 	// blend reaches; of those, vertices whose row has a zero width (the realism lint: must be 0).
@@ -390,6 +435,9 @@ struct OSDS_API FOsdsTileBuild
 	/** Fence mesh, fence cables and overhead wires that fade when thinner than a pixel (OsdsThin): seen, never touched. Empty with the switch off. */
 	FOsdsMeshData Thin;
 	TUniquePtr<FStaticMeshRenderData> ThinData; // ready-made on the worker, as RenderData
+	/** The water you can see into (OsdsRealWater), a mesh of its own; empty with the switch off: the Water layer is drawn then. */
+	FOsdsMeshData RealWater;
+	TUniquePtr<FStaticMeshRenderData> RealWaterData; // ready-made on the worker, as RenderData
 	/** The fence panels' mesh is in Thin: only their posts are drawn as instances. */
 	bool bThinFences = false;
 
@@ -444,14 +492,21 @@ struct OSDS_API FOsdsTileBuild
 
 	/** The street furniture that stands (OsdsStreetFurniture), and the mouths of driveways. */
 	TArray<FOsdsStreetPiece> StreetPieces;
+	/** World Sense's fences, foot to foot (tile metres): no tree comes up through one. */
+	TArray<TPair<FVector2d, FVector2d>> GuessedFences;
 	/** Metres of carriageway side with a raised median (OsdsMedians). */
 	double MedianSideM = 0.0;
-	/** ... and, with the Seam Web, along a median that is not raised but has its cover in the ground mask (OsdsMedians::Cover). */
-	double MedianCoverM = 0.0;
+	/** Metres of flush town edge whose verge is paving, not soil (OsdsMedians::PaveVerges). */
+	double PavedVergeM = 0.0;
 	/** The foot of every utility pole (OsdsScenery), tile metres. */
 	TArray<FVector2d> PolesM;
 	/** Rows of street trees by rule. */
 	TArray<FOsdsStreetTree> StreetTrees;
+
+	/** Places for people on the sidewalks and at a race venue. */
+	TArray<FOsdsPersonSpot> PeopleSpots;
+	/** The animals among PropInstances. */
+	TArray<FOsdsAnimalSpot> Animals;
 	/** Small outlines BuildBuildings left without walls (osds.World.StreetBoxes). */
 	TArray<FOsdsOpenOutline> OpenOutlines;
 	/** The homes' driveways (OsdsStreetFurniture::PlanDrives), from the kerb to the wall. */
@@ -486,6 +541,8 @@ struct OSDS_API FOsdsTileBuild
 	double MinHeightM = 0.0;
 	double MaxHeightM = 0.0;
 	double BuildMs = 0.0;
+	/** Its parts, for the tile's log line (OsdsTileTimes.h). */
+	FOsdsBuildTimes Parts;
 
 	FOsdsMeshData& Layer(EOsdsTileLayer L) { return Layers[static_cast<int32>(L)]; }
 	const FOsdsMeshData& Layer(EOsdsTileLayer L) const { return Layers[static_cast<int32>(L)]; }
@@ -506,7 +563,7 @@ struct OSDS_API FOsdsTileBuild
 		TArray<FTriangle> Triangles;
 		TMultiMap<FIntPoint, int32> Cells;
 	};
-	/** The planted tops of raised medians (OsdsMedians): ground of the Terrain layer that lies over the fine grid. */
+	/** Tops that lie off the fine grid: raised medians (OsdsMedians), and road verges the Seam Web moved (OsdsSeamWeb). */
 	FTops PlantedTops;
 
 	/** Terrain height (m) at tile metres as drawn: the fine grid (matches the mesh), or a planted median's top over it. */
@@ -564,6 +621,12 @@ struct FOsdsBorderCheck
 	int32 Over = 0;                // road edges (one a station) that hang over the edge, of roads along it
 	double WorstLooseM = 0.0;      // the largest height difference of those two
 	FVector2d WorstLooseP = FVector2d::ZeroVector;
+	double WorstGroundM = 0.0;     // the largest height difference of the two tiles' ground on the edge: a crack
+	FVector2d WorstGroundP = FVector2d::ZeroVector;
+	double WorstMiddleM = 0.0;     // the farthest apart the middles of two roads that meet lie on the edge, sideways
+	double WorstSideM = 0.0;       // the same for their paved edges: a bend or another width opens a gap there too
+	FVector2d WorstSideP = FVector2d::ZeroVector;
+	/** Heights only. The sideways gap is reported beside it, so counts of edges over 2 cm compare with older logs. */
 	double WorstM() const { return FMath::Max(Ends.WorstStepM, WorstLooseM); }
 };
 

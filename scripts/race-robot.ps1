@@ -15,8 +15,13 @@
   Prints one line a race, one "ERROR <reason>" line per failure, the totals and the full log's path.
   Exit 0 passed, 1 failed, 2 no usable result.
 
+  -CVars runs the races with console variables at other values, -GameExe in a packaged Development game (a
+  Shipping game writes no log). The log of the run before is kept in Saved\RaceRobot\Earlier (the newest 20).
+
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\race-robot.ps1
+  powershell -ExecutionPolicy Bypass -File scripts\race-robot.ps1 -Races 1 -CVars "osds.Vehicle.FarPhysics=0,t.MaxFPS=30" -MaxP95Ms 40
+  powershell -ExecutionPolicy Bypass -File scripts\race-robot.ps1 -GameExe C:\osds-pkg\m0\Windows\OSDS.exe
   powershell -ExecutionPolicy Bypass -File scripts\race-robot.ps1 -Log Saved\RaceRobot\race-robot.log   # judge an old log, no game
 #>
 param(
@@ -28,23 +33,56 @@ param(
     [int]$Cars = 12,
     [double]$MaxP95Ms = 33.3,
     # Judge this log only: starts nothing.
-    [string]$Log = ''
+    [string]$Log = '',
+    # Console variables for the game: "osds.Vehicle.FarPhysics=0", or several with commas (as in check.ps1).
+    [ValidatePattern('^([\w.]+=[-\w.]+(,[\w.]+=[-\w.]+)*)?$')][string]$CVars = '',
+    # Race in this packaged Development game instead of the editor build.
+    [string]$GameExe = '',
+    [int]$LockTimeoutMinutes = 60,
+    # Print the program and its arguments and stop: starts nothing.
+    [switch]$PrintOnly
 )
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 $Errors = @()
 if (-not $Log) {
+    . (Join-Path $PSScriptRoot 'EditorLock.ps1')
+    . (Join-Path $PSScriptRoot 'CheckLib.ps1')
+    if ($GameExe) {
+        if (-not (Test-Path -LiteralPath $GameExe -PathType Leaf)) { Write-Host "ERROR no packaged game at $GameExe"; exit 2 }
+        $GameExe = (Resolve-Path -LiteralPath $GameExe).Path
+    }
     $env:UE_SKIP_UBT_SDK_SETUP = '1'
     $Out = Join-Path $Root 'Saved\RaceRobot'
-    New-Item -ItemType Directory -Force $Out | Out-Null
     $Log = Join-Path $Out 'race-robot.log'
-    if (Test-Path $Log) { Remove-Item $Log -Force }
-    $GameArgs = @('-game', '-OsdsWorld', "-OsdsQuickRace=$Race", "-OsdsRaceRepeat=$Races", '-OsdsRaceBot', '-OsdsNoUpdateCheck',
+    $GameArgs = @(if (-not $GameExe) { '-game' })
+    $GameArgs += @('-OsdsWorld', "-OsdsQuickRace=$Race", "-OsdsRaceRepeat=$Races", '-OsdsRaceBot', '-OsdsNoUpdateCheck',
         '-windowed', '-ResX=1920', '-ResY=1080', '-OsdsWindowRes=1920x1080', '-nosplash', '-log', "-abslog=$Log")
-    Write-Host "Race robot: $Races x $Race"
-    & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'editor.ps1') -TimeoutMinutes (30 + 20 * $Races) @GameArgs | Out-Null
-    if ($LASTEXITCODE -ne 0) { $Errors += "the game run ended with exit code $LASTEXITCODE (4: timed out)" }
+    if ($CVars) { $GameArgs += "-ExecCmds=$(ConvertTo-ExecCmds $CVars)" }
+    if ($GameExe) { $GameArgs += '-unattended' }
+    $Minutes = 30 + 20 * $Races
+    if ($PrintOnly) { Write-Host "$(if ($GameExe) { $GameExe } else { 'editor.ps1' }) $($GameArgs -join ' | ')"; exit 0 }
+    New-Item -ItemType Directory -Force $Out | Out-Null
+    try { $Kept = Save-EarlierLog $Log } catch { Write-Host "ERROR $($_.Exception.Message)"; exit 2 }
+    if ($Kept) { Write-Host "The log of the run before is kept: $Kept" }
+    Write-Host "Race robot: $Races x $Race$(if ($CVars) { " with $CVars" })$(if ($GameExe) { " in $GameExe" })"
+    if ($GameExe) {
+        if (-not (Enter-EditorLock -GpuTest -TimeoutMinutes $LockTimeoutMinutes -Why "race robot of $GameExe")) { Write-Host 'ERROR the lock was not free in time'; exit 2 }
+        $Code = 4
+        try {
+            # Quoted whole where there is a space; the game puts the quotes round the value itself.
+            $Game = Start-Process -FilePath $GameExe -ArgumentList (@($GameArgs | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) -join ' ') -PassThru
+            $Handle = $Game.Handle # without it Windows PowerShell gives no exit code
+            if ($Game.WaitForExit($Minutes * 60000)) { $Code = $Game.ExitCode } else { Stop-ProcessTree -ProcessId $Game.Id }
+        }
+        finally { Exit-EditorLock }
+    }
+    else {
+        & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'editor.ps1') -TimeoutMinutes $Minutes -LockTimeoutMinutes $LockTimeoutMinutes @GameArgs | Out-Null
+        $Code = $LASTEXITCODE
+    }
+    if ($Code -ne 0) { $Errors += "the game run ended with exit code $Code (4: timed out)" }
 }
 if (-not (Test-Path $Log)) { Write-Host "ERROR no log at $Log"; exit 2 }
 

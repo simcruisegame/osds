@@ -47,6 +47,8 @@ namespace
 	// and a slew limit, proportional plus integral on the error, harder cut on
 	// a large overshoot, cut changed no faster than an engine can.
 	constexpr double TcFilterS = 0.02;
+	/** Where the launch foot ends: 65 mph (estimate; past it these cars have more grip than power). */
+	constexpr double LaunchFootEndMps = 29.0;
 	constexpr double TcSlipSlewPerSecond = 100.0;
 	constexpr double TcProportional = 0.15;
 	constexpr double TcOvershoot = 0.05;
@@ -216,9 +218,17 @@ FVector3d FOsdsVehicleSim::GetCenterOfMassLocalM() const
 	return CenterOfMassLocalM - FVector3d(Burned * Car.FuelTankXM / FMath::Max(Full - Burned, 1.0), 0.0, 0.0);
 }
 
+double FOsdsVehicleSim::AddFuel(double Kg)
+{
+	if (!(Car.FuelStartKg > 0.0)) return -1.0;
+	State.FuelKg = FMath::Min(State.FuelKg + FMath::Max(Kg, 0.0), Car.FuelStartKg);
+	return State.FuelKg / Car.FuelStartKg;
+}
+
 void FOsdsVehicleSim::ResetShiftQueue()
 {
 	PendingManualGearStep = 0;
+	bPendingDirectGear = false;
 	PendingManualGearAgeS = 0.0;
 	GearChangeMessage.Reset();
 	AutoPhase = 0;
@@ -354,6 +364,12 @@ void FOsdsVehicleSim::QueueManualGearChange(int32 GearStep)
 		return;
 	}
 	const int32 Direction = GearStep > 0 ? 1 : -1;
+	// A paddle takes over from a lever's change that still waits.
+	if (bPendingDirectGear)
+	{
+		PendingManualGearStep = 0;
+		bPendingDirectGear = false;
+	}
 	// Presses add up (a quick double tap of the down button drops two gears); a press the other
 	// way replaces what is still waiting.
 	if (PendingManualGearStep == 0 || (PendingManualGearStep > 0) != (Direction > 0))
@@ -365,6 +381,23 @@ void FOsdsVehicleSim::QueueManualGearChange(int32 GearStep)
 	{
 		PendingManualGearStep = FMath::Clamp(PendingManualGearStep + Direction, -ManualShiftQueueMax, ManualShiftQueueMax);
 	}
+	GearChangeMessage.Reset();
+}
+
+void FOsdsVehicleSim::QueueManualGear(int32 Gear)
+{
+	if (!State.bManual)
+	{
+		return;
+	}
+	const int32 Step = FMath::Clamp(Gear, -1, Car.ForwardGearRatios.Num()) - State.SelectedGear;
+	if (Step == PendingManualGearStep && bPendingDirectGear)
+	{
+		return;
+	}
+	PendingManualGearStep = Step;
+	PendingManualGearAgeS = 0.0;
+	bPendingDirectGear = Step != 0;
 	GearChangeMessage.Reset();
 }
 
@@ -794,7 +827,8 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		// narrower than the tread does not drop it), and the grip is the tread's mean.
 		bool bHit = false;
 		{
-			const double Shoulder = 0.4 * Car.TireSectionWidthM;
+			const double TreadM = OsdsDynamics::TyreWidthM(Car, WheelIndex < 2 ? 0 : 1);
+			const double Shoulder = 0.4 * TreadM;
 			const FVector3d Offsets[3] = { FVector3d::ZeroVector, Right * Shoulder, Right * -Shoulder };
 			double GripSum = 0.0, SlideSum = 0.0, CrrSum = 0.0, DragSum = 0.0;
 			int32 GripCount = 0;
@@ -806,7 +840,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			{
 				FOsdsGroundHit Probe;
 				// Three rays across the tread: each stands for a third of its width.
-				Probe.FootprintM = Car.TireSectionWidthM / (Rays == 3 ? 6.0 : 2.0);
+				Probe.FootprintM = TreadM / (Rays == 3 ? 6.0 : 2.0);
 				const FVector3d From = Source + Offsets[Ray];
 				if (Ground(From, From - Up * (RestLengthM + WheelR(WheelIndex)), Probe) && Probe.NormalM.Dot(Up) > 0.33)
 				{
@@ -936,6 +970,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			Wheel.SurfaceDragG = SurfaceDrag[WheelIndex];
 			Wheel.Rubber = Hit.Rubber;
 			Wheel.Marbles = Hit.Marbles;
+			Wheel.WaterDepthM = Hit.WaterDepthM;
 			WaterDepthM += 0.25 * Hit.WaterDepthM;
 			// A soaked paved road at speed: the tyre rides up on the water. How deep the film stands depends on the
 			// surface's texture and the road's cross slope (Gallaway 1979, OsdsSurfaces::AquaplaneWetness).
@@ -971,13 +1006,41 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		}
 	}
 
+	// A solid rear axle: the propeller shaft turns the axle about its own length (its torque is the wheels' over the
+	// final drive). The axle pushes the left rear tyre down and lifts the right one, and the engine's mounts roll the body
+	// the other way. The rear springs give their share of that roll back to the axle, so the load that moves is
+	// torque / track times the front axle's share of the roll stiffness, and the front takes the opposite.
+	const bool bSolidAxle = Car.bSolidRearAxle && OsdsDynamics::SolidAxleOn();
+	State.ShaftTransferN = 0.0;
+	if (bSolidAxle && Rows[0].bValid && Rows[1].bValid && Rows[2].bValid && Rows[3].bValid)
+	{
+		double RollRate[2];
+		for (int32 Axle = 0; Axle < 2; ++Axle)
+		{
+			const double Track = Axle == 0 ? Car.FrontTrackM : Car.RearTrackM;
+			RollRate[Axle] = (0.5 * OsdsDynamics::GetWheelSpringRateNPerM(Car, Axle) + AntiRollRateNPerM[Axle]) * Track * Track;
+		}
+		const double Gear = State.bInReverse ? -Car.ReverseGearRatio : Car.ForwardGearRatios[FMath::Clamp(State.Gear, 0, Car.ForwardGearRatios.Num() - 1)];
+		const double Moved = State.ClutchTorqueNm * Gear / FMath::Max(Car.RearTrackM, 0.5) * RollRate[0] / FMath::Max(RollRate[0] + RollRate[1], 1.0);
+		State.ShaftTransferN = FMath::Clamp(Moved, -FMath::Min(Rows[0].Load, FMath::Min(Rows[1].Load, Rows[2].Load)),
+			FMath::Min(Rows[0].Load, FMath::Min(Rows[1].Load, Rows[3].Load)));
+		Rows[2].Load += State.ShaftTransferN;
+		Rows[3].Load -= State.ShaftTransferN;
+		Rows[0].Load -= State.ShaftTransferN;
+		Rows[1].Load += State.ShaftTransferN;
+	}
+
 	// Roll centres: the links carry the axle's side force at the roll centre's height straight to
 	// the outer tyre (F h_rc / track, the geometric load transfer), at once and without rolling the
 	// body; the springs carry only the rest. The body's forces are unchanged in sum. From the
 	// last substep's side forces (positive to the right moves load to the left, even, wheel).
+	const bool bRaceLinks = OsdsDynamics::RaceLinksOn();
+	const TArray<double>& RollCentres = bRaceLinks && Car.RaceRollCentreHeightMByAxle.Num() == 2 ? Car.RaceRollCentreHeightMByAxle : Car.RollCentreHeightMByAxle;
+	const TArray<double>& AntiDive = bRaceLinks && Car.RaceAntiDiveFractionByAxle.Num() == 2 ? Car.RaceAntiDiveFractionByAxle : Car.AntiDiveFractionByAxle;
+	const TArray<double>& AntiSquat = bRaceLinks && Car.RaceAntiSquatFractionByAxle.Num() == 2 ? Car.RaceAntiSquatFractionByAxle : Car.AntiSquatFractionByAxle;
 	for (int32 Axle = 0; Axle < 2; ++Axle)
 	{
-		const double Height = AxleValue(Car.RollCentreHeightMByAxle, Axle);
+		const double Height = AxleValue(RollCentres, Axle);
 		const int32 Left = Axle * 2;
 		if (Height <= 0.0 || !Rows[Left].bValid || !Rows[Left + 1].bValid)
 		{
@@ -999,7 +1062,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		for (int32 WheelIndex = 0; WheelIndex < 4; ++WheelIndex)
 		{
 			const double Force = State.Wheels[WheelIndex].LongitudinalForceN;
-			const TArray<double>& Share = Force < 0.0 ? Car.AntiDiveFractionByAxle : Car.AntiSquatFractionByAxle;
+			const TArray<double>& Share = Force < 0.0 ? AntiDive : AntiSquat;
 			ToRear += Force * FMath::Clamp(AxleValue(Share, WheelIndex < 2 ? 0 : 1), 0.0, 1.0);
 		}
 		ToRear *= Car.CenterOfGravityHeightM / FMath::Max(Car.WheelbaseM, 1.0);
@@ -1026,7 +1089,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		const bool bTimedOut = PendingManualGearAgeS >= (bAuto ? 0.6 : ManualShiftClutchBufferS);
 		if (bReady || bTimedOut)
 		{
-			const int32 Direction = PendingManualGearStep > 0 ? 1 : -1;
+			const int32 Direction = bPendingDirectGear ? PendingManualGearStep : PendingManualGearStep > 0 ? 1 : -1;
 			const int32 Before = State.SelectedGear;
 			GearChangeMessage = ChangeGear(Direction, Speed);
 			if (GearChangeMessage.IsEmpty() && State.SelectedGear != Before)
@@ -1042,7 +1105,8 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 					// Blip on a downshift into a forward gear: the throttle opens until the engine
 					// reaches the speed the road turns it at in the new gear.
 					bAutoBlip = false;
-					if (Direction < 0 && State.SelectedGear > 0)
+					// A lever comes from neutral, where the engine has dropped to idle: it needs the blip on the way up too.
+					if ((Direction < 0 || bPendingDirectGear) && State.SelectedGear > 0)
 					{
 						const double NewRatio = Car.ForwardGearRatios[State.SelectedGear - 1] * Car.FinalDriveRatio;
 						AutoBlipTargetRpm = FMath::Abs(DrivenOmega()) * NewRatio * 60.0 / Tau;
@@ -1052,6 +1116,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			}
 			else
 			{
+				bPendingDirectGear = false;
 				// Refused, or already at the end of the box: drop what is waiting.
 				PendingManualGearStep = 0;
 				PendingManualGearAgeS = 0.0;
@@ -1187,7 +1252,13 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		const double PressureGrip = OsdsDynamics::TyrePressureGripScale(ColdPsi, RefColdPsi) * Wheel.HeatGrip;
 		Row.Mu = OsdsDynamics::ComputeFrictionCoefficient(Car, Axle, Fz, Wheel.SurfaceGrip * PressureGrip);
 		Wheel.FrictionCoefficient = Row.Mu;
-		const double RoadLean = FMath::Asin(FMath::Clamp(Right.Dot(Row.Normal), -1.0, 1.0));
+		double RoadLean = FMath::Asin(FMath::Clamp(Right.Dot(Row.Normal), -1.0, 1.0));
+		// A beam axle stands on its two tyres: whatever the body rolls, the axle does not, so its tyres stay as upright on
+		// a flat road as they were set, and a bump under one wheel leans both.
+		if (bSolidAxle && Axle == 1)
+		{
+			RoadLean += FMath::Atan((Lengths[2] - Lengths[3]) / FMath::Max(Car.RearTrackM, 0.5));
+		}
 		if (OsdsDynamics::UsesTmeasy(Car))
 		{
 			// The slip force comes from the combined TMeasy curve in each substep; here only
@@ -1301,7 +1372,18 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		State.bEscActing = bActing;
 	}
 
-	const bool bThrottleAid = Car.bTractionControlEnabled;
+	// A race driver without traction control does not hold the pedal down on spinning tyres: off the line he feeds the
+	// throttle in and keeps the tyres near their best slip. A key or a trigger cannot, so from a standstill at full pedal
+	// the same torque loop as traction control's stands for his foot, until 65 mph or the first lift.
+	if (!Car.bLaunchFoot || !OsdsDynamics::LaunchFootOn() || Throttle < 0.8 || BrakeAmount > 0.1 || FMath::Abs(Speed) > LaunchFootEndMps)
+	{
+		State.bLaunchFoot = false;
+	}
+	else if (FMath::Abs(Speed) < 2.0)
+	{
+		State.bLaunchFoot = true;
+	}
+	const bool bThrottleAid = Car.bTractionControlEnabled || State.bLaunchFoot;
 	if (!bThrottleAid || Throttle <= 0.0)
 	{
 		State.TcCut = 0.0;
@@ -1472,10 +1554,15 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			// calibrated with (Godot's 1/360 s), not the actual one, which keeps
 			// the clutch the same at every physics rate and is stable for any
 			// substep up to that length.
-			const double Reflected = InputRatio * InputRatio * Car.DrivelineEfficiencyFraction /
-				(I * Differential.DrivenWheelCount());
+			// On the overrun the driveline's losses work the other way, so the same clutch torque moves the wheels more.
+			auto CouplingCap = [&](bool bOverrun)
+			{
+				const double Reflected = InputRatio * InputRatio * OsdsDynamics::DrivelineGain(Car, bOverrun) /
+					(I * Differential.DrivenWheelCount());
+				return 1.0 / (FMath::Max(Ds, ClutchCalibrationSubstepS) * (1.0 / Car.EngineRotationalInertiaKgM2 + Reflected));
+			};
 			const double Coupling = FMath::Min(Car.ClutchCouplingNmPerRadPerSecond,
-				1.0 / (FMath::Max(Ds, ClutchCalibrationSubstepS) * (1.0 / Car.EngineRotationalInertiaKgM2 + Reflected)));
+				CouplingCap(State.EngineOmegaRadPerSecond < AxleSpeed * InputRatio));
 			ClutchLoad = FMath::Clamp((State.EngineOmegaRadPerSecond - AxleSpeed * InputRatio) * Coupling,
 				-Car.ClutchBackTorqueNm, Car.ClutchCapacityNm);
 			// The launch speed follows the pedal, not the torque traction control leaves.
@@ -1488,9 +1575,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 				// keeps engine and gearbox together. That stiffness is the most a substep can take
 				// without overshooting (the 1/(dt I) cap the automatic's coupling uses); slipping
 				// with the pedal part-way down it stays the calibrated viscous coupling.
-				const double LockCoupling = 1.0 / (FMath::Max(Ds, ClutchCalibrationSubstepS) * (1.0 / Car.EngineRotationalInertiaKgM2 + Reflected));
 				const double Engaged = 1.0 - SmoothStep(0.02, 0.16, State.ClutchPedal);
-				const double ManualCoupling = FMath::Lerp(FMath::Min(Car.ManualClutchCouplingNmPerRadPerSecond, LockCoupling), LockCoupling, Engaged);
 				// Locked, the clutch also carries this substep's engine torque, so engine and
 				// gearbox end the substep at one speed instead of slipping by torque / stiffness.
 				// A stalled engine makes no torque and has no governor: settle that first, so the
@@ -1503,6 +1588,8 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 				}
 				const double Gap = State.EngineOmegaRadPerSecond - AxleSpeed * ForwardRatio;
 				const double EngineAhead = Engaged * (Torque + Governor - Drag) * Ds / Car.EngineRotationalInertiaKgM2;
+				const double LockCoupling = CouplingCap(Gap + EngineAhead < 0.0);
+				const double ManualCoupling = FMath::Lerp(FMath::Min(Car.ManualClutchCouplingNmPerRadPerSecond, LockCoupling), LockCoupling, Engaged);
 				ClutchLoad = State.SelectedGear == 0 ? 0.0 : FMath::Clamp((Gap + EngineAhead) * ManualCoupling, -Capacity, Capacity);
 			}
 			// Pulling away the clutch slips to hold the launch speed: in first (and reverse) only,
@@ -1606,7 +1693,8 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		{
 			OutputLoad = ClutchLoad;
 		}
-		const double AxleTorque = OutputLoad * TorqueRatio * Car.DrivelineEfficiencyFraction * SignDirection;
+		// Engines only: a motor's regeneration (regen_torque_nm) keeps the 4.3 sum until its numbers are checked against it.
+		const double AxleTorque = OutputLoad * TorqueRatio * OsdsDynamics::DrivelineGain(Car, OutputLoad < 0.0 && !bElectric) * SignDirection;
 		FOsdsDifferentialInput DiffInput;
 		DiffInput.AxleTorqueNm = AxleTorque;
 		for (int32 WheelIndex = 0; WheelIndex < 4; ++WheelIndex)
@@ -1751,6 +1839,11 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 	{
 		OutForces.DragN = -AirVelocity / AirSpeed * 0.5 * AirDensityKgPerM3 * Car.DragAreaM2 * DragShare * AirSpeed * AirSpeed;
 		OutForces.ForceN += OutForces.DragN;
+		if (Car.DragHeightM > 0.0 && OsdsDynamics::BodyAirOn())
+		{
+			// The drag of a tall wing and cabin pulls above the centre of mass: load goes from the front tyres to the rear ones.
+			OutForces.TorqueNm += (Up * (Car.DragHeightM - Car.CenterOfGravityHeightM)).Cross(OutForces.DragN);
+		}
 		// Downforce at each axle (a wing over the rear axle, a splitter at the front), on the speed along the car.
 		if (Car.DownforceAreaM2ByAxle.Num() == 2 && (Car.DownforceAreaM2ByAxle[0] != 0.0 || Car.DownforceAreaM2ByAxle[1] != 0.0))
 		{
@@ -1784,6 +1877,25 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			}
 		}
 	}
+	State.SideAirN = 0.0;
+	if (Car.SideAreaM2 > 0.0 && AirSpeed > 1.0 && OsdsDynamics::BodyAirOn())
+	{
+		// A car that slides at speed shows the air its flank. The push grows with the slip angle, most at 45 deg
+		// (sin 2b / 2: the slope at small angles, none when broadside or backwards as this simple form has it), and
+		// acts behind the centre of mass on a race car, so it turns the car back into the wind of its own travel.
+		const double Along = AirVelocity.Dot(Forward), Across = AirVelocity.Dot(Right);
+		State.SideAirN = -0.5 * AirDensityKgPerM3 * Car.SideAreaM2 * FMath::Max(Along, 0.0) * Across;
+		const FVector3d Push = Right * State.SideAirN;
+		OutForces.ForceN += Push;
+		OutForces.TorqueNm += (Forward * Car.SideCentreXM).Cross(Push);
+	}
+	if (SideDraftM2 != 0.0)
+	{
+		// The fast air between two cars side by side pulls at the leading one's rear quarter, a quarter wheelbase back (estimate).
+		const FVector3d Pull = Right * (0.5 * AirDensityKgPerM3 * SideDraftM2 * FMath::Square(FMath::Max(AirVelocity.Dot(Forward), 0.0)));
+		OutForces.ForceN += Pull;
+		OutForces.TorqueNm += (Forward * (-0.25 * Car.WheelbaseM)).Cross(Pull);
+	}
 	const double SpeedMagnitude = Velocity.Size();
 	if (SpeedMagnitude > 0.02)
 	{
@@ -1793,18 +1905,23 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		{
 			// The surface sets it (OsdsSurfaces: coarse texture rolls harder, soil about 5 times, Wong t1.2), and a
 			// gravel bed ploughs each wheel in it (about 0.3 g for the whole car, Ambroz et al. 2020).
-			double CrrScale = 0.0, PloughG = 0.0;
+			// Each tyre rolls against the load it carries: downforce and banking add to it, a wheel in the air has none.
+			const bool bByLoad = OsdsDynamics::RollingByLoadOn();
+			double CrrScale = 0.0, PloughG = 0.0, CrrLoadN = 0.0;
 			int32 Touching = 0;
 			for (int32 WheelIndex = 0; WheelIndex < 4; ++WheelIndex)
 			{
 				if (!Rows[WheelIndex].bValid) continue;
 				CrrScale += State.Wheels[WheelIndex].SurfaceCrr;
+				CrrLoadN += State.Wheels[WheelIndex].SurfaceCrr * FMath::Max(Rows[WheelIndex].Load, 0.0);
 				PloughG += 0.25 * State.Wheels[WheelIndex].SurfaceDragG;
 				++Touching;
 			}
 			CrrScale = Touching > 0 ? CrrScale / Touching : 1.0;
+			if (!bByLoad) CrrLoadN = MassKg * OsdsDynamics::GravityMps2 * CrrScale;
 			OutForces.ForceN += -Rolling / RollingSpeed *
-				FMath::Min(RollingSpeed * MassKg / Dt, MassKg * OsdsDynamics::GravityMps2 * (Car.RollingResistanceCoefficient * CrrScale + PloughG));
+				FMath::Min(RollingSpeed * MassKg / Dt, OsdsDynamics::RollingCoefficient(Car) * CrrLoadN +
+					MassKg * OsdsDynamics::GravityMps2 * PloughG + OsdsDynamics::SpeedDragN(Car, RollingSpeed));
 		}
 	}
 	State.EngineRpm = State.EngineOmegaRadPerSecond * 60.0 / Tau;

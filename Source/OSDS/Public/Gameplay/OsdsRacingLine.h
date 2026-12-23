@@ -156,6 +156,12 @@ struct OSDS_API FOsdsRacingLine
 	 * slope along the line (rad, + uphill the racing way).
 	 */
 	TArray<double> BankRad, GradeRad;
+	/**
+	 * How far every lane held across the track moves aside at each point (m, + left), or empty: not at all. A mapped corner can
+	 * be a kink of a few metres' radius, and a lane 3 m inside it turns tighter than a car can. All lanes move together, so
+	 * cars two abreast stay as far apart (SmoothLanes).
+	 */
+	TArray<double> LaneShift;
 	TArray<FOsdsLineCorner> Corners;
 
 	bool IsValid() const { return Line.Num() >= 8 && LengthM > 0.0; }
@@ -181,6 +187,12 @@ struct OSDS_API FOsdsRacingLine
 	/** The fastest a car holds another curve (1/m, + left) on the road at point I, as a path beside the line bends; no more
 	 *  than MaxMps. DownforceShare: what another car's wake leaves of its downforce. */
 	double CurveSpeed(const FOsdsLineCar& Car, int32 I, double Curve, double MaxMps, double DownforceShare = 1.0) const;
+
+	/** Works out LaneShift: the path of least bending no more than WithinM to each side of the track's centre. After Build. */
+	void SmoothLanes(double WithinM = LaneShiftM);
+	/** Enough to round off a kink; a lane 3 m from the centre of a 13 m track stays 1.2 m inside the edge margin (m, chosen with the
+	 *  RaceCare.PaceLane test over 0.8 to 2 m at Sonoma). */
+	static constexpr double LaneShiftM = 1.0;
 
 	/** The speed plan alone, for the current Line (Kappa set): used by Build and by a race car's own skill. */
 	void PlanSpeed(const FOsdsLineCar& Car, TArray<double>& OutSpeed) const;

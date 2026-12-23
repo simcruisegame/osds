@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsHotReload.h"
+#include "World/OsdsHitch.h"
 
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
@@ -269,6 +270,7 @@ TStatId UOsdsHotReloadSubsystem::GetStatId() const
 
 void UOsdsHotReloadSubsystem::Tick(float DeltaTime)
 {
+	OSDS_HITCH_SCOPE("tick: car file watch");
 	if (!bStarted)
 	{
 		return;

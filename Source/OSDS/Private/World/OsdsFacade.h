@@ -42,6 +42,11 @@ namespace OsdsFacade
 		double Door0 = -1.0, Door1 = -1.0; // a door's span along the wall, none under 0
 		uint32 Hash = 0;         // the building's, so its walls match
 		int32 MaxQuads = 150;
+		bool bDepth = false;     // osds.World.WallDepth 2: brick heads and stained sills are in the shader, works get a base and frame lines
+		/** Per bay from FirstBay: the lowest window rows the ground hides (OsdsWallDepth::RowsUnderGround). Empty: none. */
+		TArray<uint8> Hidden;
+		int32 FirstBay = 0;
+		int32 HiddenRows(int32 Bay) const { return Hidden.IsValidIndex(Bay - FirstBay) ? Hidden[Bay - FirstBay] : 0; }
 	};
 
 	enum class EPart : uint8 { Cap, Belt, Pier, Course, Head, Sill, DockDoor, DockFrame, Downspout };

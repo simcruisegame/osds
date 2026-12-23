@@ -1,6 +1,8 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsWorldResources.h"
+#include "World/OsdsWind.h"
+#include "Environment/OsdsHaze.h"
 #include "Environment/OsdsRain.h"
 #include "Gameplay/OsdsDriveHud.h"
 #include "Gameplay/OsdsDunk.h"
@@ -30,6 +32,7 @@
 #include "World/OsdsTileDetail.h"
 #include "OsdsSkidMark.h"
 #include "OsdsThin.h"
+#include "World/OsdsRealWater.h"
 #include "OsdsVenueMeshes.h"
 #include "World/OsdsMaterialLayer.h"
 #include "Engine/StaticMesh.h"
@@ -421,7 +424,10 @@ float green = saturate((photo.g - max(photo.r, photo.b)) * 25.0 + 0.6);
 float growing = WildGrass * saturate(1.0 - 2.0 * WildCured);
 float veg = mask.r * (Cell.z > 0.5 ? max(green, growing) : 1.0);
 float sand = mask.g * (1.0 - veg);
-float water = mask.a;
+// Under see-through water (OsdsRealWater) and at its edge the painted dark water gives way to a bed: VA is 1 on dry ground
+// and wherever the water is still painted (pools, osds.World.RealWater 0), 0.5 at the shore, 0 under water.
+float bed = saturate((0.5 - VA) * 2.5), shoreWet = saturate((1.0 - VA) * 2.0);
+float water = mask.a * saturate(VA * 4.0 - 3.0);
 float paved = mask.b * (1.0 - water);
 float bare = saturate(1.0 - veg - sand - paved);
 // Unmapped natural ground is mostly wild grass outside the deserts (WildGrass, OsdsClimate::
@@ -1002,7 +1008,17 @@ if (RecipeOn > 0.5)
 // usual albedo figure for lakes, estimate here), and a pond in dry country is olive-brown with sediment
 // and algae (estimate). The teal stood out as bright pools beside Laguna Seca (2026-12-05).
 baseColor = lerp(baseColor, float3(0.028, 0.045, 0.040), water);
-// Transitions (ADR 0008, docs/transitions.md): where a road meets the ground the road's material spills onto it.
+// The bed: brown silt, sandier where the place's own ground is sand, in soft patches with darker weed and litter.
+// Dry colours: the wet rule further down takes them to about 0.08 for mud and 0.2 for sand (estimates).
+if (shoreWet > 0.001) // dry ground's alpha of 1 can come out a hair under it
+{
+	FEB bb; float bpx = max(fpx, 1e-4);
+	float patch = bb.N(m, 4.3, 81.0, bpx) + 0.5 * bb.N(m, 0.9, 82.0, bpx);
+	float3 silt = lerp(float3(0.145, 0.120, 0.078), float3(0.36, 0.31, 0.215), saturate(BedSand + mask.g));
+	silt *= clamp(1.0 + 0.9 * patch, 0.45, 1.5) * lerp(1.0, p1, 0.4);
+	baseColor = lerp(baseColor, silt, saturate(bed * 1.6 + 0.8 * saturate(shoreWet - 0.75 + patch) * step(0.001, shoreWet)) );
+}
+)HLSL" /* MSVC caps one literal at 16 KB */ R"HLSL(// Transitions (ADR 0008, docs/transitions.md): where a road meets the ground the road's material spills onto it.
 // UV0 = (metres beyond the road's built edge, blend width), UV1 = (raggedness, fade), UV2 = (spill reach, 1 where a
 // Transition reaches this vertex), VC.rgb the spill's gravel, soil and turf shares (turf is the ground's own cover:
 // it paints nothing). The edge of the spill is broken by world-anchored noise (the asphalt's field, #129), so no
@@ -1051,7 +1067,8 @@ Spec = lerp(lerp(lerp(lerp(0.18, 0.35, veg), 0.3, sand), 0.15, paved), 0.25, wat
 	// Rain reaches the ground beside the road too. Earth drinks it and turns dark and slick, grass only beads,
 	// sand stays dull (data/knowledge/materials.json: wet albedo 0.5 soil, 0.7 turf; wet roughness 0.35-0.4,
 	// all estimates); water stands in the hollows of bare earth once it is soaked.
-	float damp = saturate(Wet * 2.0) * ShineOn * (1.0 - water) * (1.0 - saturate(SnowCover));
+	// So does the edge of a lake or the sea: a dark band, ragged, that dries out over 2 or 3 m.
+	float damp = max(saturate(Wet * 2.0), smoothstep(0.15, 0.8, shoreWet)) * ShineOn * (1.0 - water) * (1.0 - saturate(SnowCover));
 	if (damp > 0.0)
 	{
 		float soak = lerp(lerp(0.55, 0.75, veg), 0.6, paved);
@@ -1690,6 +1707,46 @@ return lerp(float3(0.010, 0.040, 0.045), float3(0.012, 0.055, 0.055), VC.r);
 		// Buildings, street furniture and palm trunks: one shader, branching on the surface
 		// kind in UV1.x (OsdsSurfaceKind); UV0 is (metres along the face, metres above
 		// the building's ground). Windows, shopfronts, stucco and neon are drawn here, not modelled.
+		// Walls with depth (OsdsWallDepth, osds.World.WallDepth): an opening in a wall, seen from outside. The view ray enters at
+		// p on the wall's face and runs in by rd (along the wall, up, inward) until it meets a side of the opening or the glass,
+		// D behind the face. One division and a few adds: the same at every distance, so a window never changes as the car
+		// comes near; far off, where the opening is under a pixel, the share of glass left between its sides.
+		const TCHAR* WallDepthCode = TEXT(R"HLSL(
+struct FWD
+{
+	float2 g;     // where the ray meets the plane of the glass
+	float glass;  // how much of the pixel is glass and frame; the rest of the opening is its sides
+	float jamb;   // 1 the side met is a jamb, 0 the sill or the head
+	float up;     // 1 a sill (or the near side of a jamb: rd.x > 0), 0 a head
+	float inward; // how far in the side is met, 0 at the face, 1 at the glass
+	void Trace(float2 p, float2 lo, float2 hi, float3 rd, float D, float2 fp, float farK)
+	{
+		float2 s = rd.xy * (D / rd.z);
+		g = p + s;
+		float2 c = saturate((g - lo) / fp + 0.5) * saturate((hi - g) / fp + 0.5);
+		float2 m = saturate(1.0 - abs(s) / max(hi - lo, 0.05));
+		glass = lerp(c.x * c.y, m.x * m.y, farK);
+		float2 d = max(float2(rd.x > 0.0 ? hi.x - p.x : p.x - lo.x, rd.y > 0.0 ? hi.y - p.y : p.y - lo.y), 0.0) / max(abs(rd.xy), 1e-4);
+		jamb = d.x < d.y ? 1.0 : 0.0;
+		up = jamb > 0.5 ? step(0.0, rd.x) : step(rd.y, 0.0);
+		inward = saturate(min(d.x, d.y) * rd.z / D);
+	}
+	// Whether the sun reaches the point q, z in from the wall's face: the way back out to it (L: along, up, outward) must leave
+	// through the opening. Its edge is as soft as the pixel and the sun's own width.
+	float Sun(float2 q, float z, float2 lo, float2 hi, float3 L, float2 fp)
+	{
+		if (L.z < 0.02) return 0.0;
+		float2 e = q + L.xy * (z / L.z), w = fp + 0.004 + 0.01 * z / L.z;
+		float2 c = saturate((e - lo) / w + 0.5) * saturate((hi - e) / w + 0.5);
+		return c.x * c.y;
+	}
+	// A joint jw wide every P metres, filtered over the pixel's footprint and gone to its mean share far off.
+	float Joint(float t, float P, float jw, float fp)
+	{
+		return lerp(saturate((0.5 * jw - abs(frac(t / P + 0.5) - 0.5) * P) / fp + 0.5), jw / P, saturate(fp / jw - 1.0));
+	}
+};
+)HLSL");
 		const TCHAR* BuildingCode = TEXT(R"HLSL(
 const float3 W = float3(0.2126, 0.7152, 0.0722);
 float kind = round(UV1.x);
@@ -1912,6 +1969,8 @@ float3 emis = float3(0.0, 0.0, 0.0);
 float rPane = 0.0, rx = 0.0, ry = 0.0, rBay = 1.0, rX0 = 0.0, rW = 1.0, rY0 = 0.0, rY1 = 1.0;
 float rR = 0.0, rLit = 0.0, rTint = 0.0, rFy = 1e-4;
 bool rShop = false;
+float3 wdN = float3(0.0, 0.0, 1.0); // an opening's side: the way it faces, and how much of the pixel it is
+float wdSide = 0.0, wdLit = 1.0, wdFrame = 1.0; // and the sun that reaches the plane of the glass, and what is left of the light on the frame
 if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 {
 	// The storey height rides in the vertex alpha (2.4 m + 4 m x alpha); opaque white is the
@@ -1982,7 +2041,10 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 		#undef SC_WN
 	}
 	stucco *= min(1.0, 0.70 / max(max(stucco.r, max(stucco.g, stucco.b)), 1e-4));
-)HLSL") TEXT(R"HLSL(
+)HLSL");
+		// The windows. One literal may hold 65,535 bytes and a character here is two (C2026), so the wall shader is three,
+		// joined where the node is made.
+		const TCHAR* BuildingCodeWindows = TEXT(R"HLSL(
 	float bayW = 2.5 + 0.8 * frac(seed * 7.13);
 	float x = frac(along / bayW + 0.5) * bayW;
 	float winW = bayW * (0.46 + 0.16 * frac(seed * 3.71));
@@ -1992,6 +2054,32 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 	if (shop)
 	{
 		bayW = 3.6; x = frac(along / bayW + 0.5) * bayW; winW = 3.1; x0 = 0.25; y0 = 0.35; y1 = storey - 0.45;
+	}
+	const bool wd1 = WallDepth > 0.5 && vertical > 0.5, wd2 = wd1 && WallDepth > 1.5;
+	// How far the glass stands back, metres: a face brick is 3 5/8 in (92 mm) thick and the frame stands behind it; block and
+	// cast walls about the same, stone more, stucco, siding and sheet metal less (estimates), +-15 % by building.
+	float wdD = (wallMat < 0.5 ? 0.09 : (wallMat < 1.5 ? 0.12 : (wallMat < 2.5 ? 0.035 : (wallMat < 3.5 ? 0.12 : (wallMat < 4.5 ? 0.18 : (wallMat < 5.5 ? 0.15 : 0.05)))))) * lerp(0.85, 1.15, frac(seed * 19.7));
+	float shopDoor = 0.0;
+	float winBay = bayW; // the stretch of wall this pane is averaged over far off
+	float shopBay = floor(along / bayW + 0.5);
+	const bool wdShop = shop && wd2 && UV2.x > 1.8;
+	if (wdShop)
+	{
+		// Whole bays from end to end of the front, about 3.6 m each; every second one has the shop's door between two narrow
+		// panes (OsdsWallDepth::ShopDoors works out the same, and opens the plinth there).
+		float bays = max(floor(2.0 * UV2.x / 3.6 + 0.5), 1.0);
+		bayW = 2.0 * UV2.x / bays;
+		shopBay = clamp(floor((along + UV2.x) / bayW), 0.0, bays - 1.0);
+		x = along + UV2.x - shopBay * bayW;
+		winW = bayW - 0.5;
+		winBay = bayW;
+		wdD = 0.13;
+		if (bays < 1.5 || fmod(shopBay + floor(seed * 4096.0 + 0.5), 2.0) < 0.5)
+		{
+			float cx = x - 0.5 * bayW;
+			if (abs(cx) < 0.6) { shopDoor = 1.0; x0 = 0.5 * bayW - 0.55; winW = 1.1; y0 = 0.02; wdD = 0.45; winBay = 1.2; }
+			else { winW = 0.5 * bayW - 0.9; x0 = cx < 0.0 ? 0.25 : 0.5 * bayW + 0.65; winBay = 0.5 * bayW - 0.6; }
+		}
 	}
 	// The wall's role (the fraction of UV1.x, OsdsWindowRole): the share of its bays that
 	// have a window, the same bays up every storey (side and back walls 0-60 %, garages none), and
@@ -2027,23 +2115,88 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 	// window's share of its bay and storey instead, so a far facade keeps its glass.
 	float winSize = max(min(winW, y1 - y0), 0.1);
 	float farWin = saturate((2.0 * fm - winSize) / winSize);
-	inWin = lerp(inWin, (winW / bayW) * saturate((y1 - y0) / storey) * step(0.0, h), farWin);
+	inWin = lerp(inWin, (winW / winBay) * saturate((y1 - y0) / storey) * step(0.0, h), farWin);
 	inWin *= keepWin;
-	float edge = min(min(x - x0, x0 + winW - x), min(y - y0, y1 - y));
+	// Into the opening: from here gx, gy are where the ray meets the glass.
+	float gx = x, gy = y;
+	float glassK = 1.0;
+	float3 sideC = stucco;
+	float3 wV = -normalize(CV), wN = normalize(VN);
+	float3 wT = normalize(cross(float3(0.0, 0.0, 1.0), wN) + float3(1e-5, 1e-5, 0.0));
+	wT *= dot(ddx(LP), wT) * ddx(along) + dot(ddy(LP), wT) * ddy(along) < 0.0 ? -1.0 : 1.0; // along runs +T
+	[branch] if (wd1 && inWin > 0.0)
+	{
+		FWD wd;
+		float2 lo = float2(x0, y0), hi = float2(x0 + winW, y1);
+		float3 rd = float3(dot(wV, wT), wV.z, max(-dot(wV, wN), 0.03));
+		wd.Trace(float2(x, y), lo, hi, rd, wdD, float2(fx, fy), farWin);
+		gx = wd.g.x; gy = wd.g.y; glassK = wd.glass;
+		wdSide = inWin * (1.0 - glassK);
+		// Which way that side faces, leaning out a little: light from the street reaches it, the depth of the slot does not.
+		wdN = normalize(wN * 0.4 + (wd.jamb > 0.5 ? wT * (1.0 - 2.0 * wd.up) : float3(0.0, 0.0, 2.0 * wd.up - 1.0)));
+)HLSL") /* one wide literal holds about 8,000 characters (C2026) */ TEXT(R"HLSL(
+		// The wall's own stuff turns the corner; the sill is a pale slab. Less sky deeper in, least under the head (estimates).
+		sideC = stucco;
+		if (wd.jamb < 0.5 && wd.up > 0.5) sideC = 0.45 * stucco + float3(0.27, 0.255, 0.23) * min(1.0, 1.6 * dot(stucco, W) + 0.35);
+		sideC *= wd.jamb > 0.5 ? lerp(0.95, 0.60, wd.inward) : (wd.up > 0.5 ? lerp(1.0, 0.70, wd.inward) : lerp(0.75, 0.45, wd.inward));
+		// The shadow the head and the jamb throw into the opening. The shadow maps see a flat wall, so it is worked out here: only
+		// under a clear sun, read from the daylight on the ground (Day, of 90 klx) against what the sun's height would give. (Not under about 15 degrees: Day stops at 0.2 there and cannot tell a cloud.)
+		float3 sunD = ResolvedView.AtmosphereLightDirection[0].xyz;
+		float clear = smoothstep(0.45, 0.8, Day / max(sunD.z * 1.1, 0.25)) * smoothstep(0.2, 0.35, sunD.z) * (1.0 - farWin);
+		float3 sunL = float3(dot(sunD, wT), sunD.z, dot(sunD, wN));
+		wdLit = 1.0 - clear * (1.0 - wd.Sun(wd.g, wdD, lo, hi, sunL, float2(fx, fy)));
+		wdFrame = lerp(1.0, lerp(0.4, 1.0, wdLit), saturate(4.0 * sunL.z)); // a wall turned from the sun has no sun to lose
+		float in1 = wd.inward * wdD;
+		sideC *= lerp(1.0, wd.Sun(float2(x, y) + rd.xy * (in1 / rd.z), in1, lo, hi, sunL, float2(fx, fy)), clear * 0.6 * saturate(4.0 * dot(wdN, sunD))); // a side turned from the sun is dark by itself
+	}
+	float edge = min(min(gx - x0, x0 + winW - gx), min(gy - y0, y1 - gy));
 	// Frames and mullions thinner than a pixel fade to their share of the window.
 	float thin = saturate(1.5 - fm / 0.06);
 	float frame = inWin * lerp(0.15, saturate((0.055 - edge) / fm + 0.5), thin);
-	float mullion = inWin * lerp(0.05, saturate((0.025 - abs(x - (x0 + 0.5 * winW))) / fx + 0.5), thin) * (shop ? 0.0 : 1.0);
-	frame = saturate(frame + mullion);
-	float reveal = inWin * (1.0 - smoothstep(0.0, 0.14, y1 - y));
-	float2 cell = float2(floor(along / bayW + 0.5), level);
+	float mullion = inWin * lerp(0.05, saturate((0.025 - abs(gx - (x0 + 0.5 * winW))) / fx + 0.5), thin) * (shop ? 0.0 : 1.0);
+	if (wd2)
+	{
+		if (!shop)
+		{
+			// Sash windows that slide up, with a rail across the middle: most on brick and siding, some elsewhere; the rest slide
+			// sideways (the upright above) or, one building in seven, are a single pane (shares are estimates).
+			float wtype = frac(seed * 23.17);
+			float hung = step(wtype, wallMat > 0.5 && wallMat < 2.5 ? 0.62 : 0.25);
+			float rail = inWin * lerp(0.05, saturate((0.03 - abs(gy - 0.5 * (y0 + y1))) / fy + 0.5), thin);
+			mullion = lerp(mullion * step(wtype, 0.86), rail, hung);
+		}
+		else
+		{
+			// A shop front: a bar at the door's head, 2.2 m, an upright in the wide panes, and on the door a kick rail and a pull.
+			float bars = y1 > 2.7 ? saturate((0.03 - abs(gy - 2.2)) / fy + 0.5) : 0.0;
+			bars = max(bars, winW > 2.0 ? saturate((0.025 - abs(gx - x0 - 0.5 * winW)) / fx + 0.5) : 0.0);
+			bars = max(bars, shopDoor * saturate((0.27 - gy) / fy + 0.5));
+			bars = max(bars, shopDoor * saturate((0.10 - min(gx - x0, x0 + winW - gx)) / fx + 0.5) * step(gy, 2.2));
+			mullion = inWin * lerp(0.08, bars, thin);
+		}
+	}
+	frame = saturate(frame + mullion) * glassK;
+	float reveal = inWin * glassK * (1.0 - smoothstep(0.0, wd1 ? 0.25 : 0.14, y1 - gy));
+	float2 cell = float2(shop ? shopBay : floor(along / bayW + 0.5), level);
 	float r = frac(sin(dot(cell + seed * 17.0, float2(12.9898, 78.233))) * 43758.5453);
 	// The pane itself has next to no diffuse colour: what it shows is the street's reflection
 	// (its specular) and the room behind it (emissive, below). One window in four is tinted.
 	float tinted = step(0.72, r);
 	float3 glass = lerp(float3(0.006, 0.007, 0.008), VC.rgb * 0.12, tinted * 0.55);
-	float pane = inWin * (1.0 - frame);
+	float pane = max(inWin * glassK - frame, 0.0);
+	if (!wd1) pane = inWin * (1.0 - frame);
 	col = lerp(stucco, glass, pane);
+	// Brick stands on end over a window (a soldier course, 203 mm), on brick buildings old and new (three in five: estimate).
+	if (wd2 && wallMat > 0.5 && wallMat < 1.5 && !shop && frac(seed * 41.3) < 0.6)
+	{
+		float2 hp = float2(x - x0 + 0.1, y - y1);
+		float on = saturate(hp.x / fx + 0.5) * saturate((winW + 0.2 - hp.x) / fx + 0.5) * saturate(hp.y / fy + 0.5) * saturate((0.203 - hp.y) / fy + 0.5) * keepWin * (1.0 - inWin) * saturate(1.5 - fm / 0.1);
+		FWD wj;
+		float jo = max(wj.Joint(hp.x, 0.0677, 0.0095, fx), wj.Joint(hp.y - 0.203, 0.203, 0.0095, fy));
+		float lot = frac(sin(floor(hp.x / 0.0677 + 0.5) * 12.9898 + seed * 91.0) * 43758.5453) * 2.0 - 1.0;
+		float3 brick = VC.rgb * 0.9 * (1.0 + 0.16 * lot * saturate(1.5 - fx / 0.034));
+		col = lerp(col, lerp(brick, lerp(brick, float3(0.36, 0.35, 0.33), 0.65), jo), on);
+	}
 	// Dry runoff marks trace the ends of real sills. Their width, reach and strength are
 	// art estimates and vary by bay. Filter the narrow marks before they fall below a pixel.
 	float below = y0 - y;
@@ -2056,14 +2209,21 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 	float distanceToRun = min(leftRun, rightRun);
 	float across = 1.0 - smoothstep(0.0, width + fx, distanceToRun);
 	float under = saturate(below / fy + 0.5) * (1.0 - smoothstep(0.0, 1.0, drainage));
-	float strength = lerp(0.12, 0.34, age) * lerp(0.2, 1.0, frac(r * 5.3)) * (1.0 - BrushOn);
+	float strength = lerp(0.12, 0.34, age) * lerp(0.2, 1.0, frac(r * 5.3)) * max(1.0 - BrushOn, wd1 ? 0.5 : 0.0);
 	float streak = across * under * strength * keepWin * (1.0 - inWin) * saturate(width / fx);
 	col *= 1.0 - streak;
+	// And a soft grey apron under the whole sill, where the rain drips off it (3-12 % by age and material: estimate).
+	if (wd1 && !shop)
+	{
+		float apron = saturate((min(x - x0, x0 + winW - x) + 0.1) / 0.12) * saturate(below / fy + 0.5) * (1.0 - smoothstep(0.0, lerp(0.5, 1.1, frac(r * 3.1)), below));
+		col *= 1.0 - apron * keepWin * lerp(0.05, 0.22, age) * lerp(0.4, 1.0, frac(r * 6.7)) * saturate(stainK * 1.5);
+	}
 )HLSL") TEXT(R"HLSL(
 	// What hangs on a plain wall: a bay left without a window at street level may hold a steel service door, an
 	// electric meter with its conduit, or a louvred vent (the share and sizes are estimates; a door is 0.91 x
 	// 2.03 m, the usual US hollow-metal size). Flat paint with a drawn shadow line: free next to real parts.
-	if (roleF > 0.005 && !shop && level < 0.5 && keepWin < 0.5 && vertical > 0.5 && h > 0.0)
+	// (Role code 10, no windows and "pairs": a foot of wall the ground climbs, which has none of these.)
+	if (roleF > 0.005 && abs(floor(roleF * 48.0) - 10.0) > 0.5 && !shop && level < 0.5 && keepWin < 0.5 && vertical > 0.5 && h > 0.0)
 	{
 		float wbay = floor(along / bayW + 0.5);
 		float pick = sc.Hash(float2(wbay, buildingKey), 57.0, 0.0), tone = sc.Hash(float2(wbay, buildingKey), 58.0, 0.0);
@@ -2100,8 +2260,19 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 	}
 	// Frames: pale on a pale wall, a dark bronze on a dark one (white frames on brick read as a
 	// glowing grid by day).
-	col = lerp(col, lerp(float3(0.26, 0.25, 0.23), float3(0.75, 0.75, 0.72), saturate(dot(VC.rgb, W) * 2.5)), frame);
-	col *= 1.0 - 0.45 * reveal * (1.0 - frame);
+	float3 frameC = lerp(float3(0.26, 0.25, 0.23), float3(0.75, 0.75, 0.72), saturate(dot(VC.rgb, W) * 2.5));
+	// A shop's frames are aluminium, dark bronze or bare, whatever the wall (half and half: estimate).
+	if (wd2 && shop) frameC = frac(seed * 37.9) < 0.5 ? float3(0.045, 0.038, 0.032) : float3(0.42, 0.42, 0.41);
+	frameC *= wdFrame;
+	col = lerp(col, frameC, frame);
+	col *= 1.0 - 0.45 * reveal * (wd1 ? 0.7 : 1.0 - frame);
+	// The posts between a shop's door and its side panes, and then the opening's own sides.
+	if (wdShop && winW < 2.0)
+	{
+		float post = saturate((0.60 + 0.5 * fx - abs(abs(x - 0.5 * bayW) - 0.6) - 0.55) / fx) * saturate(0.1 / fx) * saturate((y1 - y) / fy + 0.5) * keepWin * (1.0 - inWin);
+		col = lerp(col, frameC, post);
+	}
+	col = lerp(col, wallMat > 1.5 && wallMat < 2.5 && !shop ? sideC * 0.4 + frameC * 0.5 : sideC, wdSide);
 	// A narrow sill and its contact shadow. Filter against the same pixel footprint
 	// as the pane and fade out before the trim becomes subpixel (art estimates).
 	float sillSpan = saturate((min(x - x0, x0 + winW - x) + 0.08) / fx + 0.5) * keepWin * thin;
@@ -2113,7 +2284,7 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 	float lit = shop ? step(r, 0.72) : step(r, 0.36);
 	rough = lerp(rough, 0.95, pane * lit * Lights); // a lit room shows its light, not a noisy mirror
 
-	rPane = pane; rx = x; ry = y; rBay = bayW; rX0 = x0; rW = winW; rY0 = y0; rY1 = y1;
+	rPane = pane; rx = gx; ry = gy; rBay = bayW; rX0 = x0; rW = winW; rY0 = y0; rY1 = y1;
 	rR = r; rLit = lit; rTint = tinted; rFy = fy; rShop = shop;
 	// Art Deco street fronts at night: coloured uplights at the foot of the facade, one
 	// every 3.6 m, washing the stucco (about 310 lux at the base, falling off upward), on
@@ -2131,7 +2302,6 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 	}
 }
 )HLSL");
-		// One literal may hold 65,535 bytes (C2026), so the wall shader is two, joined where the node is made.
 		const TCHAR* BuildingCodeRest = TEXT(R"HLSL(
 else if (kind < 1.5) { col *= lerp(0.78, 1.0, smoothstep(0.0, 1.2, h)); rough = 0.86; }
 else if (kind < 2.5) { col = layOn > 0.5 ? stucco * lerp(1.0, grain, 0.25) : VC.rgb * lerp(1.0, grain, 0.35); rough = 0.93; }
@@ -2266,9 +2436,20 @@ if (rPane > 0.0)
 	if (RoomsOn > 0.5 && rShop)
 	{
 		// A shop runs behind several panes: 6.5 m wide (estimate), not a closet behind each pane.
-		float unit = floor(along / 6.5);
-		rBay = 6.5;
-		rx = along - unit * rBay;
+		float unit;
+		if (WallDepth > 1.5 && kind > 10.5 && UV2.x > 1.8)
+		{
+			// With depth, two of the front's bays: its walls stand behind the piers and it has one door.
+			unit = floor((along + UV2.x) / (2.0 * rBay));
+			rx += along + UV2.x - frac((along + UV2.x) / rBay) * rBay - unit * 2.0 * rBay;
+			rBay *= 2.0;
+		}
+		else
+		{
+			unit = floor(along / 6.5);
+			rBay = 6.5;
+			rx = along - unit * rBay;
+		}
 		rR = frac(sin(dot(float2(unit, seed * 17.0), float2(12.9898, 78.233))) * 43758.5453);
 		// The whole shop is lit or closed, not pane by pane, and its glass goes with it.
 		rLit = step(rR, 0.8);
@@ -2357,6 +2538,7 @@ if (rPane > 0.0)
 		float dayL = (rShop ? 2400.0 : 1100.0) * lerp(0.7, 1.25, r2) * lerp(1.0, 0.7, hit.z / deep) * Day;
 		room = ph * ((1.0 - Lights) * dayL + lamp * lampTint * 0.45);
 	}
+	room *= lerp(0.75, 1.0, wdLit);
 	// Blinds or curtains just inside the glass (homes and offices, not shops).
 	float u = (rx - rX0) / rW, v = (ry - rY0) / (rY1 - rY0);
 	float cover = 0.0;
@@ -2377,7 +2559,7 @@ if (rPane > 0.0)
 			coverC *= 0.85 + 0.15 * sin(u * 70.0);
 		}
 	}
-	float3 coverLum = coverC * ((1.0 - Lights) * 6000.0 * Day + lamp * 0.6 * lampTint) / 3.14159;
+	float3 coverLum = coverC * ((1.0 - Lights) * 6000.0 * Day * lerp(0.4, 1.0, wdLit) + lamp * 0.6 * lampTint) / 3.14159;
 	room = lerp(room, coverLum, cover);
 	// Clear glass passes about 85 %, the tinted panes a quarter.
 	emis += rPane * room * lerp(0.85, 0.25, rTint);
@@ -2416,6 +2598,7 @@ Emis = emis;
 		float3 Tc = normalize(cross(float3(0.0, 0.0, 1.0), normalize(VN)) + float3(1e-5, 1e-5, 0.0)) * cMirror;
 		nrm = normalize(nrm + Tc * cTilt);
 	}
+	nrm = normalize(lerp(nrm, wdN, wdSide)); // the side of an opening faces its own way
 	Nrm = nrm;
 	// Relief under a pixel becomes roughness (Tokuyoshi and Kaplanyan 2021, JCGT 10(2): sigma^2 1/(2 pi), kappa 0.18).
 	float3 nx = ddx(nrm), ny = ddy(nrm);
@@ -2670,6 +2853,7 @@ return col;
 			AddInput(Custom, TEXT("UV1"), TexCoord(Material, 1));
 			AddInput(Custom, TEXT("UV2"), TexCoord(Material, 2));
 			AddInput(Custom, TEXT("Wet"), ScalarParam(Material, TEXT("Wet"), 0.f));
+			AddInput(Custom, TEXT("BedSand"), ScalarParam(Material, TEXT("BedSand"), 0.f)); // OsdsRealWater: 1 on a sea coast
 			AddInput(Custom, TEXT("ShineOn"), ScalarParam(Material, TEXT("ShineOn"), FParse::Param(FCommandLine::Get(), TEXT("OsdsNoSurfaceShine")) ? 0.f : 1.f));
 			AddInput(Custom, TEXT("TransitionBlend"), ScalarParam(Material, TEXT("TransitionBlend"), FParse::Param(FCommandLine::Get(), TEXT("OsdsNoTransitions")) ? 0.f : 1.f));
 		}
@@ -2798,7 +2982,7 @@ return col;
 		case EOsdsTileLayer::Props:
 		case EOsdsTileLayer::Scenery:
 		{
-			Custom->Code = FString(SeamCode) + WearCode + BuildingCode + BuildingCodeRest;
+			Custom->Code = FString(SeamCode) + WearCode + WallDepthCode + BuildingCode + BuildingCodeWindows + BuildingCodeRest;
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Metal")), CMOT_Float1 });
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Emis")), CMOT_Float3 });
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Spec")), CMOT_Float1 });
@@ -2817,6 +3001,7 @@ return col;
 			AddInput(Custom, TEXT("Wear"), TextureParam(Material, TEXT("Wear"), DefaultTexture));
 			AddInput(Custom, TEXT("WearOn"), ScalarParam(Material, TEXT("WearOn"), 0.f));
 			AddInput(Custom, TEXT("StainMode"), ScalarParam(Material, TEXT("StainMode"), 1.f)); // osds.World.WallStain
+			AddInput(Custom, TEXT("WallDepth"), ScalarParam(Material, TEXT("WallDepth"), 0.f)); // osds.World.WallDepth: 0, 1 or 2
 			AddInput(Custom, TEXT("BrushOn"), ScalarParam(Material, TEXT("BrushWallsOn"), 0.f)); // osds.Brush.Walls: the sill streaks step aside
 			AddInput(Custom, TEXT("UV0"), TexCoord(Material, 0));
 			AddInput(Custom, TEXT("UV1"), TexCoord(Material, 1));
@@ -2879,19 +3064,30 @@ return col;
 				Sway->OutputType = CMOT_Float3;
 				Sway->Inputs.Reset();
 				Sway->Description = TEXT("OSDS wind sway");
-				Sway->Code = TEXT(R"HLSL(
+				// With osds.World.Wind the gusts are the trees' (OsdsWind) and the leaflets' beat is steady: with the wind in it,
+				// a change of weather threw every leaflet.
+				Sway->Code = OsdsWind::GustCode() + TEXT(R"HLSL(
 float s = saturate(UV0.x);
+if (Now.w > 0.5)
+{
+	float ph = dot(OriginWS.xy, float2(0.0013, 0.0017));
+	float b = min(1.1 * Now.z * Now.z, 160.0) * s * s * (0.3 + 0.7 * g + 0.1 * sin(T * 1.7 + ph));
+	float f = sin(T * 8.0 + s * 9.0 + ph * 7.0) * min(0.8 * Now.z, 12.0) * s;
+	return float3(Now.xy * b, -0.25 * b + f);
+}
 float v = max(WindMs, 0.0);
 float2 dir = WindDir.xy;
-float phase = dot(WP.xy, float2(0.0013, 0.0017));
-float gust = 0.65 + 0.35 * sin(Time * 1.7 + phase) * sin(Time * 0.37 + phase * 0.5);
+float phase = dot(OriginWS.xy, float2(0.0013, 0.0017));
+float gust = 0.65 + 0.35 * sin(T * 1.7 + phase) * sin(T * 0.37 + phase * 0.5);
 float bend = min(1.1 * v * v, 160.0) * s * s * gust;
-float flutter = sin(Time * (6.0 + 0.4 * v) + s * 9.0 + phase * 7.0) * min(0.8 * v, 12.0) * s;
+float flutter = sin(T * (6.0 + 0.4 * v) + s * 9.0 + phase * 7.0) * min(0.8 * v, 12.0) * s;
 return float3(dir * bend, -0.25 * bend + flutter);
 )HLSL");
 				AddInput(Sway, TEXT("UV0"), TexCoord(Material, 0));
-				AddInput(Sway, TEXT("WP"), AddExpression<UMaterialExpressionWorldPosition>(Material));
-				AddInput(Sway, TEXT("Time"), AddExpression<UMaterialExpressionTime>(Material));
+				AddInput(Sway, TEXT("OriginWS"), AddExpression<UMaterialExpressionWorldPosition>(Material)); // the vertex, as before
+				AddInput(Sway, TEXT("T"), AddExpression<UMaterialExpressionTime>(Material));
+				AddInput(Sway, TEXT("Now"), VectorParam(Material, TEXT("WindNow"), FLinearColor::Transparent), 5);
+				AddInput(Sway, TEXT("Field"), VectorParam(Material, TEXT("WindField"), FLinearColor::Transparent), 5);
 				AddInput(Sway, TEXT("WindMs"), ScalarParam(Material, TEXT("WindMs"), 0.f));
 				AddInput(Sway, TEXT("WindDir"), VectorParam(Material, TEXT("WindDir"), FLinearColor(1.f, 0.f, 0.f, 0.f)));
 				Sway->RebuildOutputs();
@@ -3098,26 +3294,23 @@ void UOsdsWorldResources::Initialise()
 		UOsdsTyreMarks::GetMaterial();
 		UOsdsTyreEffects::GetMaterial();
 		OsdsRain::GetMaterial();
+		OsdsOvercast::GetMaterial();
 		FOsdsDunk::GetMaterial();
 		FOsdsDriveHud::LinePaintMaterial();
 		OsdsThin::Warm();
+		OsdsRealWater::Warm();
 		UE_LOG(LogOsdsWorldResources, Display, TEXT("Drive materials ready in %.0f ms"), (FPlatformTime::Seconds() - WarmStart) * 1000.0);
 	}
 }
 
 namespace OsdsWorldMaterials
 {
-	UStaticMesh* BuildRuntimeLods(const FName Name, const TArray<FOsdsMeshData>& Lods)
+	void DescribeLods(const TArray<FOsdsMeshData>& Lods, TArray<TUniquePtr<FMeshDescription>>& Out)
 	{
-		UStaticMesh* Mesh = NewObject<UStaticMesh>(GetTransientPackage(), MakeUniqueObjectName(GetTransientPackage(), UStaticMesh::StaticClass(), Name), RF_Transient);
 		const FName Slot(TEXT("Slot0"));
-		Mesh->GetStaticMaterials().Add_GetRef(FStaticMaterial(UMaterial::GetDefaultMaterial(MD_Surface), Slot)).UVChannelData = FMeshUVChannelInfo(1.f);
-		Mesh->bSupportRayTracing = false;
-		TArray<TUniquePtr<FMeshDescription>> Owned;
-		TArray<const FMeshDescription*> Descriptions;
 		for (const FOsdsMeshData& Part : Lods)
 		{
-			FMeshDescription& Description = *Owned.Add_GetRef(MakeUnique<FMeshDescription>());
+			FMeshDescription& Description = *Out.Add_GetRef(MakeUnique<FMeshDescription>());
 			FStaticMeshAttributes Attributes(Description);
 			Attributes.Register();
 			TVertexAttributesRef<FVector3f> Positions = Attributes.GetVertexPositions();
@@ -3149,8 +3342,23 @@ namespace OsdsWorldMaterials
 			}
 			FStaticMeshOperations::ComputeTriangleTangentsAndNormals(Description);
 			FStaticMeshOperations::ComputeTangentsAndNormals(Description, EComputeNTBsFlags::Tangents | EComputeNTBsFlags::WeightedNTBs);
-			Descriptions.Add(&Description);
 		}
+	}
+
+	UStaticMesh* BuildRuntimeLods(const FName Name, const TArray<FOsdsMeshData>& Lods)
+	{
+		TArray<TUniquePtr<FMeshDescription>> Described;
+		DescribeLods(Lods, Described);
+		return BuildRuntimeLods(Name, Described);
+	}
+
+	UStaticMesh* BuildRuntimeLods(const FName Name, const TArray<TUniquePtr<FMeshDescription>>& Lods)
+	{
+		UStaticMesh* Mesh = NewObject<UStaticMesh>(GetTransientPackage(), MakeUniqueObjectName(GetTransientPackage(), UStaticMesh::StaticClass(), Name), RF_Transient);
+		Mesh->GetStaticMaterials().Add_GetRef(FStaticMaterial(UMaterial::GetDefaultMaterial(MD_Surface), FName(TEXT("Slot0")))).UVChannelData = FMeshUVChannelInfo(1.f);
+		Mesh->bSupportRayTracing = false;
+		TArray<const FMeshDescription*> Descriptions;
+		for (const TUniquePtr<FMeshDescription>& L : Lods) Descriptions.Add(L.Get());
 		UStaticMesh::FBuildMeshDescriptionsParams Params;
 		Params.bMarkPackageDirty = false;
 		Params.bUseHashAsGuid = true;
@@ -3306,6 +3514,9 @@ void UOsdsWorldResources::BuildPalmMeshes()
 	PalmBarkMaterial = UMaterialInstanceDynamic::Create(GetLayerMaterial(EOsdsTileLayer::Props), this);
 	PalmBarkMaterial->SetTextureParameterValue(TEXT("Grain"), AsphaltTexture);
 	PalmBarkMaterial->SetVectorParameterValue(TEXT("GrainMean"), AsphaltMean);
+	UMaterialInterface* Foliage = GetLayerMaterial(EOsdsTileLayer::Foliage);
+	PalmFrondMaterial = Foliage ? UMaterialInstanceDynamic::Create(Foliage, this) : nullptr;
+	OsdsWind::Follow(PalmFrondMaterial); // the same gusts as the trees and the grass
 	PalmMeshes.Reset();
 	for (int32 Variant = 0; Variant < OsdsTileDetail::PalmVariants; ++Variant)
 	{
@@ -3325,7 +3536,7 @@ void UOsdsWorldResources::BuildPalmMeshes()
 			Slots.SetNum(2);
 		}
 		Slots[0].MaterialInterface = PalmBarkMaterial;
-		Slots[1].MaterialInterface = GetLayerMaterial(EOsdsTileLayer::Foliage);
+		Slots[1].MaterialInterface = PalmFrondMaterial;
 		// Collision: the bole and the lower trunk (the fronds are well above a car).
 		Mesh->CreateBodySetup();
 		if (UBodySetup* Body = Mesh->GetBodySetup())
@@ -3345,6 +3556,64 @@ UMaterialInterface* UOsdsWorldResources::GetLayerMaterial(EOsdsTileLayer Layer) 
 {
 	const int32 Index = static_cast<int32>(Layer);
 	return LayerMaterials.IsValidIndex(Index) ? LayerMaterials[Index].Get() : nullptr;
+}
+
+void UOsdsWorldResources::AddLayerInstance(EOsdsTileLayer Layer, UMaterialInstanceDynamic* Instance)
+{
+	const int32 Index = static_cast<int32>(Layer);
+	if (!Instance || Index < 0 || Index >= static_cast<int32>(EOsdsTileLayer::Count)) return;
+	TArray<TWeakObjectPtr<UMaterialInstanceDynamic>>& List = LayerInstances[Index];
+	// The tiles that left: their instances go from the list here, so it stays as long as the loaded tiles need.
+	List.RemoveAllSwap([](const TWeakObjectPtr<UMaterialInstanceDynamic>& M) { return !M.IsValid(); });
+	List.AddUnique(Instance);
+	ApplySurfaceWeather(SurfaceWeather, Layer, *Instance);
+}
+
+void UOsdsWorldResources::ForEachLayerInstance(EOsdsTileLayer Layer, TFunctionRef<void(UMaterialInstanceDynamic&)> Do)
+{
+	const int32 Index = static_cast<int32>(Layer);
+	if (Index < 0 || Index >= static_cast<int32>(EOsdsTileLayer::Count)) return;
+	for (const TWeakObjectPtr<UMaterialInstanceDynamic>& M : LayerInstances[Index])
+	{
+		if (UMaterialInstanceDynamic* Instance = M.Get()) Do(*Instance);
+	}
+}
+
+bool UOsdsWorldResources::ApplySurfaceWeather(const FOsdsSurfaceWeather& Weather, EOsdsTileLayer Layer, UMaterialInstanceDynamic& Instance)
+{
+	switch (Layer)
+	{
+	// Kerbs, gutters, walks and the road paint get as wet as the asphalt they sit in; the walls, earth and grass take the same rain.
+	case EOsdsTileLayer::Asphalt:
+	case EOsdsTileLayer::Building:
+	case EOsdsTileLayer::Concrete:
+	case EOsdsTileLayer::Paint:
+	case EOsdsTileLayer::Terrain:
+		if (!Weather.Wet.IsSet()) return false;
+		Instance.SetScalarParameterValue(TEXT("Wet"), *Weather.Wet);
+		return true;
+	case EOsdsTileLayer::Water:
+		if (!Weather.Sea.IsSet()) return false;
+		Instance.SetScalarParameterValue(TEXT("SeaLevelCm"), Weather.Sea->LevelCm);
+		Instance.SetScalarParameterValue(TEXT("WaveScale"), Weather.Sea->WaveScale);
+		Instance.SetVectorParameterValue(TEXT("WaveDir"), Weather.Sea->WaveDir);
+		return true;
+	default:
+		return false;
+	}
+}
+
+int32 UOsdsWorldResources::SetSurfaceWeather(const FOsdsSurfaceWeather& Weather)
+{
+	if (Weather == SurfaceWeather) return 0;
+	SurfaceWeather = Weather;
+	int32 Written = 0;
+	for (int32 Index = 0; Index < static_cast<int32>(EOsdsTileLayer::Count); ++Index)
+	{
+		const EOsdsTileLayer Layer = static_cast<EOsdsTileLayer>(Index);
+		ForEachLayerInstance(Layer, [&](UMaterialInstanceDynamic& M) { Written += ApplySurfaceWeather(Weather, Layer, M) ? 1 : 0; });
+	}
+	return Written;
 }
 
 UTexture2D* UOsdsWorldResources::FindAerial(const FString& Key) const

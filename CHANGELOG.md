@@ -2,6 +2,25 @@
 
 The short version of each release, newest first. Every release has full notes in [docs/release/notes/](docs/release/notes/). OSDS was called SimCruise up to 2.0.3 and Sunday Driver up to 1.0.8 ([history](docs/history.md)).
 
+## 4.4.0 (2026-12-23)
+
+**Our own first car, water you can see into, and a country that moves.**
+
+- **Carbon Coupe:** the first car we build ourselves, with a full interior.
+- **Water and weather:** real water with waves and foam, rain and wipers on the windshield, haze and mist, and mirrors that match a grey day.
+- **Your time of day:** a drive starts at the time on your PC, in today's season. Settings has any other hour.
+- **Life beside the road:** trees that keep their shape and move in the wind, cows and dogs that see your car, fenced yards, and 40 nature sounds made from US National Park Service recordings.
+- **Roads and buildings:** bridges that go over, raised medians, changes for fewer steps in the ground, and windows with depth.
+- **Racing:** choose the laps in every race, seasons with a points table, races that run to the end, steadier rivals and floodlit night ovals.
+- **Starting and updating:** a new loading screen, the road ahead first, and updates from the game's own menu.
+- **Your car:** tall vehicles you add stand on their wheels, with thanks to the player who reported it. More USB wheels, pedals and shifters.
+
+**Known issues** — 4.4 was tested less than usual, and we have no full speed table for it. The picture can still freeze for a moment, up to 2.5 seconds in our last test drives. People on the sidewalks are off by default.
+
+On 4.3 or older? Download 4.4 by hand once. From 4.4 on, the game can update itself.
+
+[Full notes](docs/release/notes/4.4.0.md)
+
 ## 4.3.0 (2026-12-22)
 
 **One clean road surface, rivals that race you, and busier streets.**

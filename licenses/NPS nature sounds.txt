@@ -1,0 +1,37 @@
+Nature sounds: National Park Service recordings (US public domain), cut, cleaned and looped for OSDS.
+Green tree frogs: NPS / Theresa Thom.
+The National Park Service does not endorse OSDS.
+Pages: https://www.nps.gov/yell/learn/photosmultimedia/soundlibrary.htm and https://www.nps.gov/subjects/sound/gallery.htm
+
+RIGHTS STATEMENTS, copied from the pages on 2026-12-23
+Yellowstone sound library, https://www.nps.gov/yell/learn/photosmultimedia/soundlibrary.htm :
+  "The files available here were recorded in the park and are in the public domain. They may be downloaded
+  and used without limitation; however, please credit the "National Park Service" where appropriate."
+Natural Sounds gallery, https://www.nps.gov/subjects/sound/gallery.htm (page last updated September 3, 2025):
+  "The files are in the public domain and may be downloaded. Enjoy, and please give the appropriate credit."
+The files whose names start with "yell-" are on pages of the Yellowstone library; the others are from the gallery.
+
+CHANGES
+Stream, ocean and rain hold code-made noise shaped after the recordings.
+Changes to each file: manifest.json.
+
+A songbird's trill out of the dawn chorus: https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLDawnChorus.mp3
+American robin, Yellowstone: https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLAMRO20160506SM3.mp3
+Canada geese, Yellowstone: https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLCAGE20160914T04ms.mp3
+Chorus frogs, Yellowstone: https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-ChorusFrogs.mp3
+Coyotes, Yellowstone: https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLCoyotes150315.mp3
+Cricket: https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-Cricket.mp3
+Dawn chorus, Yellowstone: https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLDawnChorus.mp3
+Grasshopper in flight, Yosemite: https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-GrasshopperYOSE.mp3
+Green tree frogs, Everglades: https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-GreenTreeFrogEvergladesNP.mp3
+Gull: https://www.nps.gov/nps-audiovideo/audiovideo/588a7add-3839-4eb9-86f1-66cfd867224a.mp3
+Ocean, Olympic National Park: https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-OceanOlympicNP.mp3
+Rain, Devils Postpile: https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-RainDEPO.mp3
+Raven, Black Sand Basin, Yellowstone: https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-RavenBlackSandBasin.mp3
+Red-winged blackbird, Yellowstone: https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLredwingedblackbird20150427.mp3
+Steady rain, from a thunderstorm at Yellowstone: https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-Thunderandbirds140704.mp3
+Stream, Muir Woods: https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-StreamMUWO.mp3
+Thunder, Yellowstone: https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-Thunderandbirds140704.mp3
+Thunder: https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-Thunder.mp3
+Western meadowlark, Yellowstone: https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLWEME20150425ms.mp3
+Wind in pine trees, Lower Geyser Basin, Yellowstone: https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-040201LowerGeyserBasinWindInTreesBinaural01011.mp3

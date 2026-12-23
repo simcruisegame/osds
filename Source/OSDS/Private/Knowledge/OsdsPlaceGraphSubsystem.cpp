@@ -4,6 +4,8 @@
 
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
+#include "Environment/OsdsEnvironment.h"
+#include "Environment/OsdsEnvironmentSubsystem.h"
 #include "Async/Async.h"
 #include "Misc/ScopeExit.h"
 #include "GenericPlatform/GenericPlatformHttp.h"
@@ -33,6 +35,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/ScopeLock.h"
 #include "World/OsdsGeo.h"
+#include "World/OsdsHitch.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTracks.h"
 #include "World/OsdsWorldStreamer.h"
@@ -215,6 +218,7 @@ bool UOsdsPlaceGraphSubsystem::ObserverLonLat(double& OutLat, double& OutLon) co
 
 void UOsdsPlaceGraphSubsystem::Tick(float DeltaTime)
 {
+	OSDS_HITCH_SCOPE("tick: place graph");
 	const double Now = FPlatformTime::Seconds();
 	ON_SCOPE_EXIT { SlowestTickMs = FMath::Max(SlowestTickMs, (FPlatformTime::Seconds() - Now) * 1000.0); };
 	if (Now >= NextLive)
@@ -261,13 +265,17 @@ void UOsdsPlaceGraphSubsystem::UpdateLiveFacts()
 	{
 		const FString When = W.TimeUtc.ToIso8601();
 		const FString Src = FString::Printf(TEXT("Open-Meteo %s"), *When);
-		Set(TEXT("live:day"), W.bIsDay, 1.0f, Src);
-		Set(TEXT("live:night"), !W.bIsDay, 1.0f, Src);
+		// Day or night in the drive: its clock need not be the place's own (Settings > Time of day).
+		bool bDay = W.bIsDay;
+		const UOsdsEnvironmentSubsystem* EnvSubsystem = UOsdsEnvironmentSubsystem::Get(GetWorld());
+		if (const AOsdsEnvironment* Env = EnvSubsystem ? EnvSubsystem->GetEnvironment() : nullptr) bDay = Env->GetSunPosition().ApparentElevationDeg > 0.0;
+		Set(TEXT("live:day"), bDay, 1.0f, TEXT("the sun of the drive"));
+		Set(TEXT("live:night"), !bDay, 1.0f, TEXT("the sun of the drive"));
 		const bool bRain = FOsdsLiveData::IsRainCode(W.WmoCode) || W.PrecipitationMm > 0.1f;
 		Set(TEXT("live:rain"), bRain, 1.0f, FString::Printf(TEXT("%s: %s, %.1f mm"), *Src, *FOsdsLiveData::DescribeWmo(W.WmoCode), W.PrecipitationMm));
 		Set(TEXT("live:fog"), FOsdsLiveData::IsFogCode(W.WmoCode) || (W.VisibilityM > 0.0f && W.VisibilityM < 1000.0f), 1.0f,
 			FString::Printf(TEXT("%s: visibility %.0f m"), *Src, W.VisibilityM));
-		Set(TEXT("live:sunny"), W.bIsDay && W.CloudCover < 0.4f, 1.0f - W.CloudCover, FString::Printf(TEXT("%s: cloud %.0f%%"), *Src, W.CloudCover * 100.0f));
+		Set(TEXT("live:sunny"), bDay && W.CloudCover < 0.4f, 1.0f - W.CloudCover, FString::Printf(TEXT("%s: cloud %.0f%%"), *Src, W.CloudCover * 100.0f));
 		Set(TEXT("live:overcast"), W.CloudCover > 0.8f, W.CloudCover, FString::Printf(TEXT("%s: cloud %.0f%%"), *Src, W.CloudCover * 100.0f));
 		Set(TEXT("live:hot"), W.TemperatureC >= 27.0f, FMath::Clamp((W.TemperatureC - 24.0f) / 6.0f, 0.0f, 1.0f), FString::Printf(TEXT("%s: %.1f C"), *Src, W.TemperatureC));
 		Set(TEXT("live:cold"), W.TemperatureC <= 5.0f, 1.0f, FString::Printf(TEXT("%s: %.1f C"), *Src, W.TemperatureC));

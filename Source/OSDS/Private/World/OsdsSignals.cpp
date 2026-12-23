@@ -8,6 +8,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionMultiply.h"
 #include "Materials/MaterialExpressionScalarParameter.h"
@@ -25,6 +26,9 @@
 #include "World/OsdsWorldTile.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsSignals, Log, All);
+
+static TAutoConsoleVariable<int32> CVarWarmSignals(TEXT("osds.Start.WarmSignals"), 1,
+	TEXT("1: the traffic signals' models load while the loading screen is up; 0: in the frame that places the car, as in 4.3. Read at the start of a place."));
 
 namespace
 {
@@ -405,6 +409,7 @@ void AOsdsSignals::UpdateLamps()
 
 void AOsdsSignals::Tick(float DeltaSeconds)
 {
+	OSDS_HITCH_SCOPE("tick: signals");
 	Super::Tick(DeltaSeconds);
 	Clock += DeltaSeconds;
 	AOsdsWorldStreamer* Stream = Streamer.Get();
@@ -421,6 +426,13 @@ void AOsdsSignals::Tick(float DeltaSeconds)
 			for (int32 i = 0; i < 7; ++i) Materials.Add(UMaterialInstanceDynamic::Create(BaseMaterial, this));
 			Materials[0]->SetVectorParameterValue(TEXT("Colour"), FLinearColor(0.02f, 0.022f, 0.02f));
 		}
+	}
+	// The masts are first built in the frame that places the car (there are no signals without one), and loaded five models
+	// and their pictures in it, which in the editor build also redraws the whole world (Chicago, 2026-12-22): now, while loading.
+	if (!bCarlaTried && FApp::CanEverRender() && CVarWarmSignals.GetValueOnGameThread() != 0)
+	{
+		OSDS_HITCH_SCOPE("signals: models");
+		HasCarlaParts();
 	}
 	UpdateLamps();
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();

@@ -20,8 +20,9 @@
   fails the run. So do a 95th percentile frame time over 33.3 ms, any frame over 100 ms from
   the moment the player can drive, and a missing photo scan (data\art\cc0). gpu-power.json in each
   drive's folder holds the enforced GPU power limit at the start and the end; a capped run is
-  marked "not comparable" in the report. Each finished pre-flight adds one row (commit, result, report) to the
-  PC-wide index %LOCALAPPDATA%\OSDS\preflight-index.csv, which scripts\playtest.ps1 reads.
+  marked "not comparable" in the report. The report also has the highest video memory of each drive and warns
+  when it is over the budget (6.7 GB on Ultra, 5.8 on High; scripts\GpuPower.ps1). The warning fails nothing.
+  Each finished pre-flight adds one row (commit, result, report) to the PC-wide index %LOCALAPPDATA%\OSDS\preflight-index.csv, which scripts\playtest.ps1 reads.
 
   Roads (scripts\preflight.ps1 -Roads ...):
     ocean-drive  Ocean Drive, Miami Beach (the bundled start, offline)
@@ -99,7 +100,7 @@ if ($GameExe) {
     if (-not (Test-Path $Editor)) { Write-Host "No Unreal Editor at $Editor (set -EngineDir or UE_ROOT)."; exit 2 }
     $Exe = $Editor
     $LaunchArgs = @(('"{0}"' -f $Project), '-game', '-log')
-    $GameBinary = Join-Path $Root 'Binaries\Win64\UnrealEditor-OSDS.dll'
+    $GameBinary = '' # each module's own library (Get-StaleBinary)
 }
 $Ffmpeg = (Get-Command ffmpeg -ErrorAction SilentlyContinue).Source
 if (-not $Ffmpeg) {
@@ -221,7 +222,7 @@ foreach ($Road in $Roads) {
     } else { $Expanded += $Road }
 }
 $Roads = $Expanded
-$CarNames = @{ 'nb2001_lowered' = 'Miata'; 'mustang65' = 'Mustang'; 'mini15s' = 'Mini'; 'porsche992' = 'Porsche 911' }
+$CarNames = @{ 'nb2001_lowered' = 'Miata'; 'mustang65' = 'Mustang'; 'mini15s' = 'Mini'; 'porsche992' = 'Porsche 911'; 'carboncoupe' = 'Carbon Coupe' }
 
 # A game run needs no platform SDK check: skip the start-up call to Unreal Build Tool,
 # which waits while another checkout builds.
@@ -265,6 +266,7 @@ function Invoke-PreflightDrive {
     }
     finally { $Power = Stop-GpuPowerLog $PowerLog; Exit-EditorLock }
     Write-Host "  $(Get-GpuPowerText $Power)"
+    Write-Host "  $((Get-GpuMemoryVerdict $Power $Graphics).text)"
     $CommandLine = ('"{0}" {1}' -f $Exe, ($GameArguments -join ' '))
     $Evidence = Save-ReviewEvidence -RunDir $Out -Root $Root -Log $Log -CommandLine $CommandLine -Started $Started -TimedOut $TimedOut -ExitCode $ExitCode
     $Line = if (Test-Path $Log) { Select-String -LiteralPath $Log -Pattern 'PREFLIGHT (PASS|FAIL) .*' | Select-Object -Last 1 }
@@ -390,6 +392,7 @@ foreach ($Road in $Roads) {
             Stats = $Stats; TimingStats = if ($Timing) { $Timing.Stats } else { $Stats }
             Power = if ($Timing) { $Timing.Power } else { $Visual.Power }
             Screen = if ($Timing) { $Timing.Screen } else { $Visual.Screen }
+            Memory = Get-GpuMemoryVerdict (@($Visual.Power) + @(if ($Timing) { $Timing.Power }) | Where-Object { $_ } | Sort-Object { [double]$_.memory_peak_mb } -Descending | Select-Object -First 1) $Graphics
             View = if ($Visual.View) { $Visual.View.Matches[0].Groups[1].Value } else { '-' }
             Video = "$Name.mp4"; Sheet = "$Name-sheet.png"; Review = "$Name/review.md"
         }
@@ -423,6 +426,10 @@ $Md += @('', '## GPU power', '')
 foreach ($R in $Rows) { if ($R.Power) { $Md += "- $($R.Road)-$($R.Car): $(Get-GpuPowerText $R.Power)" } }
 $Md += @('', '## Screen', '')
 foreach ($R in $Rows) { if ($R.Screen) { $Md += "- $($R.Road)-$($R.Car): $(Get-ScreenText $R.Screen)" } }
+# The most memory either drive of a run took; over the budget Windows moves memory out and the game freezes.
+$Md += @('', '## Video memory', '')
+foreach ($R in $Rows) { if ($R.Memory) { $Md += "- $($R.Road)-$($R.Car): $($R.Memory.text)" } }
+$MemoryOver = @($Rows | Where-Object { $_.Memory -and $_.Memory.verdict -eq 'over' })
 $ScreenHeld = @($Rows | Where-Object { $_.Screen -and $_.Screen.verdict -ne 'free' })
 $Untrusted = @($Rows | Where-Object { $_.Power -and $_.Power.verdict -ne 'full' })
 $Md += @('', 'Before this pre-flight counts as PASS, look at every run: the frames in <run>/review/ and the close-ups in <run>/review/crops/, then write a verdict for every TODO item and your name in each <run>/review.md, and run scripts\review-check.ps1 on this folder. Real game bugs go in docs/release/bugs.md with the run, the frame and a screenshot.')
@@ -463,6 +470,7 @@ if ($Verdict -eq 'PASS') { $Verdict = 'UNREVIEWED'; $Why = 'the game checks pass
 "$Stamp,$Commit,$Verdict,$($Rows.Count),$($Roads -join ' '),$($Cars -join ' '),$(Join-Path $RunDir 'report.md'),`"$($Why -replace '"', '""')`"" | Add-Content -Encoding utf8 $Index
 
 Write-Host "Report: $(Join-Path $RunDir 'report.md')"
+if ($MemoryOver.Count) { Write-Host "WARNING: VIDEO MEMORY OVER THE BUDGET: $(($MemoryOver | ForEach-Object { "$($_.Road)-$($_.Car)" }) -join ', ') (fails nothing; see the report)" }
 if ($Untrusted.Count) { Write-Host "SPEED NOT COMPARABLE (GPU power capped or not read): $(($Untrusted | ForEach-Object { "$($_.Road)-$($_.Car)" }) -join ', ')" }
 if ($ScreenHeld.Count) { Write-Host "SPEED NOT COMPARABLE (limited by the screen or the frame cap, or not known): $(($ScreenHeld | ForEach-Object { "$($_.Road)-$($_.Car)" }) -join ', ')" }
 if ($Failed.Count) { Write-Host "PRE-FLIGHT FAILED: $(($Failed | ForEach-Object { "$($_.Road)-$($_.Car)" }) -join ', ')"; exit 1 }

@@ -1,0 +1,13 @@
+{
+ "version": 1,
+ "about": "Small groups that tell a story, at most one in 64 m squares that win a lottery. weight: how often against the others. The first part leads; near_member stands by it.",
+ "sources": {},
+ "scenes": [
+  {"id": "cookout", "weight": 4, "min_back_m": 8, "needs": "-", "parts": ["model:yard_picnic_table@back_middle", "model:yard_grill@near_member", "model:yard_plastic_chair@near_member"], "source": "estimate"},
+  {"id": "patio", "weight": 4, "min_back_m": 5, "needs": "-", "parts": ["model:yard_table_set@against_back_wall", "model:yard_plastic_chair@near_member"], "source": "estimate"},
+  {"id": "dog_corner", "weight": 2, "min_back_m": 6, "needs": "fence", "parts": ["model:yard_doghouse@back_corner", "model:yard_dog@near_member"], "source": "estimate"},
+  {"id": "garden_corner", "weight": 2, "min_back_m": 6, "needs": "-", "parts": ["model:yard_barrel@back_corner", "model:yard_compost@near_member", "model:yard_watering_can@near_member"], "source": "estimate"},
+  {"id": "fire_circle", "weight": 3, "min_back_m": 8, "needs": "-", "parts": ["model:yard_fire_pit@back_middle", "model:yard_plastic_chair@near_member", "model:yard_plastic_chair@near_member"], "source": "estimate"},
+  {"id": "quiet_seat", "weight": 1, "min_back_m": 7, "needs": "-", "parts": ["model:yard_swing@back_middle", "model:yard_planter@near_member"], "source": "estimate"}
+ ]
+}

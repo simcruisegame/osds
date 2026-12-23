@@ -260,6 +260,15 @@ namespace OsdsGroundLots
 		return static_cast<double>(Sum) / (N * N);
 	}
 
+	void Greens(const TArray<FColor>& Photo, int32 PhotoSize, TArray<uint8>& OutGreen)
+	{
+		OutGreen.Reset();
+		TArray<FVector3f> Raw;
+		if (!Small(Photo, PhotoSize, Raw)) return;
+		OutGreen.SetNumUninitialized(N * N);
+		for (int32 i = 0; i < N * N; ++i) OutGreen[i] = IsGreen(Raw[i]);
+	}
+
 	void Paint(const TArray<uint8>& Lot, const FPlace& Place, TArray<FColor>& Mask)
 	{
 		if (Lot.Num() != N * N || Mask.Num() != N * N || Place.Mapped.Num() != N * N) return;

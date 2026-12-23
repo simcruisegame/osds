@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsDriveTest.h"
+#include "World/OsdsHitch.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -220,6 +221,7 @@ void AOsdsDriveTest::Finish()
 
 void AOsdsDriveTest::Tick(float DeltaSeconds)
 {
+	OSDS_HITCH_SCOPE("tick: drive test (tests only)");
 	Super::Tick(DeltaSeconds);
 	AOsdsPlayerController* Player = GetPlayer();
 	APawn* Pawn = Player ? Player->GetPawn() : nullptr;

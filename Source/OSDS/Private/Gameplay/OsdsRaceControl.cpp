@@ -262,6 +262,7 @@ void FOsdsRaceControl::BuildLineup(const TArray<int32>& Order, int32 Abreast, bo
 void FOsdsRaceControl::UpdateDropBack(const TArray<FOsdsRcCar>& Cars)
 {
 	DropBack.Reset();
+	DropBackInLane.Reset();
 	const int32 FrontSlot = Lineup.IndexOfByPredicate(
 		[&](const FOsdsRcSlot& Slot) { return Cars.IsValidIndex(Slot.Car) && !Cars[Slot.Car].IsInactive(); });
 	if (FrontSlot == INDEX_NONE) return;
@@ -283,6 +284,8 @@ void FOsdsRaceControl::UpdateDropBack(const TArray<FOsdsRcCar>& Cars)
 			if (Behind(Cj) < Behind(Ci) - PassMarginM && Behind(Ci) < 0.5 * LapM)
 			{
 				DropBack.Add(Cj);
+				if (Lineup[i].Lane != Lineup[j].Lane) continue;
+				DropBackInLane.Add(Cj);
 				break;
 			}
 		}
@@ -365,6 +368,7 @@ void FOsdsRaceControl::CallCaution(const TArray<FOsdsRcCar>& Cars, int32 Leader,
 	CalledAtLaps = LeaderLaps;
 	CalledAtS = StepAtS = ClockNow;
 	CauseCar = Cause;
+	NeutralWhy = bStageEnd ? FString(TEXT("The stage is over")) : Why;
 	++Cautions;
 	Zones.Reset();
 	Blue.Reset();
@@ -403,6 +407,7 @@ void FOsdsRaceControl::CallVsc(const TArray<FOsdsRcCar>& Cars, int32 Cause)
 	Step = EOsdsNeutralStep::Gather;
 	CalledAtS = StepAtS = ClockNow;
 	CauseCar = Cause;
+	NeutralWhy = Cause != INDEX_NONE ? HazardText(Cars, Cause) : FString();
 	++Cautions;
 	FrozenOrder = ScoreOrder(Cars);
 	Passed.Reset();
@@ -422,8 +427,24 @@ void FOsdsRaceControl::CallRed(const TArray<FOsdsRcCar>& Cars, int32 Leader)
 	Zones.Reset();
 	Blue.Reset();
 	// The order is the physical one at the red (INDYCAR 7.7.2.1; FIA B5.15.1 b; GCR 6.8): the line forms in it.
+	NeutralWhy.Reset();
 	FreezeOrder(Cars, Leader);
 	Tell(TEXT("Red flag. Slow down. Do not pass. Stop at the line."), EOsdsFlag::Red, EOsdsRaceMessage::Flag, -1, 7.f);
+}
+
+FString FOsdsRaceControl::GetNeutralText() const
+{
+	if (Neutral == EOsdsNeutral::None) return FString();
+	const FString Why = NeutralWhy.IsEmpty() ? FString() : NeutralWhy + TEXT(". ");
+	const FString Leads = bSafetyCarPeriod ? FString(TEXT("safety car")) : Rules.SafetyCarName;
+	if (Neutral == EOsdsNeutral::Red) return Step == EOsdsNeutralStep::Held ? TEXT("The race is stopped. It goes on in a moment.") : TEXT("The track is blocked. The race stops at the line.");
+	if (Neutral == EOsdsNeutral::Vsc) return Why + (Step == EOsdsNeutralStep::Ending ? TEXT("Green flag in a few seconds.") : TEXT("Everyone drives slowly until it is clear."));
+	if (bEndsUnderCaution) return FString::Printf(TEXT("The race ends behind the %s. Places stay as they are."), *Leads);
+	if (Step == EOsdsNeutralStep::LastLap) return TEXT("Green flag at the end of this lap.");
+	// The laps behind the car, then the one to the restart (OnLeaderCrossed); one more while lapped cars go past.
+	const int32 OneToGoAt = CalledAtLaps + 1 + (bResumeFromRed ? 0 : YellowLaps) + (Step == EOsdsNeutralStep::Unlap ? 1 : 0);
+	const int32 Left = FMath::Max(OneToGoAt + 1 - FMath::Max(LastLeaderLaps, CalledAtLaps), 1);
+	return Why + FString::Printf(TEXT("Green flag in about %d %s."), Left, Left == 1 ? TEXT("lap") : TEXT("laps"));
 }
 
 void FOsdsRaceControl::ForceNeutral(EOsdsNeutral Kind, bool bSafetyCar, const TArray<FOsdsRcCar>& Cars, int32 Cause)
@@ -548,6 +569,7 @@ void FOsdsRaceControl::Green(double Clock)
 	Step = EOsdsNeutralStep::Gather;
 	FrozenOrder.Reset();
 	DropBack.Reset();
+	DropBackInLane.Reset();
 	Passed.Reset();
 	FreePass = INDEX_NONE;
 	Unlapping.Reset();

@@ -6,8 +6,10 @@
 #include "Containers/Queue.h"
 #include "GameFramework/Actor.h"
 #include "World/OsdsGeo.h"
+#include "World/OsdsStartProgress.h"
 #include "World/OsdsStatePhotos.h"
 #include "World/OsdsTileManager.h"
+#include "World/OsdsTileTimes.h"
 #include "OsdsWorldStreamer.generated.h"
 
 class AOsdsWorldTile;
@@ -55,7 +57,8 @@ public:
 	bool IsBusy() const;
 
 	/**
-	 * All tiles within Radius of the tile holding WorldCm stand and their collision is in the physics scene. bWhole: with
+	 * All tiles within Radius of the tile holding WorldCm stand, their collision is in the physics scene and their fallback
+	 * slabs are gone. bWhole: with
 	 * their props, plants and signs too. A start always waits for whole tiles (bStartPending): nothing pops in after the
 	 * loading screen.
 	 */
@@ -103,11 +106,22 @@ public:
 	int32 NumHeldMissing() const;
 	int32 NumHeld() const { return Manager.GetHeld().Num(); }
 
+	/** The tiles a start at this place waits for (the ring round it and the held track, each counted once), and those that stand whole. */
+	void CountStartTiles(const FVector& WorldCm, int32 Radius, int32& OutReady, int32& OutTotal) const;
+	/** The same tiles, by how far each is (OsdsStartProgress), for the loading screen's steps. */
+	OsdsStartProgress::FCount CountStartStages(const FVector& WorldCm, int32 Radius) const;
+	/** Those tiles: the ring round the point and the held track. */
+	TSet<FIntPoint> StartTiles(const FVector& WorldCm, int32 Radius) const;
+	/** What the workers have told about this start's tiles (null with osds.Loading.Look 0). Kept after the car is placed. */
+	OsdsStartProgress::FBookPtr GetStartBook() const { return StartBook; }
+
 	/** Tiles of this drive (since StartAt) that failed to load or build: no network, no helper, a bad document. */
 	int32 NumTilesFailed() const { return TilesFailed; }
 
 	/** Tiles being fetched or built now. */
 	int32 NumTilesInFlight() const { return Manager.NumInFlight(); }
+	/** Whether a tile lies within Margin (tiles) of the way the car is about to drive. */
+	bool IsNearRoute(const FIntPoint& Tile, double Margin) const { return Manager.IsNearRoute(Tile, Margin); }
 
 	/**
 	 * Before the car is placed nothing else needs the CPU: up to StartConcurrentBuilds tiles
@@ -124,6 +138,8 @@ public:
 	/** The car is not placed yet (the loading screen is up): long steps cost no frame the player sees. */
 	bool IsStartPending() const { return bStartPending; }
 	static constexpr int32 StartConcurrentBuilds = 5;
+	/** The game thread's share of a frame for putting tiles in while a start waits (ms, osds.Start.InstallMs); 0: as in 4.3. */
+	static double StartInstallMs();
 
 	FOsdsWorldRebased OnRebased;
 
@@ -193,6 +209,8 @@ private:
 		int32 Photo16Size = 0;
 		/** When the worker finished it (FPlatformTime::Seconds), for the load-time mean. */
 		double FinishedAt = 0.0;
+		/** Where its time went so far, for the tile's log line. */
+		FOsdsTileTimes Times;
 	};
 	struct FInbox
 	{
@@ -212,6 +230,11 @@ private:
 	void UpdateFallbackGround(const FVector& FocusCm);
 	UPROPERTY(Transient)
 	TMap<FIntPoint, TObjectPtr<class UBoxComponent>> FallbackGround;
+	/**
+	 * The tile's own collision is all there is to stand on. A tile's collision can finish cooking between two streaming
+	 * steps, and its slab, at the neighbours' mean height and so maybe above the road, goes only in the next step.
+	 */
+	bool IsGroundReady(const FIntPoint& Tile) const;
 	/** -OsdsFailTiles=x_y,x_y: these tiles' loads fail (the fallback-ground test). */
 	TSet<FIntPoint> ForcedFailures;
 public:
@@ -244,7 +267,11 @@ private:
 	FVector2d PhotosWay = FVector2d::ZeroVector;
 	/** The tiles the car is about to cross and when: round the held track's lap, else along the road it is on and the line ahead. */
 	TArray<OsdsStatePhotos::FVisit> WayAhead(const FVector& Focus, const FVector2d& FocusTile, double SpeedMps, const FVector2d& Ahead) const;
+	/** The road under the car the way it drives, round its bends, as far as it is built (tile units, a point every 40 m); empty off the road. */
+	TArray<FVector2d> RoadAhead(const FVector& Focus, const FVector2d& Way, double LengthM) const;
+	double RoadAskedAt = 0.0;
 	FString HeldTrackId;
+	OsdsStartProgress::FBookPtr StartBook;
 	TSharedPtr<FOsdsAtlasClient, ESPMode::ThreadSafe> Atlas;
 	TSharedPtr<FInbox, ESPMode::ThreadSafe> Inbox;
 	/** A finished tile held back a frame while its aerial photograph was made. */

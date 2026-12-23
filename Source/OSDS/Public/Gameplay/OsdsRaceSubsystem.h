@@ -4,7 +4,9 @@
 
 #include "CoreMinimal.h"
 #include "Async/Future.h"
+#include "Gameplay/OsdsRaceCare.h"
 #include "Gameplay/OsdsRaceControl.h"
+#include "Gameplay/OsdsRaceDice.h"
 #include "Gameplay/OsdsRaceDriver.h"
 #include "Gameplay/OsdsRaceReset.h"
 #include "Gameplay/OsdsRaceRules.h"
@@ -14,6 +16,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "OsdsRaceSubsystem.generated.h"
 
+class AOsdsTrackLights;
 class AOsdsVehicle;
 class AOsdsWorldStreamer;
 class UPointLightComponent;
@@ -197,10 +200,23 @@ public:
 	static void SetChosenLaps(int32 InLaps);
 	/** What the chosen length comes to at a track for a car (laps or time, and the real race it is a share of). */
 	static FOsdsRaceLength LengthAt(const FOsdsTrack& Track, const FString& CarId);
+	/**
+	 * The length a race has when it starts now: the one rule for the menus and for StartRace. The laps the player chose for
+	 * this race (OsdsRaceLaps: a quick race's or a season race's by InQuickId, else the track's), else the race's own; at most
+	 * the full distance. osds.Race.Laps and osds.Race.Length set from the console or the command line win.
+	 * StockCar: for its planned lap where the real race runs to a time (may be null: that race stays one to a time).
+	 */
+	static FOsdsRaceLength LengthFor(const FOsdsTrack& Track, const FString& CarId, const FString& InQuickId, const FOsdsCarDefinition* StockCar);
+	/** The player chose these laps for this race: remembered for it alone. The other tracks, and the menus of 4.3 (osds.Race.LapsFirst 0), keep their length. */
+	static void SetLapsFor(const FString& AtTrackId, const FString& InQuickId, int32 InLaps);
+	/** This race's result goes into the season the player is in (it was the season's next race when it started). */
+	bool DoesCountForSeason() const { return SeasonRace != INDEX_NONE; }
 
 private:
 	/** The tests put cars on a small made-up lap and step the reset (OsdsRaceResetTests.cpp). */
 	friend struct FOsdsRaceResetTestAccess;
+	/** And in a queue after a red flag (OsdsRaceCareTests.cpp). */
+	friend struct FOsdsRaceCareTestAccess;
 
 	struct FRacer
 	{
@@ -226,6 +242,17 @@ private:
 		int32 Laps = -1;
 		/** Metres left of the line (+) and speed (m/s) this frame. */
 		double LateralM = 0.0, SpeedMps = 0.0;
+		/** How far its nose is off the track's way (cosine, 1 along it) and its speed over the ground, sliding too (m/s). */
+		double Facing = 1.0, TravelMps = 0.0;
+		/** It holds a place across the track, not beside the line (metres left of the centre): a formation, round a wreck, back from the grass. */
+		bool bHoldCentre = false;
+		double HoldCentreM = 0.0;
+		/** Seconds with another car on top of it or under it. */
+		double TangledS = 0.0;
+		/** Seconds far under the speed its place asks (< 0: just let go by an order; FOsdsRaceCare::StepSlow). */
+		double SlowS = 0.0;
+		/** It goes round a wreck or has stopped behind one, or is lost itself (told once in the log). */
+		bool bToldDodge = false, bToldSpin = false;
 		/** Running on along its plan, unseen (no ground loaded where it is). */
 		bool bVirtual = false;
 		double LastZCm = 0.0;
@@ -238,7 +265,7 @@ private:
 		/** The car it is running up to (its StartIndex): once that is behind, a pass (the log's count). */
 		int32 Chased = INDEX_NONE;
 		/** The wake it drives in and the push from the car behind (0..1), and its air from them (OsdsSlipstream.h). */
-		double WakeNow = 0.0, PushNow = 0.0;
+		double WakeNow = 0.0, PushNow = 0.0, SideNow = 0.0;
 		FOsdsAeroShare Air;
 		double LapStartS = 0.0, BestLapS = 0.0, FinishS = 0.0;
 		/** Track limits (the player's only: the race cars drive the line). */
@@ -249,6 +276,13 @@ private:
 		double SurfaceCheckedAt = -1.0;
 		bool bToldLastLap = false;
 		FOsdsRaceTrace Trace;
+		/** After its flag (osds.Race.CoolDown): seconds since (< 0 not yet), metres since, its speed at the flag, the speed it
+		 *  slows to, and how long it has waited to be out of sight. */
+		double CoolS = -1.0, CoolM = 0.0, CoolFromMps = 0.0, CoolMps = 0.0, HomeWaitS = 0.0;
+		/** It has left the track: no car any more, only its place in the results. */
+		bool bHome = false;
+		/** Its tank is being filled (osds.Race.Fuel). */
+		bool bFilling = false;
 		/** Where an unseen car's body waits. */
 		FTransform ParkTransform;
 	};
@@ -287,7 +321,25 @@ private:
 	/** The race's cars in order on the track from the leader (the most laps and metres) back. */
 	TArray<FRacer*> TrackOrder();
 	void TickRacing(float Dt);
+	/** After the flag: each finished car's speed, and the cars that are done with their lap leave (FOsdsCoolDown). */
+	void TickCoolDown(float Dt);
+	void SendHome(FRacer& R);
+	/** Fills up the cars that are nearly dry (FOsdsRaceFuel). */
+	void TickFuel(float Dt);
+	/** The car that leads the rows of a rolling start, or null. */
+	FRacer* RollLeader();
+	/** Watches the pace lap for a crash (FOsdsStartWatch), and the yellow and one more lap when there is one. */
+	void StepStartWatch(float Dt);
+	void WaveOffStart();
 	void DriveRacer(FRacer& R, float Dt);
+	/** Is this car one the others must go round (FOsdsRaceCare::IsTrouble), at its own place on the track. */
+	bool IsInTrouble(const FRacer& R) const;
+	/** The speed its place asks of a car (m/s): its plan, or its speed limit where that is less. */
+	double RefMps(const FRacer& R) const;
+	/** The field is in line behind the pace car: a rolling start, a caution, a red flag and its restart. */
+	bool IsInLine() const;
+	/** How long each car has been slow without an excuse, each frame before they drive. */
+	void UpdateSlowCars(float Dt);
 	void UpdateRacerPlace(FRacer& R);
 	/** The player's track limits this frame (after UpdateRacerPlace). */
 	void UpdateTrackLimits(FRacer& R, float Dt);
@@ -341,6 +393,10 @@ private:
 	/** The quick race's car has been given (once: a car that cannot load does not loop). */
 	bool bQuickCarGiven = false;
 	FString QuickId;
+	/** Which race of its season this one is, or INDEX_NONE when it counts for none. */
+	int32 SeasonRace = INDEX_NONE;
+	/** Puts the order so far into the season book, once the player has the flag; again when a car that finishes later changes it. */
+	void NoteSeasonResult();
 	/** The race cars against the player in this race. */
 	int32 FieldCars = 5;
 	int32 StuckResets = 0, OffResets = 0;
@@ -365,6 +421,8 @@ private:
 	bool bPaceOut = false;
 	/** The front row starts this far before the line (m), where the leader goes in the zone (m to the line), and when the green fell (Clock). */
 	double RollFromM = 0.0, LeaderGoAtM = 0.0, GreenAtS = -1.0;
+	/** All that this race leaves to chance (osds.Race.Seed; the RACE seed= line). */
+	FOsdsRaceDice RaceDice;
 	/** Race control, the restart's plan, the player's time stopped. */
 	FOsdsRaceControl Control;
 	FOsdsRaceLength Length;
@@ -379,6 +437,16 @@ private:
 	bool bRedStopped = false;
 	/** The rolling start's rule has been used (a rolling start or a restart): its passing rule applies. */
 	bool bRollUsed = false;
+	/** The pace lap: how long it has lasted (s), the watch for a crash, the rows formed again after one (StartIndex, the first
+	 *  first; empty: the grid's own), and the yellow shown until the pace car's lights go off. */
+	double PacingS = 0.0;
+	FOsdsStartWatch StartWatch;
+	TArray<int32> RollOrder;
+	bool bStartYellow = false;
+	/** The line of this restart has gone two by two. */
+	bool bLineFormed = false;
+	/** Seconds since the chequered flag came out, and since the tanks were looked at. */
+	double FlagForS = 0.0, FuelS = 0.0;
 	bool bJumpStart = false;
 	TArray<TPair<double, FString>> Board;
 	/** The pace car's lights went off for this start or restart (told once). */
@@ -400,4 +468,8 @@ private:
 	double GridPlayerZ = 0.0;
 	FDelegateHandle RebaseHandle;
 	TWeakObjectPtr<AOsdsWorldStreamer> BoundStreamer;
+	/** An oval's floodlights, for this race (osds.Race.TrackLights). The world owns them. */
+	TWeakObjectPtr<AOsdsTrackLights> TrackLights;
+	void MakeTrackLights();
+	void UpdateTrackLights();
 };

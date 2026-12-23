@@ -15,8 +15,13 @@ struct FOsdsTrack;
  */
 namespace OsdsRaceMenu
 {
-	/** The rows of the race set-up, the start first: from the start screen the grid is Down, A, A. */
-	enum class ESetupRow : uint8 { Start, Track, Cars, Drivers, Length, Laps, Count };
+	/** What the rows of the race set-up do. */
+	enum class ESetupRow : uint8 { Start, Laps, Track, Cars, Drivers, Length };
+	/** Its rows from the top. The start first: from the start screen the grid is Down, A, A. Then the laps, the first thing to
+	 *  choose. bLapsFirst false (osds.Race.LapsFirst 0): the rows of 4.3, a share of the full race and one's own laps below the drivers. */
+	OSDS_API TArray<ESetupRow> SetupRows(bool bLapsFirst);
+	/** Where a row is, or 0. */
+	OSDS_API int32 SetupRowAt(bool bLapsFirst, ESetupRow Row);
 
 	struct FSetup
 	{
@@ -24,8 +29,31 @@ namespace OsdsRaceMenu
 		int32 Cars = 5, Level = 3, Laps = 20;
 		/** The race's length ("20 laps · about 16 min"), the Length row's note and its value. */
 		FString RaceValue, LengthNote, LengthValue;
+		bool bLapsFirst = true;
 	};
 	OSDS_API TArray<SOsdsListMenu::FItem> SetupItems(const FSetup& Setup);
+
+	/** The Laps row of every race's menu. Value: OsdsRaceLaps::Text. */
+	OSDS_API SOsdsListMenu::FItem LapsItem(const FString& Note, const FString& Value);
+	/** The Laps row's note: the full distance and where the stages end. */
+	OSDS_API FString LapsNote(const FOsdsRaceLength& Length, int32 Full);
+	/** A quick race's rows: start, laps, drivers. */
+	enum class EQuickRow : uint8 { Start, Laps, Drivers, Count };
+	OSDS_API TArray<SOsdsListMenu::FItem> QuickItems(const FString& StartNote, int32 Level, const FString& LapsNote, const FString& LapsValue);
+
+	/** A season's rows: the next race (or the end of the season), its laps, the drivers, then the season itself. */
+	enum class ESeasonRow : uint8 { Race, Laps, Drivers, Restart, Others };
+	struct FSeason
+	{
+		/** "Race 2 of 6", "12 stock cars at Bristol, Tennessee"; empty title: the season is over. */
+		FString RaceTitle, RaceNote, LapsNote, LapsValue;
+		/** The points table, beside the rows. */
+		FString TableTitle, Table;
+		int32 Level = 3;
+		bool bBegun = false, bOthers = false;
+	};
+	OSDS_API TArray<ESeasonRow> SeasonRows(const FSeason& Season);
+	OSDS_API TArray<SOsdsListMenu::FItem> SeasonItems(const FSeason& Season);
 
 	/** "20 laps · about 16 min", or "45 min" for a race to a time. LapS: a planned lap (s), 0 not known. */
 	OSDS_API FString LengthText(const FOsdsRaceLength& Length, double LapS);
@@ -61,6 +89,6 @@ namespace OsdsRaceMenu
 	OSDS_API FString ChoicesHint(bool bPad);
 	/** Said once the player goes back to the drive: where the results are now. */
 	OSDS_API FString ClosedHint(bool bPad);
-	/** The three choices. Table: every car's result, shown beside them. */
-	OSDS_API TArray<SOsdsListMenu::FItem> ResultItems(const FString& TrackName, const FString& Table);
+	/** The three choices. Table: every car's result, shown beside them. bSeason: the race counted for a season, so the first choice goes on with it. */
+	OSDS_API TArray<SOsdsListMenu::FItem> ResultItems(const FString& TrackName, const FString& Table, bool bSeason = false);
 }

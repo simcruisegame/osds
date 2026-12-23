@@ -61,6 +61,19 @@ namespace OsdsTrackDetail
 	 *  most, m (0 to 6): its foot goes that much deeper. */
 	OSDS_API double FootDropM(const FVector2d& A, const FVector2d& B, double Za, double Zb, double HalfM, TFunctionRef<double(const FVector2d&)> GroundAt);
 
+	/** A road course's kerb blocks between two stations S0 and S1 (m along the road): (from, to) of each, end to end with no
+	 *  gap. A block that a station cuts goes on past it in the same colour (BlockIndex tells which one it is part of). */
+	struct FKerbPiece { double From = 0.0, To = 0.0; int32 BlockIndex = 0; };
+	OSDS_API TArray<FKerbPiece> KerbPieces(double S0, double S1, double BlockM);
+
+	/** The height of a wall's foot at both ends of each piece, so that the ground along it never stands over that line: the
+	 *  ground at the end, plus what the ground between the ends rises over the line from one to the other (at a joint the
+	 *  larger of the two pieces' rises). On an even slope that is nothing. A height taken at the ends alone let the wall
+	 *  dive into every rise between them. An end that GoesOn in the next tile keeps the ground's own height there, so a
+	 *  rise on that last piece can still reach up the wall. */
+	OSDS_API TArray<FVector2d> WallFeet(const TArray<TPair<FVector2d, FVector2d>>& Pieces, TFunctionRef<double(const FVector2d&)> GroundAt,
+		TFunctionRef<bool(const FVector2d&)> GoesOn);
+
 	/**
 	 * A road's end on a Seam. The ribbon's last section is square to the road, so at a slant it leaves a wedge of this
 	 * tile open that the same road covers from the next tile (its section leans back across the Seam): the tile's own

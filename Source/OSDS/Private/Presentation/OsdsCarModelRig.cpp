@@ -9,6 +9,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "Presentation/OsdsCarUpright.h"
 #include "Presentation/OsdsGltfModel.h"
 #include "Presentation/OsdsPresentationProfile.h"
 #include "Serialization/JsonReader.h"
@@ -130,6 +131,68 @@ TArray<FVector4> OsdsCarModelRig::MirrorCentresCm(const FOsdsRiggedCar& Car)
 		Centres.Add(Box.IsValid ? FVector4(Box.GetCenter(), 1.0) : FVector4(0.0, 0.0, 0.0, 0.0));
 	}
 	return Centres;
+}
+
+FOsdsWindscreen OsdsCarModelRig::WindscreenOf(const FOsdsRiggedCar& Car, const FVector& DriverEyeCm)
+{
+	FOsdsWindscreen Out;
+	Out.FrontOfCm = DriverEyeCm.X + 5.0;
+	Out.SillCm = DriverEyeCm.Z - 55.0;
+	struct FFace { FVector A, B, C; double Area; };
+	TArray<FFace> Faces;
+	FVector Mean = FVector::ZeroVector;
+	double Area = 0.0, InwardArea = 0.0;
+	for (const FOsdsRigSection& Section : Car.Body.Sections)
+	{
+		if (Section.Role != EOsdsCarMaterialRole::Glass && Section.Role != EOsdsCarMaterialRole::GlassDark) continue;
+		for (int32 I = 0; I + 2 < Section.Indices.Num(); I += 3)
+		{
+			FVector P[3], Authored = FVector::ZeroVector;
+			for (int32 K = 0; K < 3; ++K)
+			{
+				const int32 V = static_cast<int32>(Section.Indices[I + K]);
+				P[K] = Car.Body.PartToVehicle.TransformPosition(FVector(Section.Positions[V]));
+				if (Section.Normals.IsValidIndex(V)) Authored += Car.Body.PartToVehicle.TransformVectorNoScale(FVector(Section.Normals[V]));
+			}
+			const FVector Middle = (P[0] + P[1] + P[2]) / 3.0;
+			// Ahead of the eye by up to an arm and a half, between the sill and a hand over the eye.
+			if (Middle.X < Out.FrontOfCm || Middle.X > DriverEyeCm.X + 190.0 || Middle.Z < Out.SillCm || Middle.Z > DriverEyeCm.Z + 45.0) continue;
+			FVector Cross = (P[1] - P[0]) ^ (P[2] - P[0]);
+			const double Twice = Cross.Size();
+			if (Twice < 1e-6) continue;
+			Cross /= Twice;
+			if (Cross.X < 0.0) Cross = -Cross;
+			// A raked pane faces forward and up; side windows and the roof do not.
+			if (Cross.X < 0.25 || Cross.Z < 0.0 || FMath::Abs(Cross.Y) > 0.7) continue;
+			Faces.Add({P[0], P[1], P[2], Twice * 0.5});
+			Mean += Cross * (Twice * 0.5);
+			Area += Twice * 0.5;
+			if ((Authored | Cross) < 0.0) InwardArea += Twice * 0.5;
+		}
+	}
+	if (Area <= 0.0) return Out;
+	Out.Normal = FVector(Mean.X, 0.0, Mean.Z).GetSafeNormal();
+	const FVector Rise(-Out.Normal.Z, 0.0, Out.Normal.X);
+	double Low = 1e9, High = -1e9, Left = 1e9, Right = -1e9;
+	FVector Lowest = FVector::ZeroVector;
+	for (const FFace& Face : Faces)
+	{
+		for (const FVector& P : {Face.A, Face.B, Face.C})
+		{
+			const double Along = P | Rise;
+			if (Along < Low) { Low = Along; Lowest = P; }
+			High = FMath::Max(High, Along);
+			Left = FMath::Min(Left, P.Y);
+			Right = FMath::Max(Right, P.Y);
+		}
+	}
+	Out.BaseCm = FVector(Lowest.X, (Left + Right) * 0.5, Lowest.Z);
+	Out.WidthCm = Right - Left;
+	Out.HeightCm = High - Low;
+	Out.bTwoFaces = InwardArea > 0.25 * Area && InwardArea < 0.75 * Area;
+	// Smaller than a hand and a half high or half a metre wide is a visor, not a windshield with wipers (estimate).
+	Out.bValid = Out.WidthCm > 50.0 && Out.HeightCm > 20.0;
+	return Out;
 }
 
 namespace OsdsRigPrivate
@@ -697,7 +760,7 @@ namespace OsdsRigPrivate
 			for (const FVector& P : Job.Pos)
 			{
 				const double Along = (bLongX ? P.X : P.Z) - Along0, Across = (bLongX ? P.Z : P.X) - Across0;
-				if (FMath::Abs(Across) > HalfAcross || FMath::Abs(Along) >= Reach) continue;
+				if (FMath::Abs(Across) > HalfAcross * 1.01 || FMath::Abs(Along) >= Reach) continue;
 				const int32 B = FMath::Clamp(FMath::FloorToInt((Along + Reach) / BinSize), 0, Bins - 1);
 				if (!bHas[B] || P.Y - GroundY < Low[B].Y) { Low[B] = FVector2D(Along, P.Y - GroundY); bHas[B] = true; }
 			}
@@ -706,11 +769,18 @@ namespace OsdsRigPrivate
 		TArray<FVector2D> Arc;
 		for (const int32 Step : { 1, -1 })
 		{
-			double Last = 0.0;
+			double Last = 0.0, TwoBefore = 0.0, Steepest = 0.0;
 			for (int32 B = Bins / 2 + (Step > 0 ? 0 : -1); B >= 0 && B < Bins; B += Step)
 			{
 				if (!bHas[B]) continue;
+				// Right over the contact of a simple wheel there may be no tread vertex, only its hub's.
+				if (Low[B].Y > GuessR * 0.5 && Last < GuessR * 0.1) continue;
 				if (Low[B].Y > GuessR * 0.5 || Low[B].Y < Last - GuessR * 0.04) break;
+				// A circle only gets steeper: where the outline flattens, a low body's floor begins (as OsdsCarUpright).
+				const double Rise = Low[B].Y - TwoBefore;
+				if (Steepest > GuessR * 0.05 && Rise < Steepest * 0.5) { Arc.Pop(); break; }
+				Steepest = FMath::Max(Steepest, Rise);
+				TwoBefore = Last;
 				Last = FMath::Max(Last, Low[B].Y);
 				Arc.Add(Low[B]);
 			}
@@ -791,6 +861,8 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 		for (int32 I = 0; I < Primitive.Positions.Num(); ++I)
 		{
 			Job.Pos[I] = M.TransformPosition(FVector(Primitive.Positions[I]));
+			// A broken file: one endless position leaves no size, no middle and no scale to work with.
+			if (Job.Pos[I].ContainsNaN()) { OutError = TEXT("the model has a position that is not a finite number"); return false; }
 		}
 		Job.Nrm.SetNumUninitialized(Primitive.Normals.Num());
 		for (int32 I = 0; I < Primitive.Normals.Num(); ++I)
@@ -830,32 +902,27 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 	};
 
 	StepDone(TEXT("before-2"));
-	// 2. Upright (ModelRig.gd upright): the shortest axis is up, tyres sit low.
+	// 2. Upright: the side the profile names, else the one the wheels stand on (OsdsCarUpright).
 	{
-		const FBox Box = Bounds();
-		const FVector Size = Box.GetSize();
-		FQuat Turn = FQuat::Identity;
-		if (Size.X < Size.Y && Size.X <= Size.Z) Turn = FQuat(FVector(0, 0, -1), UE_DOUBLE_HALF_PI);
-		else if (Size.Z < Size.Y && Size.Z < Size.X) Turn = FQuat(FVector(1, 0, 0), -UE_DOUBLE_HALF_PI);
-		FVector Tyre = FVector::ZeroVector;
-		int32 Tyres = 0;
-		for (const FJob& Job : Context.Jobs)
+		OsdsCarUpright::FChoice Choice;
+		if (Profile.Up.IsSet())
 		{
-			if (Job.Role != EOsdsCarMaterialRole::Tyre) continue;
-			for (const FVector& P : Job.Pos)
+			Choice = { Profile.Up.GetValue(), TEXT("set in the presentation profile") };
+		}
+		else
+		{
+			TArray<OsdsCarUpright::FPart> Surfaces;
+			for (const FJob& Job : Context.Jobs)
 			{
-				Tyre += Turn.RotateVector(P);
-				++Tyres;
+				Surfaces.Add({ Job.Pos, Job.Dest[DestBody], Job.NamedWheel, Job.Role == EOsdsCarMaterialRole::Tyre });
 			}
+			Choice = OsdsCarUpright::Choose(Surfaces);
 		}
-		if (Tyres > 0 && (Tyre / Tyres).Y > Turn.RotateVector(Box.GetCenter()).Y)
+		OutCar.Up = Choice.Up;
+		Context.Note(FString::Printf(TEXT("upright: %s is up (%s)"), OsdsCarUpright::ToString(Choice.Up), Choice.Evidence));
+		if (Choice.Up != OsdsCarUpright::ESide::PlusY)
 		{
-			Turn = FQuat(FVector(1, 0, 0), UE_DOUBLE_PI) * Turn;
-		}
-		if (!Turn.Equals(FQuat::Identity))
-		{
-			Context.Note(FString::Printf(TEXT("upright: turned by %s"), *Turn.Rotator().ToString()));
-			ApplyBasis(FRotationMatrix::Make(Turn));
+			ApplyBasis(FRotationMatrix::Make(OsdsCarUpright::TurnFor(Choice.Up)));
 		}
 	}
 
@@ -898,22 +965,35 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 		const double Length = bLongX ? Size.X : Size.Z;
 		const double GuessR = Inputs.TireRadiusM / (Inputs.WheelbaseM / (Length * 0.58));
 		const double Band = Lo.Y + GuessR * 0.12;
-		const FVector Mid = RootBox.GetCenter();
+		FVector Mid = RootBox.GetCenter();
 		FVector Sum[4] = {FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector};
 		int32 Count[4] = {};
 		FBox Contact[4] = {FBox(ForceInit), FBox(ForceInit), FBox(ForceInit), FBox(ForceInit)};
-		for (const FJob& Job : Context.Jobs)
+		auto FindContacts = [&]()
 		{
-			for (const FVector& W : Job.Pos)
+			for (int32 G = 0; G < 4; ++G) { Sum[G] = FVector::ZeroVector; Contact[G] = FBox(ForceInit); Count[G] = 0; }
+			for (const FJob& Job : Context.Jobs)
 			{
-				if (W.Y > Band) continue;
-				const double Along = bLongX ? W.X - Mid.X : W.Z - Mid.Z;
-				const double Across = bLongX ? W.Z - Mid.Z : W.X - Mid.X;
-				const int32 G = (Along < 0 ? 0 : 2) + (Across < 0 ? 0 : 1); // n-, n+, p-, p+
-				Sum[G] += W;
-				Contact[G] += W;
-				++Count[G];
+				for (const FVector& W : Job.Pos)
+				{
+					if (W.Y > Band) continue;
+					const double Along = bLongX ? W.X - Mid.X : W.Z - Mid.Z;
+					const double Across = bLongX ? W.Z - Mid.Z : W.X - Mid.X;
+					const int32 G = (Along < 0 ? 0 : 2) + (Across < 0 ? 0 : 1); // n-, n+, p-, p+
+					Sum[G] += W;
+					Contact[G] += W;
+					++Count[G];
+				}
 			}
+			return Count[0] > 0 && Count[1] > 0 && Count[2] > 0 && Count[3] > 0;
+		};
+		if (!FindContacts())
+		{
+			// A long tail or forks in front put both axles in one half: part them about the middle of what touches the ground.
+			FBox Ground(ForceInit);
+			for (const FBox& Each : Contact) Ground += Each;
+			Mid = Ground.GetCenter();
+			FindContacts();
 		}
 		for (int32 G = 0; G < 4; ++G)
 		{
@@ -934,6 +1014,15 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 		Centres[1] = Sum[3];
 		Centres[2] = Sum[0];
 		Centres[3] = Sum[1];
+		// A motorbike or bicycle: its two tyres, each parted down the middle, are not a left and a right wheel. A
+		// three-wheeler has one real pair and stays. Share of the wheelbase: a bike's tyre is under 0.15, a bus is 0.3 (estimate).
+		const double WidestTrack = bLongX ? FMath::Max(FMath::Abs(Centres[1].Z - Centres[0].Z), FMath::Abs(Centres[3].Z - Centres[2].Z))
+			: FMath::Max(FMath::Abs(Centres[1].X - Centres[0].X), FMath::Abs(Centres[3].X - Centres[2].X));
+		if (WidestTrack < 0.18 * WB)
+		{
+			OutError = TEXT("could not find four wheels: both axles have one wheel in the middle");
+			return false;
+		}
 
 		if (bCut)
 		{
@@ -955,11 +1044,14 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 				CutRadius[W] = TyreRadiusModel;
 				double& Along = bLongX ? Centres[W].X : Centres[W].Z;
 				double FitAlong = 0.0, FitR = 0.0;
-				if (FitTyre(Context, bLongX, Lo.Y, Along, Across, CutHalf[W], TyreRadiusModel, FitAlong, FitR))
+				// The first guess is the chosen car's tyre; a bus has smaller ones for its length, a forklift or a lifted 4x4 larger.
+				for (const double Guess : { 1.0, 0.65, 1.55 })
 				{
+					if (!FitTyre(Context, bLongX, Lo.Y, Along, Across, CutHalf[W], TyreRadiusModel * Guess, FitAlong, FitR)) continue;
 					Along = FitAlong;
 					CutRadius[W] = FitR;
 					++Fitted;
+					break;
 				}
 				Centres[W].Y = Lo.Y + CutRadius[W];
 			}

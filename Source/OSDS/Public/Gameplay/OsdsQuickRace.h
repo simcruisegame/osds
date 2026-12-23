@@ -19,8 +19,10 @@ struct OSDS_API FOsdsQuickRace
 
 	/** Makes a race's length this race's: its laps, no time limit, and no stages unless it asks for them. */
 	void ApplyTo(FOsdsRaceLength& Length) const;
-	/** "12 stock cars, 32 laps at Bristol Motor Speedway". */
-	FString Note(const FString& TrackName) const;
+	/** "12 stock cars, 32 laps at Bristol, Tennessee"; AtLaps: the laps the player chose, 0 the race's own. */
+	FString Note(const FString& TrackName, int32 AtLaps = 0) const;
+	/** Its title names its own length ("Ten-minute race"): with other laps it is a "Quick race". */
+	FString TitleAt(int32 AtLaps) const;
 };
 
 namespace OsdsQuickRace
@@ -29,7 +31,7 @@ namespace OsdsQuickRace
 	OSDS_API bool Parse(const FString& Json, TArray<FOsdsQuickRace>& Out, FString* OutError = nullptr);
 	/** The repository's races, read once (empty when the file is missing or bad). */
 	OSDS_API const TArray<FOsdsQuickRace>& All();
-	/** By id; null for an empty or unknown one. */
+	/** By id, a race of a season too (OsdsRaceSeason); null for an empty or unknown one. */
 	OSDS_API const FOsdsQuickRace* Find(const FString& Id);
 }
 

@@ -71,7 +71,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsAudioLoadScaleTest, "OSDS.Audio.LoadScale"
 bool FOsdsAudioLoadScaleTest::RunTest(const FString& Parameters)
 {
 	using namespace OsdsSoundLoadTests;
-	for (const TCHAR* Id : { TEXT("meridian_z"), TEXT("nb2001"), TEXT("nb2001_lowered"), TEXT("mini15s"), TEXT("porsche992"), TEXT("mustang65") })
+	for (const TCHAR* Id : { TEXT("meridian_z"), TEXT("nb2001"), TEXT("nb2001_lowered"), TEXT("mini15s"), TEXT("porsche992"), TEXT("carboncoupe"), TEXT("mustang65") })
 	{
 		FOsdsCarDefinition Car;
 		if (!OsdsLoadBenchCar(*this, Id, Car))

@@ -6,7 +6,7 @@
  "body": "coupe",
  "seats": 1,
  "drivable": true,
- "picker_order": 5,
+ "picker_order": 6,
  "mass_kg": 1633,
  "front_weight": 0.52,
  "cg_height_m": 0.42,
@@ -95,6 +95,13 @@
  "tmeasy_peak_slip_y2_ratio": 1.2,
  "tmeasy_stiffness_y": 36,
  "tyre_best_temp_c": 95,
+ "solid_rear_axle": true,
+ "launch_foot": true,
+ "drag_height_m": 0.6,
+ "side_area_m2": 4.0,
+ "side_centre_x_m": -0.3,
+ "race_anti_dive": [0.2, 0.8],
+ "race_anti_squat": [0, 0.8],
  "drag_area_m2": 0.8,
  "downforce_area_m2": [
   0.5,
@@ -104,6 +111,7 @@
  "steering_turns_lock_to_lock": 1.9,
  "brake_front_nm": 4000,
  "brake_rear_nm": 2300,
+ "race_brake_front_share": 0.675,
  "abs_enabled": false,
  "parking_brake_nm": 1000,
  "engine": "combustion",
@@ -205,8 +213,8 @@
  "stability_control": false,
  "targets_measured": false,
  "target_0_60_s": 3.4,
- "target_70_0_ft": 145,
- "target_skidpad_g": 1.45,
+ "target_70_0_ft": 134,
+ "target_skidpad_g": 1.42,
  "exhaust_pops": 0.3,
  "model_scene": "data/art/traffic/stockcar-1154e18c/scene.gltf",
  "model_rig": {
@@ -228,11 +236,15 @@
  "fuel_tank_x_m": -1.7,
  "oval_setup": {"camber_offset_deg_per_wheel": [2.5, -2.5, 0.0, 0.0], "spring_perch_offset_m_per_wheel": [-0.005, 0.005, 0.005, -0.005], "tyre_radius_offset_m_per_wheel": [-0.002, 0.002, -0.002, 0.002]},
  "sources": {
+  "launch_foot": "(4.4) launch_foot: the series allows no traction control, so the driver feeds the throttle in off the line. With a key or a full trigger the game does that part for him from a standstill to 65 mph (the limit speed is an estimate).",
+  "body_air": "(4.4) drag_height_m 0.6: where the drag pulls; the front, cabin and wing or spoiler of this shape put it above the centre of mass (estimate, no wind tunnel figure found). side_area_m2 4.0 and side_centre_x_m -0.3: a passenger car's side force grows about 0.04 per degree of slip angle on about 2.1 m2 of front area, 4.8 m2 per rad with the drag's own part of it (Hucho, Aerodynamics of Road Vehicles; estimate for this car), and a race car's rear spoiler and quarter panels brings the push behind the centre of mass (estimate).",
+  "solid_axle": "(4.4) solid_rear_axle: the car has a full-floating solid rear axle on truck arms, so its tyres stand on the axle, not on the body. race_anti_dive and race_anti_squat rear 0.8: truck arms react the whole axle torque at their front pivot, about 1.25 m ahead of the axle and 0.2 m up; 0.2 / 1.25 x wheelbase 2.794 / CG height 0.42 = 1.06, lowered to 0.8 for the axle's own give (estimate; the method is Milliken and Milliken, Race Car Vehicle Dynamics, ch. 17). Front anti-dive 0.2 (estimate). On its own the axle makes the standing start much slower, for its torque lifts the right rear tyre: 0-60 mph 4.80 s on the bench with osds.Vehicle.LaunchFoot 0, 3.40 s with the foot, 3.38 s without either. So osds.Vehicle.SolidAxle 0 and LaunchFoot 0 go back to 4.3 only together, and a start at less than 80 % pedal gets no help from the foot.",
   "oval_setup": "Oval setup (4.3, on at oval tracks): the left-turn setup every oval car runs. Camber +2.5 deg left front, -2.5 deg right front on top of the axle's; spring perches 5 mm up on the right front and left rear and 5 mm down on the others, adding cross-weight (wedge); right-side tyres 2 mm bigger in radius than the left, about 1 in of stagger round the tyre. All estimates of a typical short-track setup.",
   "fuel": "Fuel (4.3): a 22 US gal cell (the Generation 4 rules as widely published; secondary) of race petrol at about 0.74 kg/L is 61 kg; the 1,633 kg mass is taken without it. The cell sits behind the rear axle: 1.7 m behind the centre (estimate). 220 g/kWh, the game default.",
   "tyre_wear": "Tyre wear (4.3): tyre_tread_energy_mj 40, the friction energy one tyre spends before its usable tread is gone, a closed-wheel slick on a heavier car built for longer stints (about 40-60 laps in endurance and stock car racing; estimate): the open-wheel 25 MJ scaled up (estimate). Worn tread loses 5 % grip (the game default, estimate). Wear law: Schallamach and Turner, 'The wear of slipping wheels', Wear 3 (1960).",
   "bench_4_3": "Bench note 2026-12-20 (4.3): skidpad 1.37 to 1.45 g, moved to what the model gives after the 4.3 race-tyre curve, brake and gearing changes. The old value was an estimate too; no measured test exists, so this stays an estimate.",
   "roll_centre": "roll_centre_m [0.05, 0.30]: a truck-arm solid rear axle located by a track (Panhard) bar puts the rear roll centre at the bar's height, about 0.25-0.35 m and set per track (estimate; Milliken and Milliken, Race Car Vehicle Dynamics, ch. 17). car audit 2026-12-20",
+  "race_brakes": "(4.4, osds.Vehicle.RaceBrakes) race_brake_front_share 0.675: the same total torque, 67.5 % of it at the front (63.5 % before; estimate, no published brake balance was found). At 1.3 g of slowing the front tyres carry about 72 % of the car. Bench, braking from a steady 0.8 g bend: 1.8 to 3.1 deg of slip at 30 to 60 % pedal (4.5 to 5.8 before). Still open: 75 % pedal and more in a bend turns it round. More than about 0.68 made the computer drivers run wide at COTA once their front discs were hot (bench), so it stops here.",
   "brakes_4_3": "Race brake torque raised to 4000/2300 N m (front/rear) so a full pedal reaches about 1.2x the tyres' limit at top speed with the downforce on (derived: torque = 1.2 x mu x (m g + 1/2 rho ClA v^2) x tyre radius per axle share; estimate). A race car without ABS locks its tyres at any speed; the old torques reached only part of the limit at speed. car audit 2026-12-20",
   "race_tyre_curve": "Racing slick side-force curve (4.3): peak side force at 6 deg slip angle (tmeasy_peak_slip_y 0.1051), from Milliken and Milliken, Race Car Vehicle Dynamics (SAE 1995) fig. 2.9: peak at 5.6-6.7 deg over 900-1800 lbf; road tyres peak at 6-10 deg (Milliken RCVD p. 27; the road set here 8.5 deg). Peak slip grows 1.2x at twice the load (Milliken fig. 2.9: 5.6 to 6.7 deg from 900 to 1800 lbf). Initial stiffness 36 per unit load keeps the road set's curve shape (stiffness x peak slip / peak grip 2.37, Chrono's passenger-tyre TMeasy set).",
   "chassis": "Generation 4 rules as widely published (Wikipedia 'Generation 4 (NASCAR)'; secondary): 110 in wheelbase, 3,400 lb without the driver, 358 cu in pushrod V8, four-speed manual. Mass 1,633 kg is 3,400 lb plus a 200 lb driver, the usual race minimum. Tread width 60.5 in and the 27.5 x 12.0-15 slick on a 9.5 in steel wheel are the period rule and tyre sizes (secondary; no primary rule book found).",
@@ -243,5 +255,5 @@
   "estimates": "Weight split, CG height, inertia, wheel rates (2.2/1.9 Hz), front bar, dampers, tyre grip numbers, brake torques, clutch, differential bias (stands for a locking axle), alignment, steering, launch and shift points, driver eye.",
   "research": "lab/cars/race-cars-research.md"
  },
- "calibration_open": "Every target is an estimate until a measured test is found. First to third gear, the downforce and the tyre grip numbers are estimates. The real cars ran a different rear gear, springs and alignment at every track and were set up to turn left on ovals; this file is one symmetric road-course style setup. Bench note (2026-12-13): the targets are estimates set at what the model gives from the sourced inputs (3.33 s, 144.5 ft, 1.37 g). With no ABS the bench brakes at full pedal and locks the wheels; a driver braking at the limit would stop shorter, so 70-0 is open."
+ "calibration_open": "Every target is an estimate until a measured test is found. First to third gear, the downforce and the tyre grip numbers are estimates. The real cars ran a different rear gear, springs and alignment at every track and were set up to turn left on ovals; this file is one symmetric road-course style setup. Bench note (2026-12-13): the targets are estimates set at what the model gives from the sourced inputs (3.33 s, 144.5 ft, 1.37 g). With no ABS the bench brakes at full pedal and locks the wheels; a driver braking at the limit would stop shorter, so 70-0 is open. Targets moved for 4.4 from 145 ft and 1.45 g: they had only copied the older model's output, and the car now has its solid axle, truck-arm links, drag height and brake balance; the bench gives 3.40 s, 134.2 ft (139.9 ft with the old brake balance), 1.42 g."
 }

@@ -6,7 +6,7 @@
 #include "Gameplay/OsdsPauseMenu.h"
 
 /** The rows of the start screen, in their order. */
-enum class EOsdsStartRow : uint8 { Continue, Race, QuickRace, FreeDrive, RaceTracks, RoadTrip, Logbook, Settings, Credits, Quit };
+enum class EOsdsStartRow : uint8 { Continue, Update, Race, QuickRace, Season, FreeDrive, RaceTracks, RoadTrip, Logbook, Settings, Credits, Quit };
 
 /**
  * The start screen: the first thing a player sees, over the start place while it loads. This is its one
@@ -32,8 +32,9 @@ namespace OsdsStartScreen
 		EOsdsStartRow Row = EOsdsStartRow::Continue;
 		SOsdsListMenu::FItem Item;
 	};
-	/** LastPlace: where the last drive ended, empty on the first run (Continue then reads Drive). CarName: the car it starts in. */
-	OSDS_API TArray<FRow> Rows(const FString& LastPlace, const FString& CarName);
+	/** LastPlace: where the last drive ended, empty on the first run (Continue then reads Drive). CarName: the car it starts in.
+	 *  UpdateNotice: "OSDS 4.5.0 is ready. You have 4.4.0.", its own row; empty for none. */
+	OSDS_API TArray<FRow> Rows(const FString& LastPlace, const FString& CarName, const FString& UpdateNotice = FString());
 	/** The screen itself. */
 	OSDS_API TSharedRef<SOsdsListMenu> Build(const TArray<FRow>& Rows, EOsdsStartRow Selected, bool bPad,
 		TFunction<void(EOsdsStartRow)> OnChoose, TFunction<void()> OnBack);

@@ -1,5 +1,7 @@
 # Unwinding the Xbox stick after a corner
 
+The pictures, raw files and scripts of this study that nothing uses any more are not in the repository now. They are [at the tag v4.3.0](https://github.com/simcruisegame/osds/tree/v4.3.0/lab/vehicle/pad-corrections).
+
 At a simulated 24.2 mph on Wyoming's North Highway 89, the Miata was turning left. Letting go of the stick left 8.46°/s of left yaw after 200 ms. Moving the stick 70% right left **13.78°/s of left yaw**. The old mapping returned the steering control at 4.4 full-scale units per second when centered, but used its slower 2.75 units/s turn-in rate as soon as the opposite stick crossed the deadzone.
 
 The revised mapping spends the necessary fraction of each 60 Hz tick unwinding at 4.4 units/s. Upon crossing center, remaining time builds opposite lock at 2.75 units/s. At the same US 89 location, releasing left 8.49°/s of left yaw and countersteering produced 0.26°/s of **right** yaw. Each trial drove from rest with the standard Miata powertrain and stayed on four contacts. Ground friction, tires, alignment, springs, Bilsteins and steering lock retain their previous values. The off-center analog mapping applies when the mapped thumbstick has priority over keyboard input. This addresses a reproducible delay when correcting the car. A human with the particular Xbox controller would still need to judge how the revised steering feels. [Normal-road measurements](evidence/road-after.csv) · [Previous behavior](evidence/road-before.csv)

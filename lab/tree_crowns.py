@@ -11,7 +11,13 @@ built squashed by that much, so it draws square.
 Levels of detail share the clumps: level 0 has many small cards a clump, level 1 a few, level 2 two large ones,
 so the outline holds where one level fades into the next. Level 1 and 2 keep their old wood (first primitive).
 
-Run from the repository root: python lab/tree_crowns.py [--preview out.png]
+crown-*-one.glb is the tree drawn at every distance (osds.Trees.One): level 2's cards on level 2's wood drawn thicker, as
+beside the car its trunk was thinner than the near level's. Each broadleaf card shows four pictures of half the size
+instead of one: one picture on a 3.4 m card drew leaves about 28 cm long. Conifers gained nothing by it. crown-leaf*-bare.glb is the same tree without leaves, for winter:
+limbs that reach every clump, and fans of twigs that grow out of their ends.
+
+Run from the repository root: python lab/tree_crowns.py [--one] [--preview out.png]
+--one: only the crown-*-one.glb and crown-*-bare.glb files, from the files that are there.
 """
 import argparse
 import json
@@ -146,10 +152,140 @@ def cards(species, variant, per_clump, size, spread):
 LEVELS = [(14, 0.17, 1.0), (6, 0.24, 0.8), (2, 0.34, 0.5)]
 
 
+# The far wood is tubes of two rings of five points. Its trunk is 0.018 of the crown's width in radius at the foot, the
+# near level's 0.026: this much thicker.
+WOOD_RING, WOOD_THICKER = 5, 1.4
+
+
+def thicker(wood, by=WOOD_THICKER):
+    """The same tubes round the same axes, each ring's points moved out from its middle."""
+    pos, nrm, uv, tri = wood
+    rings = pos.reshape(-1, WOOD_RING, 3)
+    middle = rings.mean(1, keepdims=True)
+    return (middle + (rings - middle) * (by, 1.0, by)).reshape(-1, 3), nrm, uv, tri
+
+
+def quarters(leaves, seed=11):
+    """Every folded card as four, on the same surface: each has a whole picture of the 2 x 2 atlas, at half the size."""
+    pos, nrm, uv, _ = leaves
+    rng = np.random.default_rng(seed)
+    out_pos, out_nrm, out_uv, out_tri = [], [], [], []
+    for p, n in zip(pos.reshape(-1, 5, 3), nrm.reshape(-1, 5, 3)):  # four corners and the fold's top (cards)
+        for i in range(4):
+            j, h = (i + 1) % 4, (i + 3) % 4
+            base = len(out_pos)
+            out_pos += [p[i], (p[i] + p[j]) / 2, p[4], (p[i] + p[h]) / 2]
+            for q in (n[i], n[i] + n[j], n[4], n[i] + n[h]):
+                out_nrm.append(q / np.linalg.norm(q))
+            u0, v0, turn = 0.5 * rng.integers(2), 0.5 * rng.integers(2), rng.integers(4)
+            square = [(0, 0), (1, 0), (1, 1), (0, 1)]
+            for k in range(4):
+                u, v = square[(k + turn) % 4]
+                out_uv.append((u0 + 0.004 + u * 0.492, v0 + 0.004 + v * 0.492))
+            out_tri += [(base, base + 1, base + 2), (base, base + 2, base + 3)]
+    return np.array(out_pos), np.array(out_nrm), np.array(out_uv), np.array(out_tri)
+
+
+def bare(variant):
+    """The broadleaf without leaves: (wood, twigs). Worked out as tall as the game draws it, then squashed."""
+    tall = np.array([1.0, STRETCH, 1.0])
+    ends, _, _ = clumps("leaf", variant)
+    ends = ends * tall
+    rng = np.random.default_rng(40 + variant)
+    wood, twigs = ([], [], []), ([], [], [], [])
+
+    def tube(points, radii, sides):
+        """One bent tube, without lids."""
+        base = len(wood[0])
+        for k, (at, r) in enumerate(zip(points, radii)):
+            along = points[min(k + 1, len(points) - 1)] - points[max(k - 1, 0)]
+            along = along / max(np.linalg.norm(along), 1e-6)
+            a = np.cross(along, (1.0, 0.0, 0.0) if abs(along[0]) < 0.8 else (0.0, 0.0, 1.0))
+            a /= np.linalg.norm(a)
+            b = np.cross(along, a)
+            for s in range(sides):
+                n = a * np.cos(2 * np.pi * s / sides) + b * np.sin(2 * np.pi * s / sides)
+                wood[0].append(at + n * r)
+                wood[1].append(n)
+        for k in range(len(points) - 1):
+            for s in range(sides):
+                p, q = base + k * sides + s, base + k * sides + (s + 1) % sides
+                wood[2].extend([(p, q, q + sides), (p, q + sides, p + sides)])
+
+    def fan(root, way, size):
+        """A quarter of the round twig picture, its middle at the root: twigs that grow out of the branch's end."""
+        way = way / np.linalg.norm(way)
+        side = np.cross(way, rng.normal(0, 1, 3))
+        side /= np.linalg.norm(side)
+        base = len(twigs[0])
+        u, v = 0.25 + 0.5 * rng.integers(2), 0.25 + 0.5 * rng.integers(2)
+        du, dv = 0.2 * rng.choice((-1, 1)), 0.2 * rng.choice((-1, 1))
+        mid = np.array([0.0, 0.58 * STRETCH, 0.0])
+        for x, y in ((0, 0), (1, 0), (1, 1), (0, 1)):
+            at = root + (way * (x + y) + side * (x - y)) * size * 0.7071
+            n = (at - mid) / max(np.linalg.norm(at - mid), 1e-6) + np.array([0.0, 0.2, 0.0])
+            twigs[0].append(at)
+            twigs[1].append(n / np.linalg.norm(n))
+            twigs[2].append((u + du * x, v + dv * y))
+        twigs[3].extend([(base, base + 1, base + 2), (base, base + 2, base + 3)])
+
+    top = np.array([0.0, 0.86 * STRETCH, 0.0])
+    foot = 0.018 * WOOD_THICKER
+    trunk = [np.zeros(3), np.array([0.004, 0.3 * STRETCH, 0.0]), np.array([-0.008, 0.6 * STRETCH, 0.006]), top]
+    tube(trunk, [foot, 0.8 * foot, 0.45 * foot, 0.1 * foot], 6)
+    heads = kmeans(ends, 11, rng)
+    near = np.argmin(((ends[:, None] - heads[None]) ** 2).sum(-1), 1)
+    for h, head in enumerate(heads):
+        mine = ends[near == h]
+        if not len(mine):
+            continue
+        # A limb leaves the trunk well under its clumps and bends up to them.
+        reach = np.hypot(head[0], head[2])
+        low = np.clip(head[1] - 0.9 * reach - 0.08, 0.2 * STRETCH, 0.8 * STRETCH)
+        start = np.array([0.0, low, 0.0])
+        fork = start + (head - start) * 0.62 + np.array([0.0, -0.02, 0.0])
+        thick = foot * (0.55 - 0.3 * low / top[1])
+        tube([start, start + (fork - start) * 0.5 + np.array([head[0], 0.0, head[2]]) * 0.06, fork], [thick, 0.8 * thick, 0.6 * thick], 4)
+        for end in mine:
+            tube([fork, end], [0.45 * thick, 0.12 * thick], 3)
+            way = end - fork
+            way = way / max(np.linalg.norm(way), 1e-6)
+            for along in (0.45, 0.75, 1.0, 1.0):
+                turn = rng.normal(0, 0.55 if along == 1.0 else 0.8, 3)
+                fan(fork + (end - fork) * along, way + turn + np.array([0.0, 0.35, 0.0]), rng.uniform(0.13, 0.19))
+    flat = 1.0 / tall
+
+    def squashed(points, normals):
+        n = np.array(normals) * tall
+        return np.array(points) * flat, n / np.linalg.norm(n, axis=1, keepdims=True)
+
+    p, n = squashed(wood[0], wood[1])
+    q, m = squashed(twigs[0], twigs[1])
+    return [(p, n, np.zeros((len(p), 2)), np.array(wood[2])), (q, m, np.array(twigs[2]), np.array(twigs[3]))]
+
+
+def one(name):
+    """crown-*-one.glb from crown-*-2.glb, and the broadleaf's crown-*-bare.glb."""
+    wood, leaves = load(ART / f"{name}-2.glb")
+    made = {"one": [thicker(wood), quarters(leaves) if "leaf" in name else leaves]}
+    if "leaf" in name:
+        made["bare"] = bare(int(name.endswith("-b")))
+    for kind, parts in made.items():
+        save(ART / f"{name}-{kind}.glb", parts)
+        print(f"{name}-{kind}: {sum(len(p[3]) for p in parts)} triangles")
+
+
 def main():
     args = argparse.ArgumentParser()
+    args.add_argument("--one", action="store_true")
     args.add_argument("--preview")
     opts = args.parse_args()
+    if opts.one:
+        for name in ("crown-leaf", "crown-leaf-b", "crown-pine", "crown-pine-b"):
+            one(name)
+        if opts.preview:
+            preview(Path(opts.preview))
+        return
     for species in ("leaf", "pine"):
         wood = {level: load(ART / f"crown-{species}-{level}.glb")[0] for level in (1, 2)}
         for variant, tag in enumerate(("", "-b")):
@@ -159,6 +295,7 @@ def main():
                 save(ART / f"crown-{species}{tag}-{level}.glb", parts)
                 print(f"crown-{species}{tag}-{level}: {len(leaves[3])} triangles, "
                       f"box {leaves[0].min(0).round(2)} to {leaves[0].max(0).round(2)}")
+            one(f"crown-{species}{tag}")
     if opts.preview:
         preview(Path(opts.preview))
 

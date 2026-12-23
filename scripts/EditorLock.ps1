@@ -327,6 +327,68 @@ function Test-BuildRefusedByOtherBuild([string[]]$Output, [int]$ExitCode) {
 }
 
 <#
+  Tells Unreal Build Tool to stop at the first file that does not compile: without it one build went on for an
+  hour after its first error (2026-12-22). The setting goes in Saved\UnrealBuildTool\BuildConfiguration.xml of
+  this checkout, a file the tool reads for this project only (UnrealBuildTool XmlConfig.cs). The PC's own
+  settings (AppData, Documents, ProgramData, the engine folder) are never opened. Other values in the file stay,
+  a file that is not sound is left alone, and nothing is written when the value is right already. $env:OSDS_BUILD_STOP = '0' takes the value out, to see every error of a
+  big join at once. The files that were already compiling when the first one failed may still finish.
+#>
+function Set-BuildStopsAtFirstError([string]$Root, [string]$Switch = $env:OSDS_BUILD_STOP) {
+    $Ns = 'https://www.unrealengine.com/BuildConfiguration'
+    $Stop = $Switch -ne '0'
+    if (-not $Root -or -not (Get-ChildItem -LiteralPath $Root -Filter '*.uproject' -File -ErrorAction SilentlyContinue)) { return }
+    $Saved = Join-Path $Root 'Saved'
+    $Dir = Join-Path $Saved 'UnrealBuildTool'
+    $File = Join-Path $Dir 'BuildConfiguration.xml'
+    try {
+        # Through a link the write could land outside this checkout.
+        foreach ($Path in $Saved, $Dir, $File) {
+            $Item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+            if ($Item -and ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { Write-Host "$Path is a link: the build settings are left alone."; return }
+        }
+        $Text = if (Test-Path -LiteralPath $File) { [IO.File]::ReadAllText($File) } else { '' }
+        if (-not $Text.Trim()) {
+            if (-not $Stop) { return }
+            $New = "<?xml version=`"1.0`" encoding=`"utf-8`" ?>`r`n<Configuration xmlns=`"$Ns`">`r`n  <ParallelExecutor>`r`n    <StopCompilationAfterNumErrors>1</StopCompilationAfterNumErrors>`r`n  </ParallelExecutor>`r`n</Configuration>`r`n"
+        }
+        else {
+            $Xml = New-Object System.Xml.XmlDocument
+            $Xml.PreserveWhitespace = $true
+            $Xml.XmlResolver = $null
+            try { $Xml.LoadXml($Text) } catch { Write-Host "$File is not sound XML: left alone, so a build does not stop at its first error."; return }
+            $Top = $Xml.DocumentElement
+            if ($Top.LocalName -ne 'Configuration' -or $Top.NamespaceURI -ne $Ns) { Write-Host "$File is not a build configuration: left alone."; return }
+            $Names = New-Object System.Xml.XmlNamespaceManager $Xml.NameTable
+            $Names.AddNamespace('b', $Ns)
+            $Value = $Top.SelectSingleNode('b:ParallelExecutor/b:StopCompilationAfterNumErrors', $Names)
+            if ($Stop) {
+                if ($Value -and $Value.InnerText.Trim() -eq '1') { return }
+                if (-not $Value) {
+                    $Group = $Top.SelectSingleNode('b:ParallelExecutor', $Names)
+                    if (-not $Group) { $Group = $Top.AppendChild($Xml.CreateElement('ParallelExecutor', $Ns)) }
+                    $Value = $Group.AppendChild($Xml.CreateElement('StopCompilationAfterNumErrors', $Ns))
+                }
+                $Value.InnerText = '1'
+            }
+            else {
+                if (-not $Value) { return }
+                $Group = $Value.ParentNode
+                [void]$Group.RemoveChild($Value)
+                if (-not $Group.SelectSingleNode('*')) { [void]$Group.ParentNode.RemoveChild($Group) }
+            }
+            # It is written as UTF-8: a first line that names another encoding would make the file unreadable.
+            if ($Xml.FirstChild -is [System.Xml.XmlDeclaration]) { $Xml.FirstChild.Encoding = 'utf-8' }
+            $New = $Xml.OuterXml
+        }
+        New-Item -ItemType Directory -Force $Dir | Out-Null
+        [IO.File]::WriteAllText($File, $New, (New-Object System.Text.UTF8Encoding $false))
+        Write-Host $(if ($Stop) { "Builds of this checkout stop at the first broken file from now on (OSDS_BUILD_STOP=0 shows every error)." } else { 'Builds of this checkout go on after a broken file (OSDS_BUILD_STOP=0).' })
+    }
+    catch { Write-Host "Could not write ${File}: $($_.Exception.Message). The build runs with the settings it finds." }
+}
+
+<#
   Runs Build.bat under the build lock; returns its exit code (1 when the lock timed out).
   -AfterLock runs once the lock is ours (so a GPU-test throttle is read after the wait, not before)
   and returns extra Build.bat arguments. A build another tool started outside the scripts can still
@@ -342,6 +404,8 @@ function Invoke-LockedBuild {
     try {
         # @() around the whole thing: a single returned string must stay a one-item array (splatting a string splats its characters).
         $Extra = @(if ($AfterLock) { & $AfterLock })
+        # Under the lock, so no other build of the scripts reads a half-written file.
+        foreach ($Arg in $BuildArgs) { if ($Arg -match '^"?-Project="?([^"]+)"?$') { Set-BuildStopsAtFirstError (Split-Path -Parent $Matches[1]) } }
         $Deadline = (Get-Date).AddMinutes($TimeoutMinutes)
         while ($true) {
             Write-Host 'Building OSDSEditor (Win64 Development)...'
@@ -361,32 +425,58 @@ function Invoke-LockedBuild {
 
 <#
   A run on a binary older than the code is a run on the wrong game (twice a refused build let a
-  drive measure the old binary). Stale = the editor module is missing, or a file that gets compiled
-  (*.cpp, *.h, *.inl, *.cs, which includes *.Build.cs) under Source\ was written after it (2 s of slack
+  drive measure the old binary). Stale = a module's library is missing, or a file that gets compiled
+  (*.cpp, *.h, *.inl, *.cs, which includes *.Build.cs) was written after it (2 s of slack
   for file-system time rounding). Notes, data and other files do not count: Unreal Build Tool would
   not relink for them. A source tree that cannot be read counts as stale (fail closed).
+  Each folder Source\<Module> is compared with its own Binaries\Win64\UnrealEditor-<Module>.dll: a build
+  writes only the libraries whose code changed, so one module's new file says nothing about another's.
+  The build rules (*.Target.cs and each module's *.Build.cs) are compared with the newest library: Unreal Build Tool only
+  plans again for them and links a library again when its own commands changed, so one library may rightly stay older.
+  With -Binary (a packaged game, one file) all of Source is compared with that file.
 #>
+function Get-ModuleBinaries([string]$Root) {
+    # Every module folder with code in it, its newest compiled file (without the *.Build.cs) and the library it becomes. Throws when Source cannot be read.
+    foreach ($Dir in Get-ChildItem -LiteralPath (Join-Path $Root 'Source') -Directory -ErrorAction Stop) {
+        $Files = @(Get-ChildItem -LiteralPath $Dir.FullName -Recurse -File -ErrorAction Stop)
+        if (Get-NewestSource $Files) { [pscustomobject]@{ Module = $Dir.Name; Newest = (Get-NewestSource @($Files | Where-Object { $_.Name -notlike '*.Build.cs' })); Binary = (Join-Path $Root "Binaries\Win64\UnrealEditor-$($Dir.Name).dll") } }
+    }
+}
+
+function Get-NewestSource($Files) {
+    @($Files) | Where-Object { $_ -and $_.Extension -in '.cpp', '.h', '.inl', '.cs' } | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+}
+
 function Get-StaleBinary {
-    param([string]$Root, [string]$Binary = (Join-Path $Root 'Binaries\Win64\UnrealEditor-OSDS.dll'))
-    if (-not (Test-Path $Binary)) {
-        return [pscustomobject]@{ Stale = $true; Reason = "no binary at $Binary"; Newest = $null }
-    }
-    $BinTime = (Get-Item $Binary).LastWriteTimeUtc
+    param([string]$Root, [string]$Binary = '')
     $Fmt = 'yyyy-MM-dd HH:mm:ss'
+    $Source = Join-Path $Root 'Source'
+    if ($Binary -and -not (Test-Path -LiteralPath $Binary)) { return [pscustomobject]@{ Stale = $true; Reason = "no binary at $Binary"; Newest = $null } }
     try {
-        $Newest = Get-ChildItem (Join-Path $Root 'Source') -Recurse -File -Include '*.cpp', '*.h', '*.inl', '*.cs' -ErrorAction Stop |
-            Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
-    }
-    catch {
-        return [pscustomobject]@{ Stale = $true; Newest = $null; Reason = "cannot read $(Join-Path $Root 'Source') to compare it with the binary ($($_.Exception.Message))" }
-    }
-    if ($Newest -and $Newest.LastWriteTimeUtc -gt $BinTime.AddSeconds(2)) {
-        return [pscustomobject]@{
-            Stale = $true; Newest = $Newest.FullName
-            Reason = "newest source $($Newest.FullName) was written $($Newest.LastWriteTimeUtc.ToLocalTime().ToString($Fmt)), the binary $Binary $($BinTime.ToLocalTime().ToString($Fmt))"
+        if ($Binary) { $Pairs = @([pscustomobject]@{ Newest = (Get-NewestSource (Get-ChildItem -LiteralPath $Source -Recurse -File -ErrorAction Stop)); Binary = $Binary }) }
+        else {
+            $Pairs = @(Get-ModuleBinaries $Root)
+            if ($Pairs.Count -eq 0) { return [pscustomobject]@{ Stale = $true; Newest = $null; Reason = "no module with code under $Source" } }
+            foreach ($P in $Pairs) { if (-not (Test-Path -LiteralPath $P.Binary)) { return [pscustomobject]@{ Stale = $true; Reason = "no binary at $($P.Binary)"; Newest = $null } } }
+            $Loose = Get-NewestSource @(@(Get-ChildItem -LiteralPath $Source -File -ErrorAction Stop) + @(Get-ChildItem -LiteralPath $Source -Recurse -File -Filter '*.Build.cs' -ErrorAction Stop))
+            if ($Loose) { $Pairs += [pscustomobject]@{ Newest = $Loose; Binary = ($Pairs | Sort-Object { (Get-Item -LiteralPath $_.Binary).LastWriteTimeUtc } -Descending | Select-Object -First 1).Binary } }
         }
     }
-    return [pscustomobject]@{ Stale = $false; Reason = ''; Newest = if ($Newest) { $Newest.FullName } else { $null } }
+    catch {
+        return [pscustomobject]@{ Stale = $true; Newest = $null; Reason = "cannot read $Source to compare it with the binary ($($_.Exception.Message))" }
+    }
+    foreach ($P in $Pairs) {
+        if (-not $P.Newest) { continue }
+        $BinTime = (Get-Item -LiteralPath $P.Binary).LastWriteTimeUtc
+        if ($P.Newest.LastWriteTimeUtc -gt $BinTime.AddSeconds(2)) {
+            return [pscustomobject]@{
+                Stale = $true; Newest = $P.Newest.FullName
+                Reason = "newest source $($P.Newest.FullName) was written $($P.Newest.LastWriteTimeUtc.ToLocalTime().ToString($Fmt)), the binary $($P.Binary) $($BinTime.ToLocalTime().ToString($Fmt))"
+            }
+        }
+    }
+    $Last = @($Pairs | Where-Object { $_.Newest } | ForEach-Object { $_.Newest } | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1)
+    return [pscustomobject]@{ Stale = $false; Reason = ''; Newest = $(if ($Last.Count) { $Last[0].FullName } else { $null }) }
 }
 
 function Stop-ProcessTree {
@@ -465,10 +555,15 @@ function Get-TestRunBrokenReasons([string[]]$Lines) {
     return ,$Reasons
 }
 
+# "a.b=0,c.d=1" as the console commands of -ExecCmds: "a.b 0, c.d 1".
+function ConvertTo-ExecCmds([string]$CVars) {
+    return @($CVars -split ',' | Where-Object { $_ } | ForEach-Object { $_ -replace '=', ' ' }) -join ', '
+}
+
 function Get-TestExecCmds([string]$Filter, [string]$Tier = 'full', [string]$CVars = '') {
     # What -ExecCmds runs in the test editor: the console variables ("a.b=0,c.d=1"), then the tests. The engine
     # splits its commands at commas, and the automation controller splits its own at semicolons.
-    $Set = @($CVars -split ',' | Where-Object { $_ } | ForEach-Object { ($_ -replace '=', ' ') + ', ' }) -join ''
+    $Set = if ($CVars) { (ConvertTo-ExecCmds $CVars) + ', ' } else { '' }
     # The fast tier filters on the [Slow] tags in Config\Tests\Tags.ini (Unreal's own tag filter).
     $Run = if ($Tier -eq 'fast') { "Automation SetTagFilter NOT Slow;RunTests $Filter;Quit" } else { "Automation RunTests $Filter;Quit" }
     return $Set + $Run
@@ -494,15 +589,59 @@ function Read-TestResults([string[]]$Lines) {
     return [pscustomobject]@{ Results = $Results.ToArray(); Failures = $Failures.ToArray() }
 }
 
+function Get-PhysicalCores {
+    # 8 on the project PC; Environment.ProcessorCount counts hyper-threads too.
+    $Cores = 0
+    try { $Cores = [int]((Get-CimInstance Win32_Processor | Measure-Object NumberOfCores -Sum).Sum) } catch { $Cores = 0 }
+    if ($Cores -le 0) { $Cores = [int][math]::Max(2, [Environment]::ProcessorCount / 2) }
+    return $Cores
+}
+
 function Get-LowImpactSettings {
-    # Cores: the physical cores (8 on the Owner's PC; Environment.ProcessorCount counts hyper-threads too).
     param([bool]$GpuTestRunning, [int]$Cores = 0)
-    if ($Cores -le 0) {
-        try { $Cores = [int]((Get-CimInstance Win32_Processor | Measure-Object NumberOfCores -Sum).Sum) } catch { $Cores = 0 }
-        if ($Cores -le 0) { $Cores = [int][math]::Max(2, [Environment]::ProcessorCount / 2) }
-    }
+    if ($Cores -le 0) { $Cores = Get-PhysicalCores }
     if (-not $GpuTestRunning) { return [pscustomobject]@{ Throttle = $false; Priority = 'Normal'; MaxParallelActions = 0 } }
     $Actions = [int][math]::Max(2, [math]::Floor($Cores / 2))
     if ($env:OSDS_THROTTLE_ACTIONS -and [int]$env:OSDS_THROTTLE_ACTIONS -gt 0) { $Actions = [int]$env:OSDS_THROTTLE_ACTIONS }
     return [pscustomobject]@{ Throttle = $true; Priority = 'BelowNormal'; MaxParallelActions = $Actions }
+}
+
+<#
+  How many files a build may compile at once. Unreal Build Tool starts one a core and looks only at the free
+  RAM; Windows also has a limit on memory that is promised (committed), and a compile over it is killed
+  (2026-12-22: at 46.5 of 48 GB). So: (free to commit - 6 GB) / 2.2 GB a compile, at least 2.
+  2.2 GB and 6 GB are guesses until a build is measured.
+  Limit is the number for -MaxParallelActions, 0 = pass nothing. The tool drops its own RAM rule
+  (free RAM / 1.5 GB) once a number is given, so a number is given only when it is lower than the tool's own.
+  $env:OSDS_MAX_JOBS: a number is used as it is, 0 = no memory rule. The limit beside a watched game
+  (-GpuTestLimit) still holds: the lower one counts.
+  It looks once, at the start: a game or a render started later can still fill the memory.
+#>
+function Get-CompileCount {
+    param([double]$FreeCommitGB = -1, [double]$FreeRamGB = -1, [int]$Cores = 0, [string]$Asked = $env:OSDS_MAX_JOBS, [int]$GpuTestLimit = 0,
+        [double]$GBPerCompile = 2.2, [double]$ReserveGB = 6)
+    $Lower = { param([int]$N) if ($GpuTestLimit -gt 0 -and ($N -le 0 -or $GpuTestLimit -lt $N)) { $GpuTestLimit } else { $N } }
+    $Number = 0
+    if ($Asked -and [int]::TryParse($Asked, [ref]$Number) -and $Number -ge 0) {
+        $Limit = & $Lower $Number
+        return [pscustomobject]@{ Limit = $Limit; Text = "Compiles: $(if ($Limit) { $Limit } else { 'as the build tool picks' }) (OSDS_MAX_JOBS=$Number)" }
+    }
+    if ($FreeCommitGB -lt 0 -or $FreeRamGB -lt 0) {
+        try {
+            $Os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+            if ($FreeCommitGB -lt 0) { $FreeCommitGB = $Os.FreeVirtualMemory / 1MB }
+            if ($FreeRamGB -lt 0) { $FreeRamGB = $Os.FreePhysicalMemory / 1MB }
+        }
+        catch {
+            $Limit = & $Lower 0
+            return [pscustomobject]@{ Limit = $Limit; Text = "Compiles: $(if ($Limit) { $Limit } else { 'as the build tool picks' }) (free memory not known)" }
+        }
+    }
+    if ($Cores -le 0) { $Cores = Get-PhysicalCores }
+    $Tool = [int][math]::Max(1, [math]::Min($Cores, [math]::Floor($FreeRamGB / 1.5)))
+    $Mine = [int][math]::Max(2, [math]::Floor(($FreeCommitGB - $ReserveGB) / $GBPerCompile))
+    $Limit = if ($Mine -lt $Tool) { $Mine } else { 0 }
+    if ($GpuTestLimit -gt 0) { $Limit = [int][math]::Min($GpuTestLimit, [math]::Min($Mine, $Tool)) }
+    $Shown = if ($Limit) { "$Limit" } else { "$Tool, the build tool's own number" }
+    return [pscustomobject]@{ Limit = $Limit; Text = [string]::Format([Globalization.CultureInfo]::InvariantCulture, 'Compiles: {0} ({1:N1} GB free to commit)', $Shown, $FreeCommitGB) }
 }

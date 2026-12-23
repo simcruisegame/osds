@@ -19,6 +19,7 @@ Copy this list into the release's report (`docs/release/v<version>-report.md`) a
 
 ## 3. Package
 
+- [ ] Before the build: `Source/OSDS/Private/Gameplay/OsdsUpdateKey.h` has the public key. Is it empty? Then the game cannot update itself, now or later, and only opens the release page. Make the key once, on the release PC, with `scripts\sign-update.ps1 -NewKey`, and commit the file.
 - [ ] `powershell -ExecutionPolicy Bypass -File scripts\release.ps1` ends with `RELEASE PACKAGE OK`. It:
   - builds `tools\atlas.exe` from `helper\atlas.mjs` (Bun),
   - packages Shipping with `scripts\package.ps1 -Configuration Shipping -Zip`,
@@ -27,6 +28,7 @@ Copy this list into the release's report (`docs/release/v<version>-report.md`) a
   - runs the packaged game's self-test (`-OsdsShellSelfTest`).
 - [ ] The zip has no `.pdb` files and no `Saved` folder.
 - [ ] The package has `Engine\Extras\Redist\en-us\vc_redist.x64.exe` and `GameInputRedist.msi`, both signed by Microsoft (`scripts\installer.ps1` stops without them), and `python scripts\dep-check.py <package>` finds no DLL that is neither shipped, part of Windows, nor installed by those two.
+- [ ] After the installer is built and tested: `scripts\sign-update.ps1 -Setup <setup.exe>[,<light setup.exe>] -Notes <notes>` on the same PC puts the signature lines at the end of the release notes. They are HTML comments that nobody sees on the page. Keep them when you edit the release: without them no player can update from the game. A setup that is built again needs a new signature.
 
 ## 4. Installer test (on the release PC, as a normal user)
 

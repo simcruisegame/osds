@@ -510,6 +510,7 @@ bool FOsdsFacadeTest::RunTest(const FString& Parameters)
 		W.bStreet = R.FRand() < 0.4f; W.bBack = !W.bStreet && R.FRand() < 0.4f; W.bParty = !W.bStreet && R.FRand() < 0.2f;
 		W.bShopFront = W.bStreet && R.FRand() < 0.4f; W.bWorks = R.FRand() < 0.2f; W.bMasonry = R.FRand() < 0.4f; W.bSignAtTop = W.bShopFront && R.FRand() < 0.3f;
 		W.Era = R.RandRange(0, 2); W.Hash = R.GetUnsignedInt();
+		W.bDepth = (k & 1) != 0; // both looks of osds.World.WallDepth
 		W.RiseM = Floors * W.StoreyM + R.FRandRange(0.0f, 1.2f);
 		W.Rows = FMath::FloorToInt(OsdsTileDetail::FacadeGridTop(0.0, W.RiseM, W.StoreyM, W.bShopFront) / W.StoreyM + 0.01);
 		W.Share = WindowShare(W.bStreet, W.bBack, W.bParty, W.RiseM);

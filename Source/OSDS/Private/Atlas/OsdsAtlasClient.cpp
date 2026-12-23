@@ -2,6 +2,7 @@
 
 #include "Atlas/OsdsAtlasClient.h"
 
+#include "Atlas/OsdsHelperTimes.h"
 #include "Atlas/OsdsUserAgent.h"
 #include "Gameplay/OsdsVersionCheck.h"
 
@@ -10,6 +11,7 @@
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/DateTime.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -83,6 +85,21 @@ namespace
 		}
 	}
 
+	/** DrainPipe for the answer: also notes when it came, after Started (seconds), and in how many pieces. */
+	void DrainAnswer(void* Pipe, TArray<uint8>& Into, double Started, FOsdsHelperTimes& Times)
+	{
+		TArray<uint8> Chunk;
+		while (true)
+		{
+			const double Before = FPlatformTime::Seconds();
+			if (!FPlatformProcess::ReadPipeToArray(Pipe, Chunk) || Chunk.Num() == 0) return;
+			if (Times.Reads++ == 0) Times.First = (Before - Started) * 1000.0;
+			Into.Append(Chunk);
+			Chunk.Reset();
+			Times.Last = (FPlatformTime::Seconds() - Started) * 1000.0;
+		}
+	}
+
 	FString Utf8(const TArray<uint8>& Bytes)
 	{
 		if (Bytes.Num() == 0)
@@ -106,6 +123,43 @@ namespace
 	}
 }
 
+bool OsdsHelperLog::TakeUp(FString& Stderr, double& OutUnixMs)
+{
+	static const FString Mark = TEXT("HELPER-UP ");
+	int32 At = Stderr.Find(Mark, ESearchCase::CaseSensitive);
+	while (At > 0 && Stderr[At - 1] != TEXT('\n'))
+	{
+		At = Stderr.Find(Mark, ESearchCase::CaseSensitive, ESearchDir::FromStart, At + 1);
+	}
+	if (At == INDEX_NONE) return false;
+	int32 LineEnd = At;
+	while (LineEnd < Stderr.Len() && Stderr[LineEnd] != TEXT('\n')) ++LineEnd;
+	const FString Number = Stderr.Mid(At + Mark.Len(), LineEnd - At - Mark.Len()).TrimStartAndEnd();
+	if (!Number.IsNumeric()) return false;
+	OutUnixMs = FCString::Atod(*Number);
+	Stderr.RemoveAt(At, FMath::Min(LineEnd + 1, Stderr.Len()) - At);
+	return true;
+}
+
+double OsdsHelperLog::UpAfterStart(double UpUnixMs, double StartUnixMs, const FOsdsHelperTimes& Times)
+{
+	// Both read the PC's clock, but not at the same grain: a few milliseconds outside the job are still the job.
+	constexpr double SlackMs = 20.0;
+	const double Limit = Times.First >= 0.0 ? Times.First : Times.End;
+	const double Up = UpUnixMs - StartUnixMs;
+	return Up < -SlackMs || Up > Limit + SlackMs ? -1.0 : FMath::Clamp(Up, 0.0, Limit);
+}
+
+FString OsdsHelperLog::Line(const FString& Command, const FOsdsHelperTimes& Times, const TCHAR* EndedAs)
+{
+	const bool bAnswered = Times.First >= 0.0;
+	const double Answer = bAnswered ? Times.First - FMath::Max(Times.Up, 0.0) : -1.0;
+	const double Read = bAnswered ? Times.Last - Times.First : -1.0;
+	const double Exit = bAnswered ? Times.End - Times.Last : -1.0;
+	return FString::Printf(TEXT("HELPER cmd=%s start_ms=%.0f answer_ms=%.0f read_ms=%.1f exit_ms=%.1f total_ms=%.0f bytes=%d reads=%d pool=0 end=%s"),
+		Command.IsEmpty() ? TEXT("none") : *Command, Times.Up, Answer, Read, Exit, Times.End, Times.Bytes, Times.Reads, EndedAs);
+}
+
 FOsdsAtlasConfig FOsdsAtlasConfig::ResolveDefault()
 {
 	FOsdsAtlasConfig Config;
@@ -114,6 +168,8 @@ FOsdsAtlasConfig FOsdsAtlasConfig::ResolveDefault()
 	static const bool bVersionSet = []
 	{
 		FPlatformMisc::SetEnvironmentVar(TEXT("OSDS_VERSION"), *UOsdsVersionSubsystem::CurrentVersion());
+		// Asks the helper to say when it is loaded (OsdsHelperTimes.h). Without it, by hand or in a script, it stays silent.
+		FPlatformMisc::SetEnvironmentVar(TEXT("OSDS_HELPER_UP"), TEXT("1"));
 		return true;
 	}();
 	(void)bVersionSet;
@@ -282,6 +338,8 @@ FOsdsAtlasResult FOsdsAtlasClient::RunBlocking(const FOsdsAtlasConfig& Config, c
 		Result.Stderr = TEXT("could not create pipes");
 		return Result;
 	}
+	FOsdsHelperTimes Times;
+	const double StartUnixMs = FDateTime::UtcNow().ToUnixTimestampDecimal() * 1000.0 - (FPlatformTime::Seconds() - Started) * 1000.0;
 	const TCHAR* WorkingDir = Config.WorkingDirectory.IsEmpty() ? nullptr : *Config.WorkingDirectory;
 	FProcHandle Proc = FPlatformProcess::CreateProc(*Config.Executable, *Params, false, true, true, nullptr, 0, WorkingDir, OutWrite, nullptr, ErrWrite);
 	if (!Proc.IsValid())
@@ -298,7 +356,7 @@ FOsdsAtlasResult FOsdsAtlasClient::RunBlocking(const FOsdsAtlasConfig& Config, c
 	bool bKilled = false;
 	while (true)
 	{
-		DrainPipe(OutRead, OutBytes);
+		DrainAnswer(OutRead, OutBytes, Started, Times);
 		DrainPipe(ErrRead, ErrBytes);
 		if (!FPlatformProcess::IsProcRunning(Proc))
 		{
@@ -323,8 +381,10 @@ FOsdsAtlasResult FOsdsAtlasClient::RunBlocking(const FOsdsAtlasConfig& Config, c
 		FPlatformProcess::TerminateProc(Proc, true);
 		FPlatformProcess::WaitForProc(Proc);
 	}
-	DrainPipe(OutRead, OutBytes);
+	DrainAnswer(OutRead, OutBytes, Started, Times);
 	DrainPipe(ErrRead, ErrBytes);
+	Times.End = (FPlatformTime::Seconds() - Started) * 1000.0;
+	Times.Bytes = OutBytes.Num();
 	int32 Code = 0;
 	FPlatformProcess::GetProcReturnCode(Proc, &Code);
 	FPlatformProcess::CloseProc(Proc);
@@ -335,13 +395,26 @@ FOsdsAtlasResult FOsdsAtlasClient::RunBlocking(const FOsdsAtlasConfig& Config, c
 	Result.Stdout = Utf8(OutBytes);
 	Result.Stderr = Utf8(ErrBytes);
 	Result.Seconds = FPlatformTime::Seconds() - Started;
-	if (bKilled)
-	{
-		return Result;
-	}
-	if (Code != 0)
+	if (!bKilled && Code != 0)
 	{
 		Result.Error = EOsdsAtlasError::ExitCode;
+	}
+	double UpUnixMs = 0.0;
+	if (OsdsHelperLog::TakeUp(Result.Stderr, UpUnixMs))
+	{
+		Times.Up = OsdsHelperLog::UpAfterStart(UpUnixMs, StartUnixMs, Times);
+	}
+	// Every tile, since the start of a drive waits for them. The rest only on request: -LogCmds="LogOsdsAtlas Verbose".
+	if (Request.Command == TEXT("tile"))
+	{
+		UE_LOG(LogOsdsAtlas, Log, TEXT("%s"), *OsdsHelperLog::Line(Request.Command, Times, LexToString(Result.Error)));
+	}
+	else
+	{
+		UE_LOG(LogOsdsAtlas, Verbose, TEXT("%s"), *OsdsHelperLog::Line(Request.Command, Times, LexToString(Result.Error)));
+	}
+	if (Result.Error != EOsdsAtlasError::None)
+	{
 		return Result;
 	}
 

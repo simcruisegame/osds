@@ -28,6 +28,7 @@ class SOsdsRoutePlanner;
 struct FOsdsMenuState;
 enum class EOsdsMenuRow : uint8;
 enum class EOsdsStartRow : uint8;
+enum class EOsdsUpdateRow : uint8;
 
 /**
  * The driver. Reads the Enhanced Input actions built in code, shapes them into
@@ -111,6 +112,8 @@ private:
 	void UpdateRumble(float DeltaTime);
 	void StopRumble();
 	void ShowMenuHint();
+	/** Says once where daylight is, when the player's clock makes the drive dark (OsdsTimeOfDay::NightHint). */
+	void UpdateNightHint();
 	/** The distance driven since the last frame and the state the car is in, into the logbook. */
 	void UpdateLogbook();
 	/** The planned lap the medals use: the stock car at the track (0: none). */
@@ -194,8 +197,13 @@ public:
 	void OpenLogbook();
 	/** Credits, the not-affiliated line, safety and privacy (OsdsLegal). */
 	void OpenCredits();
+	/** The game's version, the check for a new one, and the update from its download to its install (OsdsUpdateMenu). */
+	void OpenUpdate();
+	void ChooseUpdate(EOsdsUpdateRow Row);
 	/** Settings > Controls: what every button does, and the place to change them. bPadView: opens on the controller's side. */
 	void OpenControls(bool bPadView);
+	/** Settings > Steering wheel, and osds.Wheel.Setup: asks for each movement in turn and remembers which axis made it. */
+	void StartWheelSetup();
 	/** The first drive's card with the main controls. bFromPage: asked for on the Controls page, and back there after it. */
 	void OpenControlsCard(bool bFromPage);
 	/** The track menu of the start box: a hot lap against the ghost, or a race (cars, drivers, laps). Row: the row chosen when it opens. */
@@ -204,6 +212,25 @@ public:
 	void OpenRaceSetup(int32 Row = 0);
 	/** The set-up's track: every track a race can start at. */
 	void OpenRaceTrackPick();
+	/** A quick race (OsdsQuickRace) before it starts: start, laps, drivers. */
+	void OpenQuickRace(const FString& QuickId, int32 Row = 0);
+	/** The season the player is in (OsdsRaceSeason): its next race, the laps, the points table. With none yet, the list of seasons. */
+	void OpenSeason(int32 Row = 0);
+	void OpenSeasonList();
+	/** "Start over?" for the season: its points go. */
+	void OpenSeasonRestart();
+	/** The laps of a race here and now, as its menu shows them. */
+	struct FLapsNow
+	{
+		int32 Laps = 0, Full = 0, Usual = 0;
+		double Minutes = 0.0;
+		/** OsdsRaceMenu::LapsNote and "20 laps · about 16 min". */
+		FString Note, Value;
+	};
+	/** QuickId: a quick race or a race of a season; empty: the player's own race there. */
+	FLapsNow LapsNow(const FString& TrackId, const FString& CarId, const FString& QuickId) const;
+	/** One choice up (Dir 1) or down (-1), remembered for that race. bRound: from the full distance to 1 lap. */
+	void StepLaps(const FString& TrackId, const FString& CarId, const FString& QuickId, int32 Dir, bool bRound);
 	/** Goes to the set-up's track (unless the car is at it) and starts the race there. QuickId: a quick race (OsdsQuickRace)
 	 *  instead of the set-up's, whose choices stay saved as they are. Level 0: the drivers the player chose. */
 	void StartRaceAt(const FString& TrackId, const FString& QuickId = FString(), int32 Level = 0);
@@ -219,7 +246,7 @@ public:
 	void OpenAddCar(const FString& Problem = FString());
 	/** Which game car the new one drives like. */
 	void OpenAddCarDrives(const FString& File);
-	/** One added car: drive it, turn it round, remove it. */
+	/** One added car: drive it, turn it round, stand it up, remove it. */
 	void OpenAddedCar(const FString& CarId);
 	void OpenRemoveCar(const FString& CarId);
 	void OpenWhereTo();
@@ -245,6 +272,8 @@ public:
 
 protected:
 	void OnToggleLights();
+	void OnCycleWipers();
+	void StepWipers(int32 Dir);
 	void OnCycleLens();
 	void OnToggleStats();
 	void OnTogglePhysics();
@@ -259,7 +288,18 @@ protected:
 	FOsdsWheelDevice WheelDevice;
 	/** Read the wheel into Raw and drive its force feedback from the last frame's telemetry. */
 	void UpdateWheel(FOsdsRawControls& Raw, float DeltaTime);
+	/** An H shifter's lever: asks the car for the gear it is in. */
+	void UpdatePatternShifter(const FOsdsWheelReading& Wheel, float DeltaTime);
 	bool bWheelSeen = false;
+	FOsdsPatternShifter PatternShifter;
+	FOsdsWheelSetup WheelSetup;
+	/** One frame of the wheel's setup: it holds the car and shows what to do next. */
+	void UpdateWheelSetup(FOsdsRawControls& Raw, float DeltaTime);
+	/** The setup ended without a new profile: osds.Wheel.DirectInput goes back to what it was, and the screen says why. */
+	void EndWheelSetup();
+	float WheelPromptS = 0.f;
+	/** osds.Wheel.DirectInput before the setup turned it on. */
+	int32 WheelDirectBefore = 0;
 	/** A wheel is connected now, and where its rim was: a wheel takes the hints back from the pad only when it is used. */
 	bool bWheelNow = false;
 	double LastWheelRim = 0.0;
@@ -272,6 +312,8 @@ protected:
 	bool bUsingGamepad = false;
 	/** The set-up's track. */
 	FString RaceTrackId;
+	/** Back from a race's menu: to the results when one has just finished, else where it was opened from. */
+	void LeaveRaceMenu();
 	/** The results menu, the finishers it shows, and whether this race's was opened. */
 	TWeakPtr<class SOsdsListMenu> ResultsList;
 	int32 ResultsFinished = -1;
@@ -297,6 +339,7 @@ protected:
 	/** A tuning saved on the move, waiting for the stop. */
 	bool bTuningWaits = false;
 	bool bMenuHintShown = false;
+	bool bNightHintShown = false;
 	/** The car whose seat the camera has (reloaded when the car changes). */
 	FString SeatCarId;
 	TSharedPtr<SOsdsPauseMenu> PausePanel;
@@ -315,6 +358,17 @@ protected:
 	void ShowStartScene(bool bShow);
 	/** The start screen's row to come back to. */
 	EOsdsStartRow StartRow{};
+	/** The update went a step on, or the check has its answer: the screen that shows it is made again. */
+	void OnUpdateChanged();
+	/** Says once that the update is ready or has stopped, as soon as no race and no menu is in the way. */
+	void TellUpdateNews();
+	TWeakPtr<SWidget> UpdatePanel;
+	TArray<EOsdsUpdateRow> UpdateRows;
+	/** The step and the answer that screen was made for. */
+	int32 UpdateShown = -1;
+	TArray<EOsdsStartRow> StartRows;
+	/** The update's line that the start screen was made with. */
+	FString StartNotice;
 	/** The start screen itself, and whether it was offering the last place. */
 	TWeakPtr<SWidget> StartPanel;
 	bool bStartContinuing = false;
@@ -327,6 +381,7 @@ protected:
 	bool bBestLapsFromLogbook = false;
 	/** Make the car away from the game thread, then drive it. */
 	void StartAddCar(const FString& File, const FString& BaseCarId);
+	void StandCarUp(const FString& CarId);
 	void DriveAddedCar(const FString& CarId);
 	TSharedRef<SWidget> ShowCarBusy(const FString& Title, const FString& Help);
 	bool bAddingCar = false;

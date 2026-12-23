@@ -12,9 +12,11 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "../OsdsMedians.h"
+#include "Knowledge/OsdsRoadsideData.h"
 #include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
+#include "World/OsdsStreetProps.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTileDetail.h"
@@ -162,7 +164,7 @@ bool FOsdsDowntownStreetTest::RunTest(const FString& Parameters)
 	const float WasDensity = Density->GetFloat();
 	ON_SCOPE_EXIT { Switch->Set(Was, ECVF_SetByCode); Density->Set(WasDensity, ECVF_SetByCode); };
 
-	struct FPiece { FString Kind; FVector2d P; double DepthM; };
+	struct FPiece { FString Kind; FVector2d P; double DepthM; bool bAgainstWall = false; };
 	auto Look = [](const FOsdsTileBuild& B)
 	{
 		TArray<FPiece> Out;
@@ -171,7 +173,7 @@ bool FOsdsDowntownStreetTest::RunTest(const FString& Parameters)
 		{
 			const FOsdsCarlaEntry& E = All[I.Entry];
 			if ((E.Where != TEXT("sidewalk") && E.Where != TEXT("frontage")) || E.Kind == TEXT("litter") || E.Kind == TEXT("kerb_bags")) continue;
-			Out.Add({ E.Kind, FVector2d(I.LocationCm.X, I.LocationCm.Y) * 0.01, E.DepthM > 0.0 ? E.DepthM : 2.0 * E.RadiusM });
+			Out.Add({ E.Kind, FVector2d(I.LocationCm.X, I.LocationCm.Y) * 0.01, E.DepthM > 0.0 ? E.DepthM : 2.0 * E.RadiusM, E.Where == TEXT("frontage") });
 		}
 		for (const FOsdsStreetPiece& Q : B.StreetPieces)
 		{
@@ -231,8 +233,7 @@ bool FOsdsDowntownStreetTest::RunTest(const FString& Parameters)
 		if (Off > 13.0 || FromCross < 4.5) continue; // not the avenue's
 		AtCorner += FromCross < 4.5 + 5.9;
 		InKerb += Off - 0.5 * Q.DepthM < 7.0 + OsdsRoadSection::GutterM + OsdsRoadSection::CurbBatterM + 0.4;
-		const bool bAgainstWall = Q.Kind == TEXT("planter");
-		const double WayM = bAgainstWall ? Off - 0.5 * Q.DepthM - (7.0 + OsdsRoadSection::GutterM + OsdsRoadSection::CurbBatterM) : 13.0 - Off - 0.5 * Q.DepthM;
+		const double WayM = Q.bAgainstWall ? Off - 0.5 * Q.DepthM - (7.0 + OsdsRoadSection::GutterM + OsdsRoadSection::CurbBatterM) : 13.0 - Off - 0.5 * Q.DepthM;
 		if (FromCross > 20.0) NoWay += WayM < 1.15;
 	}
 	TestEqual(TEXT("no piece of any kind in a road"), InRoad, 0);
@@ -250,6 +251,239 @@ bool FOsdsDowntownStreetTest::RunTest(const FString& Parameters)
 	const TSharedRef<FOsdsTileBuild> Mapped = OsdsTileBuilder::Build(Data, SideM);
 	TestEqual(TEXT("the mapped rack"), CountOf(*Mapped, TEXT("bicycle_parking"), true), 1);
 	TestEqual(TEXT("and none by rule beside it"), CountOf(*Mapped, TEXT("bicycle_parking"), false), 0);
+	return true;
+}
+
+// More of the street (4.4, data/knowledge/assets/more.json): "I didn't see a lot of assets" after a drive in Chicago. The same downtown
+// with the switch off and on: more pieces and more kinds, none of them in a road, a tower or a doorway's way.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStreetMoreTest, "OSDS.World.Streets.MoreAssets", OsdsStreetTest::Flags)
+bool FOsdsStreetMoreTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsStreetTest;
+	if (OsdsCarlaCatalog::MapEntries() == 0) { AddWarning(TEXT("the CARLA art is not in this checkout: not checked")); return true; }
+	IConsoleVariable* More = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.AssetDressing.More"));
+	IConsoleVariable* Density = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.AssetDressingScale"));
+	if (!TestNotNull(TEXT("the switch"), More) || !TestNotNull(TEXT("the density knob"), Density)) return false;
+	const int32 Was = More->GetInt();
+	const float WasDensity = Density->GetFloat();
+	ON_SCOPE_EXIT { More->Set(Was, ECVF_SetByCode); Density->Set(WasDensity, ECVF_SetByCode); };
+	Density->Set(2.0f, ECVF_SetByCode);
+	OsdsStreetProps::Warm(); // the planters, tables and cans of ours stand only once their models are checked
+	ON_SCOPE_EXIT { OsdsStreetProps::ResetForTests(); };
+	const TArray<FOsdsCarlaEntry>& All = OsdsCarlaCatalog::Entries();
+
+	auto Look = [&](const FOsdsTileData& Data, const TCHAR* What)
+	{
+		TSet<FString> Kinds;
+		int32 Of44 = 0, InRoad = 0, InWall = 0, Apart = 0;
+		const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
+		TMap<int32, FVector2d> Last;
+		for (const FOsdsPropInstance& I : B->PropInstances)
+		{
+			const FOsdsCarlaEntry& E = All[I.Entry];
+			if (!E.bMore) continue;
+			++Of44;
+			Kinds.Add(E.Kind);
+			const FVector2d P = FVector2d(I.LocationCm.X, I.LocationCm.Y) * 0.01;
+			FOsdsRoadHit Hit;
+			InRoad += B->Roads.FindCarriageway(P, Hit);
+			InWall += OsdsTileDetail::IsInsideBuilding(Data, SideM, P);
+			// The pieces of a row come one after another: never one inside the next.
+			if (const FVector2d* Before = Last.Find(I.Entry); Before && E.RowGapM >= 0.0) Apart += FVector2d::Distance(*Before, P) < 2.0 * E.RadiusM;
+			Last.Add(I.Entry, P);
+		}
+		TestEqual(FString::Printf(TEXT("%s: none in a road"), What), InRoad, 0);
+		TestEqual(FString::Printf(TEXT("%s: none in a building"), What), InWall, 0);
+		TestEqual(FString::Printf(TEXT("%s: none in another of its row"), What), Apart, 0);
+		AddInfo(FString::Printf(TEXT("%s: %d new pieces, %d kinds (%s)"), What, Of44, Kinds.Num(), *FString::Join(Kinds.Array(), TEXT(", "))));
+		return TPair<int32, int32>(Of44, Kinds.Num());
+	};
+
+	const FOsdsTileData City = Downtown(true, 8.0);
+	More->Set(0, ECVF_SetByCode);
+	TestEqual(TEXT("0: the streets of 4.3"), Look(City, TEXT("downtown, off")).Key, 0);
+	More->Set(1, ECVF_SetByCode);
+	const TPair<int32, int32> On = Look(City, TEXT("downtown"));
+	// Two sides of 460 m at twice the density: rows of bollards, blocks and scaffolds.
+	TestTrue(*FString::Printf(TEXT("1: more of them (%d)"), On.Key), On.Key >= 6);
+	TestTrue(*FString::Printf(TEXT("of more than one kind (%d)"), On.Value), On.Value >= 2);
+	return true;
+}
+
+// The new things of a suburb stand on open ground: none in a car park, none on a home's driveway, with a kerb and without. At the
+// density the game ships with a street gets more than it had.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStreetMoreOpenGroundTest, "OSDS.World.Streets.MoreAssetsOpenGround", OsdsStreetTest::Flags)
+bool FOsdsStreetMoreOpenGroundTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsStreetTest;
+	if (OsdsCarlaCatalog::MapEntries() == 0) { AddWarning(TEXT("the CARLA art is not in this checkout: not checked")); return true; }
+	IConsoleVariable* More = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.AssetDressing.More"));
+	IConsoleVariable* Density = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.AssetDressingScale"));
+	if (!TestNotNull(TEXT("the switch"), More) || !TestNotNull(TEXT("the density knob"), Density)) return false;
+	const int32 Was = More->GetInt();
+	const float WasDensity = Density->GetFloat();
+	ON_SCOPE_EXIT { More->Set(Was, ECVF_SetByCode); Density->Set(WasDensity, ECVF_SetByCode); };
+	OsdsStreetProps::Warm();
+	ON_SCOPE_EXIT { OsdsStreetProps::ResetForTests(); };
+	const TArray<FOsdsCarlaEntry>& All = OsdsCarlaCatalog::Entries();
+
+	auto Tile = [](int32 X)
+	{
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(X, 24400); // west of Chicago, outside the place graph's dense core
+		Data.Grid = 4;
+		Data.Heights.Init(200.0f, 25);
+		return Data;
+	};
+	auto Street = [](FOsdsTileData& Data, double Y, double WidthM)
+	{
+		FOsdsRoadRow& Road = Data.Roads.AddDefaulted_GetRef();
+		Road.Class = TEXT("tertiary"); Road.Name = FString::Printf(TEXT("Test Street %d"), static_cast<int32>(Y)); Road.WidthM = WidthM;
+		Road.Points = { { 0.0, Y / SideM }, { 1.0, Y / SideM } };
+	};
+
+	// Three streets with mapped sidewalks and homes 15 m apart; the south side of the last one is a car park from the walk on.
+	FOsdsTileData Suburb = Tile(16700);
+	const FBox2d Lot(FVector2d(10.0, 383.0), FVector2d(490.0, 420.0));
+	for (const double Y : { 125.0, 250.0, 375.0 })
+	{
+		Street(Suburb, Y, 11.0);
+		for (const double Off : { -7.0, 7.0 })
+		{
+			FOsdsPathRow& Walk = Suburb.Pedestrian.AddDefaulted_GetRef();
+			Walk.Kind = TEXT("sidewalk"); Walk.WidthM = 1.8; Walk.Points = { { 0.0, (Y + Off) / SideM }, { 1.0, (Y + Off) / SideM } };
+		}
+		for (int32 k = 0; k < 33; ++k)
+		{
+			const double X0 = 3.0 + 15.0 * k;
+			AddBuilding(Suburb, X0, Y - 26.0, X0 + 12.0, Y - 16.0, 6.0, TEXT("house"));
+			if (Y < 375.0) AddBuilding(Suburb, X0, Y + 16.0, X0 + 12.0, Y + 26.0, 6.0, TEXT("house"));
+		}
+	}
+	FOsdsLandPolygon& Land = Suburb.Land.AddDefaulted_GetRef();
+	Land.Layer = TEXT("parking");
+	Land.Rings.AddDefaulted_GetRef() = { Lot.Min / SideM, FVector2d(Lot.Max.X, Lot.Min.Y) / SideM, Lot.Max / SideM, FVector2d(Lot.Min.X, Lot.Max.Y) / SideM };
+
+	struct FSeen { int32 New = 0, Placed = 0, InLot = 0, OnDrive = 0, InRoad = 0, Drives = 0; };
+	auto Look = [&](const FOsdsTileData& Data, bool bLot)
+	{
+		FSeen Out;
+		const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
+		Out.Drives = B->Drives.Num();
+		for (const FOsdsPropInstance& I : B->PropInstances)
+		{
+			const FOsdsCarlaEntry& E = All[I.Entry];
+			Out.Placed += !E.Where.IsEmpty();
+			if (!E.bMore) continue;
+			++Out.New;
+			const FVector2d P = FVector2d(I.LocationCm.X, I.LocationCm.Y) * 0.01;
+			FOsdsRoadHit Hit;
+			Out.InRoad += B->Roads.FindCarriageway(P, Hit);
+			Out.InLot += bLot && Lot.IsInside(P);
+			Out.OnDrive += B->Drives.ContainsByPredicate([&](const FOsdsOpenOutline& D) { return D.DistanceM(P) < E.RadiusM; });
+		}
+		return Out;
+	};
+
+	Density->Set(1.0f, ECVF_SetByCode);
+	const FOsdsTileData City = Downtown(true, 8.0);
+	FSeen Suburbs[2];
+	for (const int32 On : { 0, 1 })
+	{
+		More->Set(On, ECVF_SetByCode);
+		Suburbs[On] = Look(Suburb, true);
+		const FSeen Town = Look(City, false);
+		AddInfo(FString::Printf(TEXT("switch %d, density 1: the suburb has %d placed models, %d of them new; downtown %d, %d new"), On, Suburbs[On].Placed, Suburbs[On].New, Town.Placed, Town.New));
+	}
+	TestEqual(TEXT("0: none of the new ones"), Suburbs[0].New, 0);
+	TestTrue(*FString::Printf(TEXT("1: a suburb gets them at the game's own density (%d)"), Suburbs[1].New), Suburbs[1].New >= 10);
+	TestTrue(*FString::Printf(TEXT("homes with drives (%d)"), Suburbs[1].Drives), Suburbs[1].Drives > 50);
+
+	// Twice the density, so a rule that forgets the car park or the drives cannot pass by luck.
+	Density->Set(2.0f, ECVF_SetByCode);
+	const FSeen Dense = Look(Suburb, true);
+	TestEqual(TEXT("none in the car park behind the walk"), Dense.InLot + Suburbs[1].InLot, 0);
+	TestEqual(TEXT("none on a drive behind the walk"), Dense.OnDrive + Suburbs[1].OnDrive, 0);
+	TestEqual(TEXT("none in a road"), Dense.InRoad + Suburbs[1].InRoad, 0);
+
+	// A road with a gravel shoulder in a built-up area and few enough homes to keep it (under 15 in 250 m): their drives cross the verge.
+	FSeen Verge;
+	for (int32 t = 0; t < 6; ++t)
+	{
+		FOsdsTileData Data = Tile(16710 + 3 * t);
+		Data.Around.Buildings = 100.0; Data.Around.BuiltShare = 0.1; Data.Around.StreetsKm = 6.0;
+		Street(Data, 250.0, 9.0);
+		for (int32 k = 0; k < 20; ++k) AddBuilding(Data, 8.0 + 24.0 * k, 266.0, 20.0 + 24.0 * k, 276.0, 6.0, TEXT("house"));
+		const FSeen S = Look(Data, false);
+		Verge.New += S.New; Verge.OnDrive += S.OnDrive; Verge.InRoad += S.InRoad; Verge.Drives += S.Drives;
+	}
+	AddInfo(FString::Printf(TEXT("six unkerbed roads: %d new things, %d drives"), Verge.New, Verge.Drives));
+	TestTrue(TEXT("things on the verges, and drives across them"), Verge.New >= 6 && Verge.Drives >= 60);
+	TestEqual(TEXT("none on a drive across a verge"), Verge.OnDrive, 0);
+	TestEqual(TEXT("none in the unkerbed road"), Verge.InRoad, 0);
+	return true;
+}
+
+// OpenStreetMap's walls were fetched with every tile and never drawn. They stand as closed runs of panels beside the road.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStreetWallsTest, "OSDS.World.Streets.MappedWalls", OsdsStreetTest::Flags)
+bool FOsdsStreetWallsTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsStreetTest;
+	if (OsdsCarlaCatalog::MapEntries() == 0) { AddWarning(TEXT("the CARLA art is not in this checkout: not checked")); return true; }
+	IConsoleVariable* More = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.AssetDressing.More"));
+	if (!TestNotNull(TEXT("the switch"), More)) return false;
+	const int32 Was = More->GetInt();
+	FOsdsTileData Data;
+	Data.Id = FIntPoint(12289, 26187); // a tile no other test stores a roadside for
+	Data.Grid = 4;
+	Data.Heights.Init(300.0f, 25);
+	FOsdsRoadRow& Road = Data.Roads.AddDefaulted_GetRef();
+	Road.Class = TEXT("secondary"); Road.Name = TEXT("Test Road"); Road.WidthM = 8.0; Road.Points = { { 0.02, 0.5 }, { 0.98, 0.5 } };
+	FOsdsRoadside Side;
+	FOsdsRoadsideWay& Way = Side.Barriers.AddDefaulted_GetRef();
+	Way.Id = 1;
+	Way.Kind = TEXT("wall");
+	for (const double X : { 0.2, 0.6 })
+	{
+		double Lon = 0.0, Lat = 0.0;
+		OsdsGeo::TileToLonLat(FVector2d(Data.Id.X + X, Data.Id.Y + 0.5 + 16.0 / SideM), Lon, Lat);
+		Way.LonLat.Emplace(Lon, Lat);
+	}
+	OsdsRoadsideData::Store(Data.Id, Side, false);
+	ON_SCOPE_EXIT { More->Set(Was, ECVF_SetByCode); OsdsRoadsideData::Store(Data.Id, FOsdsRoadside(), false); };
+
+	auto Panels = [&]()
+	{
+		TArray<double> At;
+		const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
+		for (const FOsdsPropInstance& I : B->PropInstances)
+		{
+			const FOsdsCarlaEntry& E = OsdsCarlaCatalog::Entries()[I.Entry];
+			if (E.Where != TEXT("wall_line")) continue;
+			const double Half = 0.5 * E.LengthM * I.Scale;
+			At.Add(I.LocationCm.X * 0.01 - Half);
+			At.Add(I.LocationCm.X * 0.01 + Half);
+			TestTrue(TEXT("on the mapped line"), FMath::Abs(I.LocationCm.Y * 0.01 - 266.0) < 0.2);
+		}
+		At.Sort();
+		return At;
+	};
+	More->Set(0, ECVF_SetByCode);
+	TestEqual(TEXT("0: no walls, as in 4.3"), Panels().Num(), 0);
+	More->Set(1, ECVF_SetByCode);
+	const TArray<double> Ends = Panels();
+	if (!TestTrue(TEXT("1: the wall stands"), Ends.Num() >= 4)) return false;
+	TestNearlyEqual(TEXT("from the map's start"), Ends[0], 100.0, 0.3);
+	TestNearlyEqual(TEXT("to its end"), Ends.Last(), 300.0, 0.3);
+	double Gap = 0.0;
+	for (int32 i = 1; i + 1 < Ends.Num(); i += 2) Gap = FMath::Max(Gap, Ends[i + 1] - Ends[i]);
+	TestTrue(*FString::Printf(TEXT("closed: the widest gap %.2f m"), Gap), Gap < 0.05);
+
+	// A wall that runs on into the next tile comes to within 2 m of the edge: its last panel there was refused whole.
+	OsdsGeo::TileToLonLat(FVector2d(Data.Id.X + 1.1, Data.Id.Y + 0.5 + 16.0 / SideM), Side.Barriers[0].LonLat[1].X, Side.Barriers[0].LonLat[1].Y);
+	OsdsRoadsideData::Store(Data.Id, Side, false);
+	const TArray<double> Over = Panels();
+	if (TestTrue(TEXT("the longer wall stands"), Over.Num() >= 4)) TestTrue(*FString::Printf(TEXT("to the tile's edge (%.1f of 500 m)"), Over.Last()), Over.Last() > 498.0);
 	return true;
 }
 
@@ -623,7 +857,7 @@ bool FOsdsMedianTest::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("the switch"), Switch)) return false;
 	IConsoleVariable* Trees = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.StreetTrees"));
 	if (!TestNotNull(TEXT("the trees' switch"), Trees)) return false;
-	// The Seam Web (on by default from 4.3) has no medians yet: they are built without it.
+	// Without the Seam Web first (a planted top over the ground), then with it (the bed is the ground).
 	IConsoleVariable* Web = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.SeamWeb"));
 	if (!TestNotNull(TEXT("the web's switch"), Web)) return false;
 	const int32 Was = Switch->GetInt(), WasTrees = Trees->GetInt(), WasWeb = Web->GetInt();
@@ -736,50 +970,157 @@ bool FOsdsMedianTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("nor has a road in the country"), OsdsTileBuilder::Build(Divided(6.0, 1, false), SideM)->MedianSideM, 0.0);
 	TestEqual(TEXT("nor 25 m of park"), OsdsTileBuilder::Build(Divided(25.0, 1, true), SideM)->MedianSideM, 0.0);
 
-	// With the Seam Web nothing is raised: the strip gets its cover in the ground mask, and the ground does not move.
+	// With the Seam Web it is raised too, and paved from kerb to kerb: nothing here says that anything grows on it
+	// (Michigan Avenue, 2026-12-23: two strips of dirt with a flat grey slab between them).
 	constexpr int32 Px = OsdsGroundMask::Size;
 	auto MaskAt = [](const TArray<FColor>& Mask, double X, double Y) { return Mask[FMath::FloorToInt(Y / SideM * Px) * Px + FMath::FloorToInt(X / SideM * Px)]; };
 	Web->Set(1, ECVF_SetByCode);
 	for (const double GapM : { 2.0, 6.0 })
 	{
-		const FOsdsTileData Data = Divided(GapM, 1, true);
-		Switch->Set(0, ECVF_SetByCode);
-		const TSharedRef<FOsdsTileBuild> Bare = OsdsTileBuilder::Build(Data, SideM);
-		Switch->Set(1, ECVF_SetByCode);
-		const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
-		AddInfo(FString::Printf(TEXT("a %.0f m strip with the web: %.0f m of side covered"), GapM, B->MedianCoverM));
-		TestEqual(TEXT("web, switched off: no cover"), Bare->MedianCoverM, 0.0);
-		TestTrue(TEXT("web: both sides, all but the crossing"), B->MedianCoverM > 800.0 && B->MedianCoverM < 1000.0);
-		TestEqual(TEXT("web: none raised"), B->MedianSideM, 0.0);
-		int32 Asked = 0, Right = 0, BareWas = 0, Marks = 0;
+		const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Divided(GapM, 1, true), SideM);
+		const double Off = WorstOff(*B, GapM);
+		AddInfo(FString::Printf(TEXT("a %.0f m strip with the web: %.0f m of side, at most %.3f m off a level median"), GapM, B->MedianSideM, Off));
+		TestTrue(TEXT("web: both sides, all but the crossing"), B->MedianSideM > 800.0 && B->MedianSideM < 1000.0);
+		TestTrue(TEXT("web: one surface from kerb top to kerb top, pit or not"), Off < 0.06);
+		TestTrue(TEXT("web: the crossing stays open"), TopAt(*B, FVector2d(250.0, 250.0)) - TopAt(*B, FVector2d(250.0, 250.0 - 0.5 * GapM - 0.5)) < 0.06);
+		int32 Asked = 0, Right = 0;
 		for (double X = 71.2; X < 440.0; X += 21.7)
 		{
 			if (FMath::Abs(X - 250.0) < 25.0) continue;
-			for (const double Off : { -0.2, 0.0, 0.2 })
+			for (const double At : { -0.12, 0.0, 0.12 })
 			{
-				const FColor Now = MaskAt(B->Mask, X, 250.0 + Off * GapM), Before = MaskAt(Bare->Mask, X, 250.0 + Off * GapM);
-				Right += GapM > 2.5 ? Now.R > 200 && Now.B == 0 : Now.B > 200 && Now.R == 0;
-				BareWas += Before.R == 0 && Before.G == 0 && Before.B == 0;
+				const FColor Now = MaskAt(B->Mask, X, 250.0 + At * GapM);
+				Right += Now.B > 200 && Now.R == 0;
 				++Asked;
 			}
 		}
-		for (const FOsdsRibbon& R : B->Roads.Ribbons) for (const FOsdsRibbonSide& S : R.Sides) Marks += S.MedianM.Num();
-		TestEqual(TEXT("web: the strip was bare ground"), BareWas, Asked);
-		TestEqual(TEXT("web: the wide one is mown, the narrow one paved"), Right, Asked);
-		TestEqual(TEXT("web: no mark is left for a builder to raise"), Marks, 0);
-		TestTrue(TEXT("web: the ground does not move"), B->TerrainHeights == Bare->TerrainHeights);
+		TestEqual(TEXT("web: paved without a sign of green"), Right, Asked);
 	}
-	// A wide strip the photograph shows paved is paved up to its edges, not framed in grass.
+	// A 12 m strip that the map calls grass: a kerb, and the lawn itself behind it, level with the kerb's top all the way over.
 	{
-		Web->Set(0, ECVF_SetByCode);
-		FOsdsRoadNetwork Roads = OsdsTileBuilder::Build(Divided(6.0, 1, true), SideM)->Roads; // still marked
-		TArray<FColor> Mask;
-		Mask.Init(FColor(0, 0, 0, 0), Px * Px);
-		for (int32 Y = 0; Y < Px; ++Y) for (int32 X = 0; X < Px; ++X) if (FMath::Abs((Y + 0.5) * SideM / Px - 250.0) < 2.0) Mask[Y * Px + X] = FColor(0, 255, 255, 0);
-		TestTrue(TEXT("the marked strip is covered"), OsdsMedians::Cover(Roads, Mask, Px, SideM) > 800.0);
-		TestTrue(TEXT("its edge is paved"), MaskAt(Mask, 114.6, 247.4).B == 255 && MaskAt(Mask, 114.6, 247.4).R == 0);
-		TestTrue(TEXT("what the photograph shows stays"), MaskAt(Mask, 114.6, 250.0) == FColor(0, 255, 255, 0));
-		TestTrue(TEXT("nothing outside the strip"), MaskAt(Mask, 114.6, 258.0) == FColor(0, 0, 0, 0));
+		constexpr double GapM = 12.0;
+		FOsdsTileData Data = Divided(GapM, 1, true);
+		FOsdsLandPolygon& Lawn = Data.Land.AddDefaulted_GetRef();
+		Lawn.Layer = TEXT("landcover"); Lawn.Class = TEXT("grass");
+		Lawn.Rings.Add({ { 0.0, 244.0 / SideM }, { 1.0, 244.0 / SideM }, { 1.0, 256.0 / SideM }, { 0.0, 256.0 / SideM } });
+		const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
+		double Worst = 0.0;
+		int32 Asked = 0, Green = 0;
+		for (double X = 71.2; X < 440.0; X += 21.7)
+		{
+			if (FMath::Abs(X - 250.0) < 25.0) continue;
+			const double Lanes = 0.5 * (TopAt(*B, FVector2d(X, 243.95)) + TopAt(*B, FVector2d(X, 256.05)));
+			for (const double In : { 1.0, 2.0, 3.0, 6.0, 9.0, 10.0, 11.0 })
+			{
+				Worst = FMath::Max(Worst, FMath::Abs(TopAt(*B, FVector2d(X, 244.0 + In)) - Lanes - 0.115));
+				const FColor Now = MaskAt(B->Mask, X, 244.0 + FMath::Clamp(In, 2.0, 10.0));
+				Green += Now.R > 200 && Now.B == 0;
+				++Asked;
+			}
+		}
+		AddInfo(FString::Printf(TEXT("a 12 m lawn with the web: %.0f m of side, at most %.3f m off its kerbs' tops"), B->MedianSideM, Worst));
+		TestTrue(TEXT("web: the lawn has kerbs"), B->MedianSideM > 800.0);
+		TestTrue(TEXT("web: no trench or pit in the lawn"), Worst < 0.06);
+		TestEqual(TEXT("web: the lawn stays green"), Green, Asked);
+	}
+
+	// The marks alone, on networks the builder left without them.
+	Web->Set(0, ECVF_SetByCode);
+	const TArray<uint8> NoPhoto;
+	TArray<FColor> Bare;
+	Bare.Init(FColor(0, 0, 0, 0), Px * Px);
+	auto Beds = [](const FOsdsRoadNetwork& Roads, float& Least, float& Most)
+	{
+		Least = 2.f; Most = -1.f;
+		for (const FOsdsRibbon& R : Roads.Ribbons) for (const FOsdsRibbonSide& S : R.Sides) for (int32 i = 0; i < S.MedianBed.Num(); ++i)
+		{
+			if (S.MedianAt(i) <= 0.0) continue;
+			Least = FMath::Min(Least, S.MedianBed[i]); Most = FMath::Max(Most, S.MedianBed[i]);
+		}
+	};
+	{
+		FOsdsRoadNetwork Roads = OsdsTileBuilder::Build(Divided(6.0, 1, true), SideM)->Roads; // marked
+		float Least, Most;
+		TestEqual(TEXT("no lawn, no leaves: no bed"), OsdsMedians::Dress(Roads, Bare, Px, SideM, NoPhoto), 0.0);
+		TArray<FColor> Lawn = Bare;
+		TArray<uint8> Leaves;
+		Leaves.Init(0, Px * Px);
+		for (int32 Y = 0; Y < Px; ++Y) for (int32 X = 0; X < Px; ++X)
+		{
+			const double Off = FMath::Abs((Y + 0.5) * SideM / Px - 250.0);
+			if (Off < 3.5) Lawn[Y * Px + X] = FColor(255, 0, 0, 0);
+			if (Off < 0.8) Leaves[Y * Px + X] = 1;
+		}
+		TestTrue(TEXT("the map's lawn is a bed"), OsdsMedians::Dress(Roads, Lawn, Px, SideM, NoPhoto) > 800.0);
+		Beds(Roads, Least, Most);
+		TestTrue(TEXT("... up to the kerbs"), Least == 1.f && Most == 1.f);
+		TestTrue(TEXT("the photograph's leaves are a bed"), OsdsMedians::Dress(Roads, Bare, Px, SideM, Leaves) > 800.0);
+		Beds(Roads, Least, Most);
+		TestTrue(TEXT("... in the middle, with paving beside it"), Least >= 0.25f && Most < 0.9f);
+	}
+	Switch->Set(0, ECVF_SetByCode); // no median takes the strip: only its verges are asked
+	auto Verges = [](const FOsdsRoadNetwork& Roads, bool bInner)
+	{
+		int32 Count = 0;
+		for (const FOsdsRibbon& R : Roads.Ribbons) for (int32 s = 0; s < 2; ++s) for (int32 i = 0; i < R.St.Num(); ++i)
+		{
+			if (!R.Sides[s].PavedVergeAt(i)) continue;
+			const FVector2d E = R.St[i].C + R.St[i].R * ((s == 0 ? -1.0 : 1.0) * (R.St[i].HalfW + 1.0));
+			Count += (FMath::Abs(E.Y - 250.0) < 3.0) == bInner;
+		}
+		return Count;
+	};
+	{
+		const FOsdsRoadNetwork Town = OsdsTileBuilder::Build(Divided(6.0, 1, true), SideM)->Roads;
+		FOsdsRoadNetwork Roads = Town;
+		TArray<FColor> Mask = Bare;
+		TestTrue(TEXT("the strip between two carriageways is no dirt"), OsdsMedians::PaveVerges(Roads, Mask, Px, SideM, NoPhoto) > 800.0 && Verges(Roads, true) > 0);
+		TestTrue(TEXT("its ground is paved"), MaskAt(Mask, 114.6, 250.0) == FColor(0, 0, 255, 0));
+		{
+			// Leaves along the middle only: the edges are paved, the leaves keep their ground.
+			FOsdsRoadNetwork Middle = Town;
+			TArray<FColor> Ground = Bare;
+			TArray<uint8> Leaves;
+			Leaves.Init(0, Px * Px);
+			for (int32 Y = 0; Y < Px; ++Y) for (int32 X = 0; X < Px; ++X) Leaves[Y * Px + X] = FMath::Abs((Y + 0.5) * SideM / Px - 250.0) < 0.7;
+			OsdsMedians::PaveVerges(Middle, Ground, Px, SideM, Leaves);
+			TestTrue(TEXT("leaves the photograph shows are not paved over"), MaskAt(Ground, 114.6, 250.0) == Bare[0] && MaskAt(Ground, 114.6, 248.0).B == 255);
+		}
+		TestEqual(TEXT("a yard beside the road stays a yard"), Verges(Roads, false), 0);
+		// A walk 3.5 m out along the south road's far edge (y 263).
+		TArray<uint8> Grey, Grass;
+		Grey.Init(0, Px * Px); Grass.Init(1, Px * Px);
+		TArray<FColor> Walk = Bare;
+		for (int32 Y = 0; Y < Px; ++Y) for (int32 X = 0; X < Px; ++X) if (FMath::Abs((Y + 0.5) * SideM / Px - 267.5) < 1.0) Walk[Y * Px + X] = FColor(0, 0, 255, 0);
+		for (const bool bGrass : { false, true })
+		{
+			Roads = Town;
+			Mask = Walk;
+			OsdsMedians::PaveVerges(Roads, Mask, Px, SideM, bGrass ? Grass : Grey);
+			const bool bTownEdge = Town.Ribbons.ContainsByPredicate([](const FOsdsRibbon& R)
+			{
+				for (int32 s = 0; s < 2; ++s) for (int32 i = 0; i < R.St.Num(); ++i)
+				{
+					const FVector2d E = R.St[i].C + R.St[i].R * ((s == 0 ? -1.0 : 1.0) * R.St[i].HalfW);
+					if (R.Sides[s].Edge[i] == EOsdsRoadEdge::Town && !R.Sides[s].Cut[i] && FMath::Abs(E.Y - 263.0) < 0.5 && FMath::Abs(E.X - 250.0) > 30.0) return true;
+				}
+				return false;
+			});
+			if (bTownEdge) TestEqual(bGrass ? TEXT("grass before the walk stays") : TEXT("bare ground before the walk is paved"), Verges(Roads, false) > 0, !bGrass);
+			else AddInfo(TEXT("the far edge has a kerb: no verge to ask about"));
+		}
+		Roads = Town;
+		Mask.Init(FColor(255, 0, 0, 0), Px * Px);
+		TestEqual(TEXT("a lawn stays a lawn"), OsdsMedians::PaveVerges(Roads, Mask, Px, SideM, NoPhoto), 0.0);
+		TestTrue(TEXT("... in the ground mask too"), MaskAt(Mask, 114.6, 250.0) == FColor(255, 0, 0, 0));
+		Roads = OsdsTileBuilder::Build(Divided(6.0, 1, false), SideM)->Roads;
+		Mask.Init(FColor(0, 0, 255, 0), Px * Px);
+		TestEqual(TEXT("a country road keeps its shoulder"), OsdsMedians::PaveVerges(Roads, Mask, Px, SideM, NoPhoto), 0.0);
+		FOsdsTileData Fast = Divided(6.0, 1, true);
+		for (FOsdsRoadRow& Row : Fast.Roads) Row.Class = TEXT("trunk");
+		Roads = OsdsTileBuilder::Build(Fast, SideM)->Roads;
+		Mask = Bare;
+		TestEqual(TEXT("so does a divided highway"), OsdsMedians::PaveVerges(Roads, Mask, Px, SideM, NoPhoto), 0.0);
 	}
 	return true;
 }

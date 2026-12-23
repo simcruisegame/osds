@@ -77,7 +77,7 @@ namespace OsdsYardObjects
 		return Shipped;
 	}
 
-	void Choose(const FTable& Table, const FOsdsFactSet& Place, uint32 HomeSeed, TArray<FPick>& Out)
+	void Choose(const FTable& Table, const FOsdsFactSet& Place, uint32 HomeSeed, TArray<FPick>& Out, const TSet<FString>* Skip)
 	{
 		Out.Reset();
 		bool bSeat = false, bDrive = false;
@@ -88,6 +88,7 @@ namespace OsdsYardObjects
 		for (int32 k = 0; k < N && Out.Num() < Table.MostPerHome; ++k)
 		{
 			const FObject& O = Table.Objects[(First + k) % N];
+			if (Skip && Skip->Contains(O.Kind)) continue;
 			const uint32 H = HashCombine(HomeSeed, GetTypeHash(O.Kind));
 			if (Draw(H) >= O.ChanceAt(Place)) continue;
 			if (O.Where == EWhere::Porch) { if (bSeat) continue; bSeat = true; }

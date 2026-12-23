@@ -13,9 +13,9 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/DateTime.h"
 #include "Misc/ScopeLock.h"
-#include "UObject/UObjectIterator.h"
 #include "Vehicle/OsdsSurfaces.h"
 #include "Vehicle/OsdsVehicle.h"
+#include "World/OsdsHitch.h"
 #include "World/OsdsTracks.h"
 #include "World/OsdsWorldResources.h"
 #include "World/OsdsWorldStreamer.h"
@@ -214,6 +214,7 @@ void UOsdsTrackGripSubsystem::SetLevel(double InLevel)
 
 void UOsdsTrackGripSubsystem::Tick(float DeltaTime)
 {
+	OSDS_HITCH_SCOPE("tick: track grip");
 	UWorld* World = GetWorld();
 	const UOsdsWorldSubsystem* WorldSubsystem = World ? World->GetSubsystem<UOsdsWorldSubsystem>() : nullptr;
 	const AOsdsWorldStreamer* Streamer = WorldSubsystem ? WorldSubsystem->GetStreamer() : nullptr;
@@ -289,11 +290,8 @@ void UOsdsTrackGripSubsystem::PushMaterial()
 	UWorld* World = GetWorld();
 	const UOsdsWorldSubsystem* WorldSubsystem = World ? World->GetSubsystem<UOsdsWorldSubsystem>() : nullptr;
 	const AOsdsWorldStreamer* Streamer = WorldSubsystem ? WorldSubsystem->GetStreamer() : nullptr;
-	const UMaterialInterface* Asphalt = Streamer && Streamer->GetResources() ? Streamer->GetResources()->GetLayerMaterial(EOsdsTileLayer::Asphalt) : nullptr;
-	if (!Asphalt) return;
-	for (TObjectIterator<UMaterialInstanceDynamic> It; It; ++It)
-	{
-		if (It->GetWorld() == World && It->Parent == Asphalt) It->SetScalarParameterValue(TEXT("TrackRubber"), static_cast<float>(Level));
-	}
+	UOsdsWorldResources* Resources = Streamer ? Streamer->GetResources() : nullptr;
+	if (!Resources || !Resources->GetLayerMaterial(EOsdsTileLayer::Asphalt)) return;
+	Resources->ForEachLayerInstance(EOsdsTileLayer::Asphalt, [this](UMaterialInstanceDynamic& M) { M.SetScalarParameterValue(TEXT("TrackRubber"), static_cast<float>(Level)); });
 	PushedLevel = Level;
 }

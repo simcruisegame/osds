@@ -723,10 +723,15 @@ FOsdsWeatherConditions FOsdsLiveData::Fuse(const FOsdsLiveWeather* Weather, cons
 		// The model's visibility caps near 24 km in clear air; that cap is not a measured haze.
 		Out.VisibilityM = Weather->VisibilityM >= 20000.0f ? FMath::Max(Weather->VisibilityM, 40000.0f) : FMath::Max(Weather->VisibilityM, 50.0f);
 		Out.bRaining = IsRainCode(Weather->WmoCode) || (Weather->PrecipitationMm > 0.05f && !IsSnowCode(Weather->WmoCode));
+		// A little rain measured under a dry code: drizzle, not the moderate rain that stands for "nobody said".
+		Out.RainMmPerH = !Out.bRaining ? 0.0f : IsRainCode(Weather->WmoCode) ? FOsdsWeather::RainRateOfWmo(Weather->WmoCode) : 0.5f;
 		Out.bSnowing = IsSnowCode(Weather->WmoCode);
+		Out.bThunder = Weather->WmoCode >= 95 && Weather->WmoCode <= 99;
 		Out.WindSpeedMs = Weather->WindSpeedMs;
+		Out.WindGustMs = Weather->WindGustMs;
 		Out.WindFromDeg = Weather->WindFromDeg;
 		Out.TemperatureC = Weather->TemperatureC;
+		if (Weather->HumidityPct > 0.0f) Out.HumidityPct = FMath::Min(Weather->HumidityPct, 100.0f);
 		Out.Description = DescribeWmo(Weather->WmoCode);
 		Out.Station = TEXT("Open-Meteo");
 		Out.StationKm = 0.0f;
@@ -740,7 +745,9 @@ FOsdsWeatherConditions FOsdsLiveData::Fuse(const FOsdsLiveWeather* Weather, cons
 		Out.VisibilityM = Metar->VisibilityM >= 16000.0f ? FMath::Max(Out.VisibilityM, 40000.0f) : FMath::Max(Metar->VisibilityM, 50.0f);
 		// The same present-weather rules as the helper's conditions (FOsdsWeather).
 		Out.bRaining = FOsdsWeather::IsRainWx(Metar->WxString);
+		Out.RainMmPerH = FOsdsWeather::RainRateOfWx(Metar->WxString);
 		Out.bSnowing = FOsdsWeather::IsSnowWx(Metar->WxString);
+		Out.bThunder = FOsdsWeather::IsThunderWx(Metar->WxString);
 		Out.bClearSky = Metar->CloudCover <= 0.0f && Metar->VisibilityM >= 10000.0f && Metar->WxString.TrimStartAndEnd().IsEmpty() && Metar->Km <= 40.0f;
 		Out.Station = Metar->Station;
 		Out.StationKm = Metar->Km;

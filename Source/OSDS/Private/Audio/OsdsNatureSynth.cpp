@@ -93,6 +93,39 @@ void OsdsNature::BandHz(EOsdsNatureVoice Voice, double& OutLow, double& OutHigh)
 
 int32 OsdsNature::MaxCallers(EOsdsNatureVoice Voice) { return OsdsNatureDetail::Kind(Voice).Max; }
 
+OsdsNature::FBases OsdsNature::BasesFor(const FConditions& In)
+{
+	using OsdsNatureDetail::Step;
+	// Hours after sunrise and before sunset, from the sun's own arc.
+	const double CosHalfDay = -FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(In.LatitudeDeg, -80.0, 80.0))) * FMath::Tan(FMath::DegreesToRadians(In.SunDeclinationDeg));
+	const double HalfDayDeg = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(CosHalfDay, -1.0, 1.0)));
+	const double AfterRiseH = (In.SunHourAngleDeg + HalfDayDeg) / 15.0, BeforeSetH = (HalfDayDeg - In.SunHourAngleDeg) / 15.0;
+	return BasesAt(In, Step(-.8, -.2, AfterRiseH) * (1.0 - Step(1.0, 6.0, AfterRiseH)), .3 * (1.0 - Step(.5, 2.0, BeforeSetH)));
+}
+
+OsdsNature::FBases OsdsNature::BasesAt(const FConditions& In, double Dawn, double Dusk)
+{
+	using OsdsNatureDetail::Step;
+	FBases Out;
+	const double City = FMath::Clamp(In.City, 0.0, 1.0);
+	const double Wind = 1.0 - .6 * Step(6.0, 14.0, In.WindMps);
+	const double Dark = 1.0 - Step(-8.0, -2.0, In.SunElevationDeg);
+	// Birds: none before civil twilight, a peak round sunrise, few by midday, a small rise before sunset.
+	double Bird = Step(-6.0, -2.0, In.SunElevationDeg);
+	if (In.bRaining) Bird *= .2;
+	if (In.bSnowing) Bird *= .2;
+	Bird *= .3 + .7 * Step(-10.0, 5.0, In.TemperatureC);
+	Bird *= Wind;
+	Bird *= 1.0 - .7 * City;
+	Out.Bird = Bird * (.12 + .88 * FMath::Max(Dawn, Dusk));
+	Out.DawnBird = Bird * Dawn;
+	Out.Day = Step(-2.0, 4.0, In.SunElevationDeg) * Wind;
+	Out.Night = Dark * Wind;
+	Out.Insect = Dark * (In.bRaining || In.bSnowing ? .25 : 1.0) * (1.0 - .7 * City);
+	Out.Frog = Dark * (1.0 - .7 * City); // frogs call in the rain too
+	return Out;
+}
+
 OsdsNature::FLevels OsdsNature::LevelsFor(const FConditions& In)
 {
 	using OsdsNatureDetail::Step;
@@ -103,22 +136,9 @@ OsdsNature::FLevels OsdsNature::LevelsFor(const FConditions& In)
 	const double Lat = In.LatitudeDeg, Lon = In.LongitudeDeg;
 	const double Town = FMath::Clamp(In.Town, 0.0, 1.0), City = FMath::Clamp(In.City, 0.0, 1.0), Arid = FMath::Clamp(In.Arid, 0.0, 1.0);
 
-	// Hours after sunrise and before sunset, from the sun's own arc.
-	const double CosHalfDay = -FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(Lat, -80.0, 80.0))) * FMath::Tan(FMath::DegreesToRadians(In.SunDeclinationDeg));
-	const double HalfDayDeg = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(CosHalfDay, -1.0, 1.0)));
-	const double AfterRiseH = (In.SunHourAngleDeg + HalfDayDeg) / 15.0, BeforeSetH = (HalfDayDeg - In.SunHourAngleDeg) / 15.0;
-
-	// Birds: none before civil twilight, a peak round sunrise, few by midday, a small rise before sunset.
 	static const double BirdMonth[12] = { .15, .25, .6, .9, 1.0, 1.0, .8, .5, .35, .3, .2, .15 };
-	const double Light = Step(-6.0, -2.0, In.SunElevationDeg);
-	const double Dawn = Step(-.8, -.2, AfterRiseH) * (1.0 - Step(1.0, 6.0, AfterRiseH));
-	const double Dusk = .3 * (1.0 - Step(.5, 2.0, BeforeSetH));
-	double Bird = Light * (.12 + .88 * FMath::Max(Dawn, Dusk)) * BirdMonth[M];
-	if (In.bRaining) Bird *= .2;
-	if (In.bSnowing) Bird *= .2;
-	Bird *= .3 + .7 * Step(-10.0, 5.0, In.TemperatureC);
-	Bird *= 1.0 - .6 * Step(6.0, 14.0, In.WindMps);
-	Bird *= 1.0 - .7 * City;
+	const FBases Bases = BasesFor(In);
+	const double Bird = Bases.Bird * BirdMonth[M];
 
 	const bool bHawaii = Lon < -150.0 && Lat < 25.0;
 	const bool bCardinal = Lon > -104.0 || (Lat < 34.5 && Lon > -114.5) || bHawaii; // the East, the Southwest; brought to Hawaii
@@ -134,16 +154,13 @@ OsdsNature::FLevels OsdsNature::LevelsFor(const FConditions& In)
 	static const double CricketMonth[12] = { 0.0, 0.0, 0.0, .1, .3, .5, .8, 1.0, 1.0, .6, .1, 0.0 };
 	static const double KatydidMonth[12] = { 0.0, 0.0, 0.0, 0.0, 0.0, .2, .9, 1.0, .8, .3, 0.0, 0.0 };
 	static const double PeeperMonth[12] = { 0.0, .2, .8, 1.0, .6, .1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
-	const double Night = 1.0 - Step(-8.0, -2.0, In.SunElevationDeg);
-	const double Wet = In.bRaining || In.bSnowing ? .25 : 1.0;
-	const double Ground = Night * Wet * (1.0 - .7 * City);
+	const double Ground = Bases.Insect;
 	const double Season = FMath::Max(CricketMonth[M], Lat < 31.0 ? .5 : 0.0);
 	Set(EOsdsNatureVoice::FieldCricket, Ground * Season * Step(9.0, 18.0, In.TemperatureC) * (1.0 - .5 * Arid));
 	Set(EOsdsNatureVoice::TreeCricket, Lat > 31.0 ? Ground * CricketMonth[M] * Step(10.0, 18.0, In.TemperatureC) * (1.0 - .8 * Arid) : 0.0);
 	Set(EOsdsNatureVoice::Katydid, Lon > -98.0 ? Ground * KatydidMonth[M] * Step(13.0, 21.0, In.TemperatureC) * (1.0 - Arid) : 0.0);
-	// Frogs call in the rain too.
 	Set(EOsdsNatureVoice::Peeper, In.bWaterNear && Lon > -97.0 && Lat > 29.0
-		? Night * (1.0 - .7 * City) * PeeperMonth[M] * Step(3.0, 10.0, In.TemperatureC) : 0.0);
+		? Bases.Frog * PeeperMonth[M] * Step(3.0, 10.0, In.TemperatureC) : 0.0);
 
 	Out.Place = FMath::Lerp(FMath::Lerp(1.0, .8, Town), .12, City);
 	// Rustling starts near 1 m/s and grows with the wind.
@@ -379,6 +396,7 @@ void FOsdsNatureSynth::RenderChunk(float* Out, int32 Frames, const FInputs& In)
 		if (Moved.SizeSquared() > OsdsNatureDetail::JumpM * OsdsNatureDetail::JumpM)
 		{
 			for (FSinger& S : Singers) S.PosM += Moved;
+			Player.Shift(Moved);
 		}
 	}
 	LastEarM = In.EarM;
@@ -424,7 +442,19 @@ void FOsdsNatureSynth::RenderChunk(float* Out, int32 Frames, const FInputs& In)
 	}
 
 	// The leaves, the car's own sound over it all, and the cabin.
-	const double GainTo = In.Levels.Place * FMath::Pow(10.0, -OsdsNature::CarMaskDb(In.SpeedMps, In.EngineShare) / 20.0);
+	const double MaskDb = OsdsNature::CarMaskDb(In.SpeedMps, In.EngineShare);
+	const double GainTo = In.Levels.Place * FMath::Pow(10.0, -MaskDb / 20.0);
+	// The recordings, with their own share of that.
+	float Recorded[OsdsNatureDetail::ChunkFrames * 2];
+	FMemory::Memzero(Recorded, sizeof(float) * Frames * 2);
+	FOsdsNaturePlayer::FEar Ear;
+	Ear.EarM = In.EarM;
+	Ear.HeadingRad = In.HeadingRad;
+	Ear.ViewRad = In.ViewRad;
+	Ear.SpeedMps = In.SpeedMps;
+	Ear.MaskDb = MaskDb;
+	Ear.Place = In.Levels.Place;
+	Player.Render(Recorded, Frames, In.Recordings, Ear);
 	const double Slow = 1.0 - FMath::Exp(-1.0 / (SampleRate * .15));
 	const double HpA = OsdsNatureDetail::Pole(700.0), LpA = OsdsNatureDetail::Pole(4000.0), GustA = OsdsNatureDetail::Pole(.25);
 	constexpr double LeafMakeup = 3.86; // brings the shaped noise to an RMS of one
@@ -441,7 +471,7 @@ void FOsdsNatureSynth::RenderChunk(float* Out, int32 Frames, const FInputs& In)
 			LeafHp[C] += HpA * (N - LeafHp[C]);
 			LeafLp1[C] += LpA * (N - LeafHp[C] - LeafLp1[C]);
 			LeafLp2[C] += LpA * (LeafLp1[C] - LeafLp2[C]);
-			const double Dry = (Out[I * 2 + C] + LeafLp2[C] * LeafMakeup * LeafLevel * Swell) * Gain;
+			const double Dry = (Out[I * 2 + C] + LeafLp2[C] * LeafMakeup * LeafLevel * Swell) * Gain + Recorded[I * 2 + C];
 			const double Inside = Cabin[C].Process(static_cast<float>(Dry)) * CabinGain;
 			const double X = FMath::Lerp(Dry, Inside, CabinMix);
 			// Straight up to 0.5; a pile of near calls is bent softly under 0.8.

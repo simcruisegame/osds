@@ -7,6 +7,7 @@
 #include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsCellContext.h"
 #include "World/OsdsGeo.h"
+#include "World/OsdsLots.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsSeamWeb.h"
 #include "World/OsdsStreetProps.h"
@@ -567,11 +568,11 @@ namespace
 	}
 
 	/** Stands a home's own things (OsdsYardObjects) round its front: never in a wall, a road, water or on the drive (a covered car: on it). */
-	int32 YardObjects(const OsdsTileDetail::FContext& X, const FHome& H, const FOsdsFactSet& Facts)
+	int32 YardObjects(const OsdsTileDetail::FContext& X, const FHome& H, const FOsdsFactSet& Facts, const TSet<FString>* Skip)
 	{
 		using namespace OsdsYardObjects;
 		TArray<FPick> Picks;
-		Choose(Table(), Facts, H.Seed, Picks);
+		Choose(Table(), Facts, H.Seed, Picks, Skip);
 		auto At = [&H](double A, double L) { return H.C + H.Along * A + H.Out * L; };
 		using OsdsTileDetail::FGroundPlan;
 		const TSharedRef<const FGroundPlan> Plan = OsdsTileDetail::GroundPlan(X);
@@ -618,15 +619,24 @@ namespace
 				if (!bDrive && FMath::Abs(A - H.DriveA) < 0.5 * H.DriveW + R) break;
 				const FVector2d P = At(A, L);
 				if (!Clear(P, R, bDrive)) break;
+				// A coiled hose stands against the wall itself, on the ground: its back is found to 1 cm.
+				const bool bLeans = Pick.Object->Kind == TEXT("yard_hose");
+				FVector2d Foot = P;
+				if (bLeans)
+				{
+					double Lo = Wall - 0.25, Hi = Wall;
+					for (int32 n = 0; n < 5; ++n) { const double M = 0.5 * (Lo + Hi); (Inside(At(A, M)) ? Hi : Lo) = M; }
+					Foot = At(A, Lo - 0.02);
+				}
 				bool bFree = true;
 				for (const TPair<FVector2d, double>& T : Taken) bFree &= FVector2d::Distance(T.Key, P) >= T.Value + R - 0.05;
 				if (!bFree) break;
 				// Seats and benches face the street, a little turned as people leave them; a car stands along its drive.
-				const double Turn = FMath::DegreesToRadians(bDrive ? 2.0 * (V - 0.5) : Where == EWhere::Wall ? 8.0 * (V - 0.5) : 36.0 * (V - 0.5));
+				const double Turn = FMath::DegreesToRadians(bLeans ? 0.0 : bDrive ? 2.0 * (V - 0.5) : Where == EWhere::Wall ? 8.0 * (V - 0.5) : 36.0 * (V - 0.5));
 				const FVector2d F = -H.Out;
 				const FVector2d Front(F.X * FMath::Cos(Turn) - F.Y * FMath::Sin(Turn), F.X * FMath::Sin(Turn) + F.Y * FMath::Cos(Turn));
-				const double Z = X.B.TerrainN > 0 ? X.B.TerrainHeightAt(P) : X.Data.HeightAtUnit(P / X.Side);
-				if (!Model(X, *Pick.Object->Kind, P, Front, Z + (bDrive ? 0.05 : 0.0), Pick.Hash + k, FLinearColor::Black, 0.f)) break;
+				const double Z = X.B.TerrainN > 0 ? X.B.TerrainHeightAt(Foot) : X.Data.HeightAtUnit(Foot / X.Side);
+				if (!Model(X, *Pick.Object->Kind, Foot, Front, Z + (bDrive ? 0.05 : 0.0), Pick.Hash + k, FLinearColor::Black, 0.f)) break;
 				Taken.Emplace(P, R);
 				++Stood;
 			}
@@ -832,6 +842,9 @@ namespace OsdsStreetFurniture
 		}
 		// 3. A home's driveway (DriveOf) and, outside dense blocks, a curbside mailbox beside the drive's mouth.
 		int32 Drives = 0, Boxes = 0, Yard = 0;
+		// World Sense (osds.World.Sense, 0: null, nothing changes): the homes' lots, drawn after everything below.
+		const TUniquePtr<OsdsLots::FPlan> Lots = Mode == 1 ? OsdsLots::Plan(X, Facts) : nullptr;
+		TMap<int32, int32> InFront;
 		const FLinearColor DriveC = Srgb(150, 146, 138);
 		static const FLinearColor BoxColours[] = { Srgb(28, 28, 30), Srgb(28, 28, 30), Srgb(200, 200, 196), Srgb(90, 92, 94), Srgb(40, 60, 46) };
 		static const FLinearColor PostColours[] = { Srgb(226, 224, 218), Srgb(96, 72, 52), Srgb(40, 40, 42) };
@@ -859,7 +872,10 @@ namespace OsdsStreetFurniture
 			if (X.Web) X.Web->Add({ EOsdsTileLayer::Props, DriveStart, Mesh.Indices.Num(), OsdsSeamWeb::EKind::Driveway });
 			B.StreetPieces.Add({ C + Along * DriveA + Out * (Behind + 0.5 * Walk), 0.5 * DriveW + 0.5, TEXT("driveway"), false });
 			++Drives;
-			Yard += YardObjects(X, D.Home, Facts);
+			const int32 HomeRow = B.HomeBuildings[HomeIndex];
+			const int32 Stood = YardObjects(X, D.Home, Facts, Lots ? Lots->SkipInFront(HomeRow) : nullptr);
+			Yard += Stood;
+			if (Lots) InFront.Add(HomeRow, Stood);
 			// The mailbox at the curb beside the drive's mouth, on the side away from the house's middle
 			// (none on blocks with alleys and slot boxes is beyond the map; most US homes off arterials have one;
 			// 70 %, estimate).
@@ -884,6 +900,7 @@ namespace OsdsStreetFurniture
 		}
 		UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: %d street furniture (%d mapped of %d: %s, %d from the map tile, %d too near another piece; %d hydrants by rule, %d driveways, %d mailboxes, %d yard objects)"), *OsdsTileName(X.Data.Id),
 			Stats.Mapped + Stats.Inferred + Drives + Boxes + Yard, Stats.Mapped, Items.Num(), bFile ? *FString::Printf(TEXT("%d from its furniture file"), FileItems) : TEXT("no furniture file"), Items.Num() - FileItems, Crowded, Stats.Inferred, Drives, Boxes, Yard);
+		if (Lots) OsdsLots::Build(X, *Lots, InFront);
 		if (OutStats) *OutStats = Stats;
 	}
 
@@ -903,6 +920,11 @@ namespace OsdsStreetFurniture
 		else if (K != TEXT("street_cabinet") || !Model(X, TEXT("utility_box"), P, ToRoad, Z, Hash, FLinearColor::Black, 0.f)) return false;
 		X.B.StreetPieces.Add({ P, RoomOf(K, false), K, false });
 		return true;
+	}
+
+	bool StandModel(const OsdsTileDetail::FContext& X, const FString& K, const FVector2d& P, const FVector2d& Front, double Z, uint32 Hash)
+	{
+		return Model(X, *K, P, Front, Z, Hash, FLinearColor::Black, 0.f);
 	}
 }
 

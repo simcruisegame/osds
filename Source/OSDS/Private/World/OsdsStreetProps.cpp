@@ -6,19 +6,29 @@
 #include "Presentation/OsdsCarAssets.h"
 #include "Presentation/OsdsCarMaterialLibrary.h"
 #include "Presentation/OsdsCarModelRig.h"
+#include "Presentation/OsdsCarTextures.h"
 #include "Presentation/OsdsGltfModel.h"
 #include "Rendering/OsdsShaderSafety.h"
+#include "OsdsBendShader.h"
+#include "World/OsdsHitch.h"
+#include "World/OsdsLife.h"
+#include "World/OsdsTileBuilder.h"
+#include "World/OsdsWorldResources.h"
 
+#include "Async/Async.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture.h"
 #include "Engine/Texture2D.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "MeshDescription.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "PhysicsEngine/BodySetup.h"
+#include "StaticMeshResources.h"
 #include "UObject/StrongObjectPtr.h"
 #include "UObject/UObjectGlobals.h"
 #include <atomic>
@@ -31,6 +41,8 @@
 #include "ImageUtils.h"
 #include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionLocalPosition.h"
+#include "Materials/MaterialExpressionTime.h"
+#include "Materials/MaterialExpressionTransform.h"
 #include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionTextureBase.h"
 #include "Materials/MaterialExpressionTextureSampleParameter2D.h"
@@ -78,6 +90,25 @@ namespace
 	TStrongObjectPtr<UMaterialInterface> BaseMaterial;
 	TArray<FString> UsedTextures;
 	TMap<FString, TStrongObjectPtr<UMaterialInterface>> OwnMaterials;
+
+	/** What a worker reads of a late entry. */
+	struct FLateFiles
+	{
+		TArray<TUniquePtr<FMeshDescription>> Lods;
+		int32 NearTriangles = 0;
+		FGlbSlot Slot;
+		FString Problem;
+		std::atomic<bool> bDone{ false };
+	};
+	struct FLate
+	{
+		TSharedPtr<FLateFiles, ESPMode::ThreadSafe> Files;
+		TStrongObjectPtr<UStaticMesh> Mesh;
+		OsdsStreetProps::ELoad State = OsdsStreetProps::ELoad::Waiting;
+	};
+	/** Game thread only: the workers read Models and UsableByKind, which stay as Warm made them (but for a late entry's Slots). */
+	TMap<int32, FLate> Lates;
+	uint64 LateBuiltFrame = 0;
 
 	ETint TintOf(const FString& Word)
 	{
@@ -162,6 +193,24 @@ namespace
 		return BaseMaterial.Get();
 	}
 
+	TStrongObjectPtr<UMaterialInterface> AnimalMaterial;
+	bool bAnimalAsked = false;
+	/** The animals' own; null in a build whose content is older. */
+	UMaterialInterface* LoadAnimalBase()
+	{
+		if (!bAnimalAsked)
+		{
+			bAnimalAsked = true;
+#if WITH_EDITOR
+			AnimalMaterial.Reset(OsdsStreetProps::BuildMaterial(GetTransientPackage(), TEXT("M_OsdsAnimalBuild"), RF_Transient, true));
+#else
+			AnimalMaterial.Reset(LoadObject<UMaterialInterface>(nullptr, *OsdsStreetProps::MaterialPath(true), nullptr, LOAD_NoWarn | LOAD_Quiet));
+			if (!AnimalMaterial.IsValid()) UE_LOG(LogOsdsStreetProps, Warning, TEXT("No material for animals (run the OsdsBuildWorldMaterials commandlet): they stand still"));
+#endif
+		}
+		return AnimalMaterial.Get();
+	}
+
 	/** The prop material with a model's own maps (Normal and Orm may be null). Null with the reason when it cannot be. */
 	UMaterialInstanceDynamic* MaterialForMaps(UTexture* Base, UTexture* Normal, UTexture* Orm, FString& OutProblem)
 	{
@@ -237,15 +286,22 @@ namespace
 		return M;
 	}
 
-	UMaterialInstanceDynamic* MaterialForGlbSlot(const FGlbSlot& S)
+	/** bPacked: with the pictures OsdsCarTextures has ready; else the files are read here. */
+	UMaterialInstanceDynamic* MaterialForGlbSlot(const FGlbSlot& S, bool bPacked = false, UMaterialInterface* Own = nullptr)
 	{
-		UMaterialInterface* Parent = LoadBase();
+		using EKind = OsdsCarTextures::EKind;
+		auto Picture = [bPacked](const FString& File, EKind Kind) -> UTexture2D*
+		{
+			if (File.IsEmpty()) return nullptr;
+			return bPacked ? OsdsCarTextures::Find(File, Kind) : OsdsCarMaterials::LoadTexture(File, Kind == EKind::Colour, Kind == EKind::Normal);
+		};
+		UMaterialInterface* Parent = Own ? Own : LoadBase();
 		if (!Parent) return nullptr;
 		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Parent, GetTransientPackage());
 		M->SetVectorParameterValue(TEXT("Factor"), S.Colour);
-		if (UTexture2D* Base = S.BaseFile.IsEmpty() ? nullptr : OsdsCarMaterials::LoadTexture(S.BaseFile, true, false)) M->SetTextureParameterValue(TEXT("BaseTex"), Base);
-		if (UTexture2D* Normal = S.NormalFile.IsEmpty() ? nullptr : OsdsCarMaterials::LoadTexture(S.NormalFile, false, true)) M->SetTextureParameterValue(TEXT("NormalTex"), Normal);
-		UTexture2D* Orm = S.OrmFile.IsEmpty() ? nullptr : OsdsCarMaterials::LoadTexture(S.OrmFile, false, false);
+		if (UTexture2D* Base = Picture(S.BaseFile, EKind::Colour)) M->SetTextureParameterValue(TEXT("BaseTex"), Base);
+		if (UTexture2D* Normal = Picture(S.NormalFile, EKind::Normal)) M->SetTextureParameterValue(TEXT("NormalTex"), Normal);
+		UTexture2D* Orm = Picture(S.OrmFile, EKind::Mask);
 		if (Orm) M->SetTextureParameterValue(TEXT("OrmMasks"), Orm);
 		M->SetScalarParameterValue(TEXT("OrmSource"), Orm ? 2.f : 0.f);
 		M->SetScalarParameterValue(TEXT("Mode"), static_cast<float>(S.Tint));
@@ -258,6 +314,93 @@ namespace
 	FString ResolveDataPath(const FString& Path)
 	{
 		return FPaths::IsRelative(Path) ? FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), Path)) : Path;
+	}
+
+	/** Reads a late entry's meshes and names its pictures. Any thread. Files: the model, then its coarser meshes. */
+	void ReadLate(const TArray<FString>& Files, FLateFiles& Out)
+	{
+		TArray<FOsdsMeshData> Lods;
+		for (int32 L = 0; L < Files.Num(); ++L)
+		{
+			FOsdsGltfModel Gltf;
+			FString Error;
+			if (!OsdsGltf::Load(Files[L], Gltf, Error))
+			{
+				if (L > 0) break; // without that coarser mesh
+				Out.Problem = Error;
+				return;
+			}
+			FOsdsMeshData Mesh;
+			for (const FOsdsGltfPrimitive& P : Gltf.Primitives)
+			{
+				// The same turn as LoadModelMesh: glTF (x, y, z) in metres is (x, z, y) * 100 here.
+				const int32 Base = Mesh.Positions.Num();
+				for (int32 v = 0; v < P.Positions.Num(); ++v)
+				{
+					const FVector G = P.NodeToRoot.TransformPosition(FVector(P.Positions[v]));
+					const FVector N = P.Normals.IsValidIndex(v) ? FVector(P.NodeToRoot.TransformVector(FVector(P.Normals[v])).GetSafeNormal()) : FVector::UpVector;
+					const FVector2D UV = P.UV0.IsValidIndex(v) ? FVector2D(P.UV0[v]) : FVector2D::ZeroVector;
+					Mesh.Add(FVector(G.X, G.Z, G.Y) * 100.0, FVector(N.X, N.Z, N.Y), FLinearColor::White, UV, FVector2D::ZeroVector);
+				}
+				for (int32 i = 0; i + 2 < P.Indices.Num(); i += 3)
+				{
+					Mesh.Indices.Add(Base + static_cast<int32>(P.Indices[i]));
+					Mesh.Indices.Add(Base + static_cast<int32>(P.Indices[i + 2]));
+					Mesh.Indices.Add(Base + static_cast<int32>(P.Indices[i + 1]));
+				}
+			}
+			if (Mesh.IsEmpty())
+			{
+				if (L > 0) break;
+				Out.Problem = TEXT("no triangles in it");
+				return;
+			}
+			Lods.Add(MoveTemp(Mesh));
+			if (L == 0 && Gltf.Materials.Num() > 0)
+			{
+				const FOsdsGltfMaterial& M = Gltf.Materials[0];
+				auto File = [&Gltf](int32 Image) { return Gltf.ImageFiles.IsValidIndex(Image) ? Gltf.ImageFiles[Image] : FString(); };
+				Out.Slot.Colour = M.BaseColorFactor;
+				Out.Slot.Rough = M.RoughnessFactor;
+				Out.Slot.Metal = M.MetallicFactor;
+				Out.Slot.BaseFile = File(M.BaseColorImage);
+				Out.Slot.NormalFile = File(M.NormalImage);
+				Out.Slot.OrmFile = File(M.MetallicRoughnessImage);
+			}
+		}
+		Out.NearTriangles = Lods[0].NumTriangles();
+		OsdsWorldMaterials::DescribeLods(Lods, Out.Lods);
+	}
+
+	/** A late entry's mesh with its levels and what a car hits. */
+	UStaticMesh* BuildLate(const FOsdsCarlaEntry& E, const TArray<TUniquePtr<FMeshDescription>>& Lods)
+	{
+		UStaticMesh* Mesh = OsdsWorldMaterials::BuildRuntimeLods(FName(*FString::Printf(TEXT("SM_Osds_%s"), *E.Key)), Lods);
+		if (!Mesh) return nullptr;
+		if (FStaticMeshRenderData* Data = Mesh->GetRenderData())
+		{
+			// A mesh's screen size at a distance, 90 degrees across at 16:9: 1.78 r / d (as the venue's meshes).
+			const double RadiusM = Mesh->GetBounds().SphereRadius / 100.0;
+			Data->ScreenSize[0].Default = 4.f;
+			for (int32 L = 1; L < Lods.Num(); ++L) Data->ScreenSize[L].Default = static_cast<float>(1.78 * RadiusM / E.Lods[L - 1].Value);
+		}
+		if (!Mesh->GetBodySetup()) Mesh->CreateBodySetup();
+		if (UBodySetup* Body = Mesh->GetBodySetup())
+		{
+			Body->CollisionTraceFlag = CTF_UseSimpleAsComplex;
+			if (E.bCollide)
+			{
+				for (const TPair<FVector, FVector>& B : E.BoxesCm)
+				{
+					FKBoxElem Elem(static_cast<float>(B.Value.X), static_cast<float>(B.Value.Y), static_cast<float>(B.Value.Z));
+					Elem.Center = B.Key;
+					Body->AggGeom.BoxElems.Add(Elem);
+				}
+				EnsureCollision(Mesh);
+				Body->CreatePhysicsMeshes();
+			}
+		}
+		return Mesh;
 	}
 
 #if WITH_EDITOR
@@ -313,12 +456,17 @@ namespace
 
 namespace OsdsStreetProps
 {
-	FString MaterialPath()
+	FString MaterialPath(bool bAnimal)
 	{
-		return TEXT("/Game/World/Materials/M_OsdsStreetProp.M_OsdsStreetProp");
+		return bAnimal ? TEXT("/Game/World/Materials/M_OsdsAnimal.M_OsdsAnimal") : TEXT("/Game/World/Materials/M_OsdsStreetProp.M_OsdsStreetProp");
 	}
 
-	UMaterial* BuildMaterial(UObject* Outer, FName Name, EObjectFlags Flags)
+	bool CanBend()
+	{
+		return LoadAnimalBase() != nullptr;
+	}
+
+	UMaterial* BuildMaterial(UObject* Outer, FName Name, EObjectFlags Flags, bool bAnimal)
 	{
 #if WITH_EDITOR
 		UMaterial* Material = NewObject<UMaterial>(Outer, Name, Flags);
@@ -427,7 +575,9 @@ namespace OsdsStreetProps
 		In(TEXT("A1"), CustomData(Material, false, 3, 1800));
 		In(TEXT("T2"), CustomData(Material, true, 4, 1900));
 		In(TEXT("A2"), CustomData(Material, false, 7, 2000));
-		In(TEXT("P"), AddExpr<UMaterialExpressionLocalPosition>(Material, -900, 2100)); // cm from the prop's own foot
+		UMaterialExpressionLocalPosition* Local = AddExpr<UMaterialExpressionLocalPosition>(Material, -900, 2100); // cm from the prop's own foot
+		if (bAnimal) Local->IncludedOffsets = EPositionIncludedOffsets::ExcludeOffsets; // its coat goes with its legs
+		In(TEXT("P"), Local);
 		UMaterialExpression* Random = NewObject<UMaterialExpression>(Material, FindObject<UClass>(nullptr, TEXT("/Script/Engine.MaterialExpressionPerInstanceRandom")));
 		Random->MaterialExpressionEditorX = -900;
 		Random->MaterialExpressionEditorY = 2200;
@@ -443,6 +593,59 @@ namespace OsdsStreetProps
 		Data->Metallic.Connect(2, Surface);
 		Data->AmbientOcclusion.Connect(3, Surface);
 		Data->Normal.Connect(0, NormalTex);
+		if (bAnimal)
+		{
+			auto Shape = [Material](const TCHAR* Param, const FLinearColor& Default, int32 Y)
+			{
+				UMaterialExpressionVectorParameter* P = AddExpr<UMaterialExpressionVectorParameter>(Material, -900, Y);
+				P->ParameterName = Param;
+				P->DefaultValue = Default;
+				P->UpdateParameterGuid(true, false);
+				return P;
+			};
+			auto Give = [](UMaterialExpressionCustom* To, const TCHAR* InName, UMaterialExpression* From, int32 Output = 0)
+			{
+				FCustomInput& Input = To->Inputs.AddDefaulted_GetRef();
+				Input.InputName = InName;
+				if (From) Input.Input.Connect(Output, From);
+			};
+			UMaterialExpressionCustom* Bend = AddExpr<UMaterialExpressionCustom>(Material, -300, 2600);
+			Bend->OutputType = CMOT_Float3;
+			Bend->Description = TEXT("OSDS animal's legs and head");
+			Bend->Code = TEXT(OSDS_BEND_HLSL
+				"return Bd.At(LP, float4(Legs, HindX), float4(Swing, NeckX), Neck.xy, 6.2831853 * frac(T * Rate + Start), Stride, MoveYaw, HeadYaw) - LP;\n");
+			Bend->Inputs.Reset();
+			UMaterialExpressionVectorParameter* Legs = Shape(TEXT("Legs"), FLinearColor(80.f, 45.f, 20.f, -98.f), 2600);
+			UMaterialExpressionVectorParameter* Swing = Shape(TEXT("Swing"), FLinearColor(34.f, 0.40f, 7.f, 48.f), 2700);
+			UMaterialExpressionVectorParameter* Neck = Shape(TEXT("Neck"), FLinearColor(0.f, 32.f, 0.f, 0.f), 2800);
+			Give(Bend, TEXT("LP"), AddExpr<UMaterialExpressionLocalPosition>(Material, -900, 2900));
+			Give(Bend, TEXT("Legs"), Legs);     // rgb
+			Give(Bend, TEXT("HindX"), Legs, 4); // alpha
+			Give(Bend, TEXT("Swing"), Swing);
+			Give(Bend, TEXT("NeckX"), Swing, 4);
+			Give(Bend, TEXT("Neck"), Neck);
+			Give(Bend, TEXT("T"), AddExpr<UMaterialExpressionTime>(Material, -900, 3000));
+			const TCHAR* const Names[] = { TEXT("Start"), TEXT("Rate"), TEXT("Stride"), TEXT("HeadYaw"), TEXT("MoveYaw") };
+			for (int32 k = 0; k < 5; ++k) Give(Bend, Names[k], CustomData(Material, false, NumCustomFloats + k, 3100 + 80 * k));
+			UMaterialExpressionTransform* World = AddExpr<UMaterialExpressionTransform>(Material, 0, 2600);
+			World->TransformSourceType = TRANSFORMSOURCE_Local;
+			World->TransformType = TRANSFORM_World;
+			World->Input.Connect(0, Bend);
+			Data->WorldPositionOffset.Connect(0, World);
+			Material->MaxWorldPositionOffsetDisplacement = 60.f; // a cow's muzzle turned 46 degrees goes 45 cm
+
+			// The fade of the last resort (the people's dither).
+			UMaterialExpressionCustom* Mask = AddExpr<UMaterialExpressionCustom>(Material, -300, 3600);
+			Mask->OutputType = CMOT_Float1;
+			Mask->Description = TEXT("OSDS animal shows");
+			Mask->Code = TEXT("float2 sp = Parameters.SvPosition.xy + float2(View.StateFrameIndexMod8 * 7.0, View.StateFrameIndexMod8 * 3.0);\n"
+				"return frac(52.9829189 * frac(dot(sp, float2(0.06711056, 0.00583715)))) < Show ? 1.0 : 0.0;\n");
+			Mask->Inputs.Reset();
+			Give(Mask, TEXT("Show"), CustomData(Material, false, NumCustomFloats + 5, 3600));
+			Material->BlendMode = BLEND_Masked;
+			Material->OpacityMaskClipValue = 0.5f;
+			Data->OpacityMask.Connect(0, Mask);
+		}
 		Material->bUsedWithInstancedStaticMeshes = true;
 		Material->bUsedWithNanite = true;
 		Material->bUsedWithStaticLighting = false;
@@ -549,6 +752,17 @@ namespace OsdsStreetProps
 			if (!E.bFurniture) continue;
 			++Furniture;
 			FModel& Model = Models.Add(i);
+			if (E.bLate)
+			{
+				// Only named here: its files are read when a tile first needs it (Want). The catalogue has checked that the model is there.
+				if (LoadBase())
+				{
+					UsableByKind.FindOrAdd(E.Kind).Add(i);
+					++Usable;
+				}
+				else Model.Problem = TEXT("the prop material M_OsdsStreetProp is missing");
+				continue;
+			}
 			UStaticMesh* Mesh = OsdsCarlaCatalog::Mesh(i);
 			if (!Mesh)
 			{
@@ -603,13 +817,17 @@ namespace OsdsStreetProps
 		bWarm.store(false, std::memory_order_release);
 		UsableByKind.Reset();
 		Models.Reset();
+		Lates.Reset();
 	}
 
 	int32 EntryFor(const FString& Kind, uint32 Hash)
 	{
 		if (CVarModels.GetValueOnAnyThread() == 0 || !bWarm.load(std::memory_order_acquire)) return INDEX_NONE;
 		const TArray<int32>* Pool = UsableByKind.Find(Kind);
-		return Pool && !Pool->IsEmpty() ? (*Pool)[Hash % Pool->Num()] : INDEX_NONE;
+		if (!Pool || Pool->IsEmpty()) return INDEX_NONE;
+		const int32 Entry = (*Pool)[Hash % Pool->Num()];
+		// The late kinds are kinds of their own: with the switch off, the whole kind is not there.
+		return OsdsCarlaCatalog::Entries()[Entry].bLate && !OsdsCarlaCatalog::WorldPropsOn() ? INDEX_NONE : Entry;
 	}
 
 	double BaseOffsetCm(int32 Entry)
@@ -628,6 +846,92 @@ namespace OsdsStreetProps
 	{
 		const FModel* M = Models.Find(Entry);
 		return M && M->Slots.IsValidIndex(Slot) ? M->Slots[Slot].Get() : nullptr;
+	}
+
+	ELoad Want(int32 Entry, bool bNow)
+	{
+		check(IsInGameThread());
+		const TArray<FOsdsCarlaEntry>& All = OsdsCarlaCatalog::Entries();
+		FModel* Model = Models.Find(Entry);
+		if (!Model || !Model->Problem.IsEmpty() || !All.IsValidIndex(Entry) || !All[Entry].bLate) return ELoad::Failed;
+		const FOsdsCarlaEntry& E = All[Entry];
+		FLate& Late = Lates.FindOrAdd(Entry);
+		if (Late.State != ELoad::Waiting) return Late.State;
+		if (!Late.Files.IsValid() || (bNow && !Late.Files->bDone.load(std::memory_order_acquire)))
+		{
+			Late.Files = MakeShared<FLateFiles, ESPMode::ThreadSafe>();
+			TArray<FString> Files = { ResolveDataPath(E.Path) };
+			for (const TPair<FString, double>& L : E.Lods) Files.Add(ResolveDataPath(L.Key));
+			if (bNow)
+			{
+				ReadLate(Files, *Late.Files);
+				Late.Files->bDone.store(true, std::memory_order_release);
+			}
+			else
+			{
+				Async(EAsyncExecution::ThreadPool, [Files = MoveTemp(Files), Into = Late.Files]()
+				{
+					ReadLate(Files, *Into);
+					Into->bDone.store(true, std::memory_order_release);
+				});
+				return ELoad::Waiting;
+			}
+		}
+		if (!Late.Files->bDone.load(std::memory_order_acquire)) return ELoad::Waiting;
+		auto Fail = [&Late, &E](const FString& Why)
+		{
+			UE_LOG(LogOsdsStreetProps, Warning, TEXT("Prop %s is not drawn: %s"), *E.Key, *Why);
+			Late.Files.Reset();
+			Late.State = ELoad::Failed;
+			return Late.State;
+		};
+		if (!Late.Files->Problem.IsEmpty()) return Fail(FString(Late.Files->Problem));
+		const FGlbSlot& Slot = Late.Files->Slot;
+		const bool bPacked = !bNow && OsdsCarTextures::IsOn();
+		if (bPacked)
+		{
+			TArray<OsdsCarTextures::FWanted> Pictures;
+			if (!Slot.BaseFile.IsEmpty()) Pictures.Add({ Slot.BaseFile, OsdsCarTextures::EKind::Colour, 0.0 });
+			if (!Slot.NormalFile.IsEmpty()) Pictures.Add({ Slot.NormalFile, OsdsCarTextures::EKind::Normal, 0.0 });
+			if (!Slot.OrmFile.IsEmpty()) Pictures.Add({ Slot.OrmFile, OsdsCarTextures::EKind::Mask, 0.0 });
+			const OsdsCarTextures::EState Seen = OsdsCarTextures::Want(TEXT("prop:") + E.Key, Pictures, true);
+			if (Seen == OsdsCarTextures::EState::Waiting) return ELoad::Waiting;
+			if (Seen == OsdsCarTextures::EState::Failed) return Fail(TEXT("its pictures cannot be read"));
+		}
+		if (!bNow)
+		{
+			if (LateBuiltFrame == GFrameCounter) return ELoad::Waiting; // one a frame
+			LateBuiltFrame = GFrameCounter;
+		}
+		OSDS_HITCH_SCOPE("prop model");
+		const double Start = FPlatformTime::Seconds();
+		UStaticMesh* Mesh = BuildLate(E, Late.Files->Lods);
+		if (!Mesh) return Fail(TEXT("the mesh did not build"));
+		const bool bAnimal = OsdsLife::IsAnimal(E.Kind);
+		UMaterialInstanceDynamic* M = MaterialForGlbSlot(Slot, bPacked, bAnimal ? LoadAnimalBase() : nullptr);
+		if (!M) return Fail(TEXT("no prop material"));
+		if (bAnimal)
+		{
+			// Where its legs and neck are, for OsdsBendShader.h (cm).
+			const OsdsBeings::FShape S = OsdsBeings::Shape(OsdsLife::KindOf(E.Kind), Mesh->GetBoundingBox().Max.Z * 0.01);
+			M->SetVectorParameterValue(TEXT("Legs"), FLinearColor(S.HipZ * 100.0, S.FootZ * 100.0, S.ForeX * 100.0, S.HindX * 100.0));
+			M->SetVectorParameterValue(TEXT("Swing"), FLinearColor(S.ReachX * 100.0, S.Swing, S.LiftM * 100.0, S.NeckX * 100.0));
+			M->SetVectorParameterValue(TEXT("Neck"), FLinearColor(S.NeckZ * 100.0, S.NeckSoftM * 100.0, 0.f, 0.f));
+		}
+		Late.Mesh.Reset(Mesh);
+		Model->Slots.Reset();
+		Model->Slots.Emplace(M);
+		UE_LOG(LogOsdsStreetProps, Display, TEXT("Prop %s: %d levels, %d triangles near, %.1f ms on the game thread"), *E.Key, Late.Files->Lods.Num(),
+			Late.Files->NearTriangles, (FPlatformTime::Seconds() - Start) * 1000.0);
+		Late.Files.Reset();
+		Late.State = ELoad::Ready;
+		return Late.State;
+	}
+
+	UStaticMesh* LateMesh(int32 Entry)
+	{
+		if (Want(Entry, true) != ELoad::Ready) return nullptr;
+		return Lates.FindChecked(Entry).Mesh.Get();
 	}
 
 	UMaterialInterface* OwnMaterial(const TArray<FString>& Textures, double Rough, double Metal, bool bOnGround)
@@ -658,6 +962,11 @@ namespace OsdsStreetProps
 		return M;
 	}
 
+	void GiveCollision(UStaticMesh* Mesh)
+	{
+		EnsureCollision(Mesh);
+	}
+
 	TArray<FString> TexturePaths()
 	{
 		return UsedTextures;
@@ -682,10 +991,13 @@ namespace OsdsStreetProps
 			Save(Package, MakeLinearWhite(Package, TEXT("T_OsdsPropLinearWhite"), RF_Public | RF_Standalone));
 		}
 		{
-			const FString PackageName = FPackageName::ObjectPathToPackageName(MaterialPath());
-			UPackage* Package = CreatePackage(*PackageName);
-			Package->FullyLoad();
-			Save(Package, BuildMaterial(Package, *FPackageName::GetLongPackageAssetName(PackageName), RF_Public | RF_Standalone));
+			for (const bool bAnimal : { false, true })
+			{
+				const FString PackageName = FPackageName::ObjectPathToPackageName(MaterialPath(bAnimal));
+				UPackage* Package = CreatePackage(*PackageName);
+				Package->FullyLoad();
+				Save(Package, BuildMaterial(Package, *FPackageName::GetLongPackageAssetName(PackageName), RF_Public | RF_Standalone, bAnimal));
+			}
 		}
 		// The furniture models' maps, capped (the fetched copy in Content/Carla, never the CARLA checkout itself).
 		TSet<UTexture*> Capped;

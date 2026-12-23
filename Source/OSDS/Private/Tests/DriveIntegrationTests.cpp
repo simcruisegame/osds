@@ -380,6 +380,21 @@ bool FOsdsDriveLowBeamsTest::RunTest(const FString& Parameters)
 	if (Sky)
 	{
 		TestTrue(TEXT("beams follow the sun: lit at night with the switch off"), At(TEXT("2026-11-11T05:00:00Z"), false));
+		// Nobody drives this car: it is a rival, and a field of rivals must not cast two shadows each.
+		IConsoleVariable* Rivals = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Lamps.RivalBeamsM"));
+		if (TestNotNull(TEXT("osds.Lamps.RivalBeamsM"), Rivals))
+		{
+			TestFalse(TEXT("a rival's beams cast no shadows"), Beams[0]->CastShadows);
+			TestTrue(TEXT("a near rival lights the road"), AOsdsVehicle::RivalBeamsReach(119.0, 120.0, false));
+			TestFalse(TEXT("a far one does not"), AOsdsVehicle::RivalBeamsReach(121.0, 120.0, false));
+			TestTrue(TEXT("lit beams stay on a little further"), AOsdsVehicle::RivalBeamsReach(131.0, 120.0, true));
+			TestFalse(TEXT("and then go out"), AOsdsVehicle::RivalBeamsReach(133.0, 120.0, true));
+			const float Before = Rivals->GetFloat();
+			Rivals->Set(0.f, ECVF_SetByCode);
+			WaitSim(Bench, Vehicle->GetVehicleMovement(), 0.1);
+			TestTrue(TEXT("switched off, every car's beams cast shadows as in 4.3"), Beams[0]->CastShadows && Beams[0]->IsVisible());
+			Rivals->Set(Before, ECVF_SetByCode);
+		}
 	}
 	return true;
 }

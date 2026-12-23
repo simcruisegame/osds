@@ -36,6 +36,7 @@ function Get-HitchTimeText {
     $All = @($Stats.hitch_times | Sort-Object { [double]$_.ms } -Descending)
     $Text = @($All | Select-Object -First $First | ForEach-Object { "$($_.ms) ms at $($_.at_s) s" }) -join ', '
     if ([int]$Stats.hitches_in_warmup -gt 0) { $Text += " ($($Stats.hitches_in_warmup) before drive second 5)" }
+    if ($All[0].cause) { $Text += "; the longest: $($All[0].cause)" }
     return $Text
 }
 
@@ -46,6 +47,7 @@ function Get-LoadingFreezeText {
     $Longest = @($Stats.loading_hitch_times | Sort-Object { [double]$_.ms } -Descending)[0]
     $Text = "$($Stats.loading_hitches) freezes behind the loading screen (not judged)"
     if ($Longest) { $Text += ", the longest $($Longest.ms) ms $(-[double]$Longest.at_s) s before it went" }
+    if ($Longest.cause) { $Text += ": $($Longest.cause)" }
     return $Text
 }
 

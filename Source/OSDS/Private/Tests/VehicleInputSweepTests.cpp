@@ -427,6 +427,7 @@ bool FOsdsInputSweepTotalTest::RunTest(const FString&)
 	IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsInputSweep_##CarIdent, "OSDS.Vehicle.InputSweep." #CarIdent, OsdsInputSweep::SweepFlags) \
 	bool FOsdsInputSweep_##CarIdent::RunTest(const FString&) { return OsdsInputSweep::Sweep(*this, TEXT(#CarIdent)); }
 
+OSDS_INPUT_SWEEP(carboncoupe)
 OSDS_INPUT_SWEEP(audittt)
 OSDS_INPUT_SWEEP(camaro87)
 OSDS_INPUT_SWEEP(crv25)

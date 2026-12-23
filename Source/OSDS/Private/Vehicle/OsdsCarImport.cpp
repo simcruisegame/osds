@@ -118,6 +118,38 @@ namespace OsdsCarImportPrivate
 		}
 		return Least > 50 && Least * 3 > Most;
 	}
+
+	/** Fit the model once, as the game will: its wheels whole if they can be, else cut out (Look.bCutWheels says which). */
+	bool Fit(const FOsdsGltfModel& Model, const FOsdsRigInputs& Inputs, FOsdsCarPresentationProfile& Look, OsdsCarUpright::ESide& OutUp, FString& OutError)
+	{
+		Look.bCutWheels = false;
+		{
+			FOsdsRiggedCar Fitted;
+			const bool bBuilt = OsdsCarModelRig::Build(Model, Look, Inputs, Fitted, OutError);
+			OutUp = Fitted.Up;
+			if (bBuilt && (Fitted.bNamedWheels || WheelsAreWhole(Fitted))) return true;
+		}
+		Look.bCutWheels = true;
+		FOsdsRiggedCar Fitted;
+		return OsdsCarModelRig::Build(Model, Look, Inputs, Fitted, OutError);
+	}
+
+	void NoteFit(FJsonObject& Profile, OsdsCarUpright::ESide Up, bool bCutWheels)
+	{
+		Profile.SetStringField(TEXT("up"), OsdsCarUpright::ToString(Up));
+		if (bCutWheels) Profile.SetBoolField(TEXT("cut_wheels"), true);
+		else Profile.RemoveField(TEXT("cut_wheels"));
+	}
+
+	FVector SizeOf(const FOsdsGltfModel& Model)
+	{
+		FBox Box(ForceInit);
+		for (const FOsdsGltfPrimitive& Primitive : Model.Primitives)
+		{
+			for (const FVector3f& P : Primitive.Positions) Box += Primitive.NodeToRoot.TransformPosition(FVector(P));
+		}
+		return Box.IsValid ? Box.GetSize() : FVector::ZeroVector;
+	}
 }
 
 FString OsdsCarImport::NameFromFile(const FString& File)
@@ -308,21 +340,22 @@ OsdsCarImport::FResult OsdsCarImport::Import(const FString& File, const FString&
 	const int64 Triangles = Model.NumTriangles();
 	if (Triangles > OsdsPlayerCars::MaxTriangles) return Fail(FString::Printf(TEXT("model has %lld triangles, the limit is %lld"), Triangles, OsdsPlayerCars::MaxTriangles));
 	const FOsdsRigInputs Inputs = FOsdsRigInputs::FromCar(Definition);
-	bool bWhole = false;
+	OsdsCarUpright::ESide Up = OsdsCarUpright::ESide::PlusY;
+	if (!Fit(Model, Inputs, Look, Up, Error))
 	{
-		FOsdsRiggedCar Fitted;
-		bWhole = OsdsCarModelRig::Build(Model, Look, Inputs, Fitted, Error) && (Fitted.bNamedWheels || WheelsAreWhole(Fitted));
+		// No wheels under it that way up: a low car whose file lies on its side may still stand on its shortest side.
+		const OsdsCarUpright::ESide Other = OsdsCarUpright::Shortest(SizeOf(Model));
+		FString OtherError;
+		if (Other == Up) return Fail(Error);
+		Look.Up = Other;
+		if (!Fit(Model, Inputs, Look, Up, OtherError)) return Fail(Error);
 	}
-	if (!bWhole)
-	{
-		Look.bCutWheels = true;
-		FOsdsRiggedCar Fitted;
-		if (!OsdsCarModelRig::Build(Model, Look, Inputs, Fitted, Error)) return Fail(Error);
-		Profile->SetBoolField(TEXT("cut_wheels"), true);
-		if (!WriteObject(OsdsPlayerCars::PresentationFilePath(Out.Id), Profile)) return Fail(TEXT("could not copy into the player cars folder"));
-	}
+	// Kept in the car's file: the way up need not be found again at every start.
+	NoteFit(*Profile, Up, Look.bCutWheels);
+	if (!WriteObject(OsdsPlayerCars::PresentationFilePath(Out.Id), Profile)) return Fail(TEXT("could not copy into the player cars folder"));
 	Out.bOk = true;
-	UE_LOG(LogOsdsCarImport, Display, TEXT("ADDCAR OK id=%s base=%s triangles=%lld wheels=%s"), *Out.Id, *BaseCarId, Triangles, bWhole ? TEXT("parts") : TEXT("cut"));
+	UE_LOG(LogOsdsCarImport, Display, TEXT("ADDCAR OK id=%s base=%s triangles=%lld up=%s wheels=%s"), *Out.Id, *BaseCarId, Triangles,
+		OsdsCarUpright::ToString(Up), Look.bCutWheels ? TEXT("cut") : TEXT("parts"));
 	return Out;
 }
 
@@ -337,6 +370,43 @@ bool OsdsCarImport::TurnRound(const FString& Id, FString& OutError)
 	Profile->SetBoolField(TEXT("flip"), !bFlip);
 	if (!WriteObject(Path, Profile.ToSharedRef())) { OutError = TEXT("could not save the car"); return false; }
 	return true;
+}
+
+bool OsdsCarImport::StandUp(const FString& Id, FString& OutError)
+{
+	using namespace OsdsCarImportPrivate;
+	if (!IsImported(Id)) { OutError = TEXT("not an added car"); return false; }
+	FOsdsCarDefinition Definition;
+	FOsdsCarPresentationProfile Look;
+	FOsdsGltfModel Model;
+	if (!FOsdsCarDefinitionLoader::LoadById(Id, Definition, OutError) || !OsdsPresentationProfiles::Load(Id, Look, OutError) ||
+		!OsdsGltf::Load(Look.ModelPath, Model, OutError))
+	{
+		return false;
+	}
+	const FOsdsRigInputs Inputs = FOsdsRigInputs::FromCar(Definition);
+	OsdsCarUpright::ESide Now = OsdsCarUpright::ESide::PlusY;
+	// A car added before the file kept its side: find what it shows now.
+	if (Look.Up.IsSet()) Now = Look.Up.GetValue();
+	else Fit(Model, Inputs, Look, Now, OutError);
+	constexpr int32 Sides = int32(OsdsCarUpright::ESide::Count);
+	for (int32 Step = 1; Step < Sides; ++Step)
+	{
+		Look.Up = OsdsCarUpright::ESide((int32(Now) + Step) % Sides);
+		OsdsCarUpright::ESide Up;
+		if (!Fit(Model, Inputs, Look, Up, OutError)) continue;
+		// Read again: the player may have removed or turned the car meanwhile.
+		const FString Path = OsdsPlayerCars::PresentationFilePath(Id);
+		const TSharedPtr<FJsonObject> Profile = IsImported(Id) ? ReadObject(Path) : nullptr;
+		if (!Profile.IsValid()) { OutError = TEXT("the car is gone"); return false; }
+		NoteFit(*Profile, Up, Look.bCutWheels);
+		if (!WriteObject(Path, Profile.ToSharedRef())) { OutError = TEXT("could not save the car"); return false; }
+		UE_LOG(LogOsdsCarImport, Display, TEXT("ADDCAR UP id=%s up=%s wheels=%s"), *Id, OsdsCarUpright::ToString(Up), Look.bCutWheels ? TEXT("cut") : TEXT("parts"));
+		OutError.Reset();
+		return true;
+	}
+	OutError = TEXT("it has no four wheels on any other side");
+	return false;
 }
 
 bool OsdsCarImport::Remove(const FString& Id, FString& OutError)

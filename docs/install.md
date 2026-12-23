@@ -10,6 +10,8 @@ Windows may warn you because the game has no paid certificate. The installer als
 
 No installer? Take the **.zip** file instead, unzip it and run `OSDS.exe`.
 
+**You have OSDS already?** From 4.4 on, the menu tells you when a new version is ready and can install it. On 4.3 or older, download the new one by hand once and install it over the old one.
+
 ## Will it run?
 
 ![What your PC needs: Windows 10 or 11, 16 GB of memory, 6 GB of video memory with DirectX 12, and at least 5 GB of free disk. These minimums are a guess; we tested one PC.](images/guide/pc-needs.svg)

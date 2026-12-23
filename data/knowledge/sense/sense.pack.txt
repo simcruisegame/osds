@@ -1,0 +1,985 @@
+SENSE	1
+CLASS	ground	-	-	-	0	0	0	-
+CLASS	ground.lawn	ground	-	-	0	0	0	-
+CLASS	ground.soil	ground	-	-	0	0	0	-
+CLASS	ground.paved	ground	-	-	0	0	0	-
+CLASS	ground.walk	ground	-	-	0	0	0	-
+CLASS	ground.road	ground	-	-	0	0	0	-
+CLASS	ground.drive	ground	-	-	0	0	0	-
+CLASS	ground.water	ground	-	-	0	0	0	-
+CLASS	ground.crop	ground	-	-	0	0	0	-
+CLASS	structure	-	ground.lawn,ground.soil,ground.paved,ground.walk	-	0	0	0	solid
+CLASS	structure.home	structure	ground.lawn,ground.soil,ground.paved,ground.walk	-	2.5	14	0	solid
+CLASS	structure.home.detached	structure.home	ground.lawn,ground.soil,ground.paved,ground.walk	-	2.5	14	0	solid
+CLASS	structure.home.attached	structure.home	ground.lawn,ground.soil,ground.paved,ground.walk	-	2.5	14	0	solid
+CLASS	structure.home.manufactured	structure.home	ground.lawn,ground.soil,ground.paved,ground.walk	-	2.5	5	0	solid
+CLASS	structure.home.apartments	structure.home	ground.lawn,ground.soil,ground.paved,ground.walk	-	3	300	0	solid
+CLASS	structure.outbuilding	structure	ground.lawn,ground.soil,ground.paved	back,side	1.8	6	0	solid
+CLASS	structure.outbuilding.shed	structure.outbuilding	ground.lawn,ground.soil	back	2	3	1.9	solid
+CLASS	structure.outbuilding.garage	structure.outbuilding	ground.paved,ground.lawn	back,side,drive	2.6	5	0	solid
+CLASS	structure.outbuilding.carport	structure.outbuilding	ground.paved	drive,side	2.2	3.5	0	see_through
+CLASS	structure.outbuilding.greenhouse	structure.outbuilding	ground.lawn,ground.soil	back	1.8	4	0	solid,see_through
+CLASS	structure.farm	structure	ground.lawn,ground.soil	back	3	16	0	solid
+CLASS	structure.farm.barn	structure.farm	ground.lawn,ground.soil	back	3	16	0	solid
+CLASS	structure.shop	structure	ground.lawn,ground.soil,ground.paved,ground.walk	-	3	30	0	solid
+CLASS	structure.office	structure	ground.lawn,ground.soil,ground.paved,ground.walk	-	3	550	0	solid
+CLASS	structure.lodging	structure	ground.lawn,ground.soil,ground.paved,ground.walk	-	3	300	0	solid
+CLASS	structure.works	structure	ground.lawn,ground.soil,ground.paved,ground.walk	-	3	40	0	solid
+CLASS	structure.civic	structure	ground.lawn,ground.soil,ground.paved,ground.walk	-	3	120	0	solid
+CLASS	structure.worship	structure	ground.lawn,ground.soil,ground.paved,ground.walk	-	3	100	0	solid
+CLASS	structure.parking	structure	ground.lawn,ground.soil,ground.paved,ground.walk	-	2.5	40	0	solid
+CLASS	structure.shelter	structure	ground.lawn,ground.soil,ground.paved,ground.walk	-	2	8	0	see_through
+CLASS	structure.scaffold	structure	ground.paved,ground.walk	kerb	2.4	6	0	see_through
+CLASS	surface	-	wall	-	0	0	0	-
+CLASS	surface.wall_siding	surface	wall	-	0	0	0	-
+CLASS	surface.wall_render	surface	wall	-	0	0	0	-
+CLASS	surface.wall_brick	surface	wall	-	0	0	0	-
+CLASS	surface.wall_stone	surface	wall	-	0	0	0	-
+CLASS	surface.wall_block	surface	wall	-	0	0	0	-
+CLASS	surface.wall_concrete	surface	wall	-	0	0	0	-
+CLASS	surface.wall_metal	surface	wall	-	0	0	0	-
+CLASS	surface.wall_glass	surface	wall	-	0	0	0	-
+CLASS	line	-	ground.lawn,ground.soil,ground.paved,ground.walk	side,back	0	0	0	solid
+CLASS	line.fence	line	ground.lawn,ground.soil,ground.paved,ground.walk	side,back	0.8	2.5	0	solid
+CLASS	line.fence.board	line.fence	ground.lawn,ground.soil,ground.paved	side,back	1.75	1.95	0	solid
+CLASS	line.fence.vinyl	line.fence	ground.lawn,ground.soil,ground.paved	side,back	1.75	1.9	0	solid
+CLASS	line.fence.chain_link	line.fence	ground.lawn,ground.soil,ground.paved,ground.walk	side,back	1.1	1.9	0	solid,see_through
+CLASS	line.fence.picket	line.fence	ground.lawn,ground.soil	front,side	0.8	1.3	0	solid,see_through
+CLASS	line.fence.rail	line.fence	ground.lawn,ground.soil	front,side,back,roadside	0.9	1.6	0	solid,see_through
+CLASS	line.fence.wire	line.fence	ground.lawn,ground.soil	roadside,back	0.9	1.6	0	solid,see_through
+CLASS	line.wall	line	ground.lawn,ground.soil,ground.paved,ground.walk	side,back	0.5	3	0	solid
+CLASS	line.wall.block	line.wall	ground.lawn,ground.soil,ground.paved	side,back	1.6	1.9	0	solid
+CLASS	line.wall.retaining	line.wall	ground.lawn,ground.soil	front,side,back,roadside	0.3	4	0	solid
+CLASS	line.hedge	line	ground.lawn,ground.soil	front,side,back	0.6	3	0	solid
+CLASS	line.gate	line	ground.lawn,ground.soil,ground.paved,ground.walk	side,back	1	2.2	0	solid
+CLASS	line.guard_rail	line	ground.lawn,ground.soil	roadside	0.69	0.84	0	solid
+CLASS	line.barrier	line	ground.paved,ground.lawn	roadside	0.75	1.3	0	solid
+CLASS	line.barrier.concrete	line.barrier	ground.paved,ground.lawn	roadside	0.75	1.3	0	solid
+CLASS	line.barrier.water	line.barrier	ground.paved,ground.lawn	roadside	0.75	1.3	0	solid
+CLASS	line.barrier.crowd	line.barrier	ground.paved,ground.lawn	roadside	0.75	1.3	0	solid,see_through
+CLASS	line.barrier.cushion	line.barrier	ground.paved,ground.lawn	roadside	0.8	1.2	0.6	solid
+CLASS	line.barrier.block	line.barrier	ground.paved,ground.walk	kerb	0.5	1.3	0.6	solid
+CLASS	plant	-	ground.lawn,ground.soil	front,side,back,roadside	0	0	0	-
+CLASS	plant.tree	plant	ground.lawn,ground.soil	front,side,back,roadside	2	60	0	solid
+CLASS	plant.tree.broadleaf	plant.tree	ground.lawn,ground.soil	front,side,back,roadside	2	60	0	solid
+CLASS	plant.tree.conifer	plant.tree	ground.lawn,ground.soil	front,side,back,roadside	2	60	0	solid
+CLASS	plant.tree.palm	plant.tree	ground.lawn,ground.soil	front,side,back,roadside	2	60	0	solid
+CLASS	plant.shrub	plant	ground.lawn,ground.soil	front,side,back,roadside	0.3	4	0	-
+CLASS	plant.grass	plant	ground.lawn,ground.soil	front,side,back,roadside	0.02	2	0	-
+CLASS	plant.ground_cover	plant	ground.lawn,ground.soil	front,side,back,roadside	0.02	0.5	0	-
+CLASS	plant.crop	plant	ground.lawn,ground.soil	roadside	0.1	3	0	-
+CLASS	furniture	-	ground.lawn,ground.soil,ground.paved,ground.walk	-	0	0	0	solid
+CLASS	furniture.seat	furniture	ground.lawn,ground.soil,ground.paved,ground.walk	porch,front,back,kerb	0.7	1.3	0	solid
+CLASS	furniture.seat.chair	furniture.seat	ground.lawn,ground.soil,ground.paved,ground.walk	porch,back	0.7	1	0.4	solid
+CLASS	furniture.seat.rocking_chair	furniture.seat	ground.lawn,ground.soil,ground.paved,ground.walk	porch	0.9	1.2	0.5	solid
+CLASS	furniture.seat.bench	furniture.seat	ground.lawn,ground.soil,ground.paved,ground.walk	porch,front,back,kerb	0.7	1.1	0.9	solid
+CLASS	furniture.seat.swing	furniture.seat	ground.lawn,ground.soil	back,porch,front	1.5	2.3	1.3	solid
+CLASS	furniture.table	furniture	ground.lawn,ground.soil,ground.paved,ground.walk	porch,front,back	0.7	2.6	0	solid
+CLASS	furniture.table.picnic	furniture.table	ground.lawn,ground.soil,ground.paved	back,front	0.7	0.85	1.2	solid
+CLASS	furniture.table.patio	furniture.table	ground.lawn,ground.soil,ground.paved,ground.walk	porch,back	0.7	2.6	1.2	solid
+CLASS	furniture.table.cafe	furniture.table	ground.paved,ground.walk	kerb	0.7	2.6	1	solid
+CLASS	furniture.cooking	furniture	ground.lawn,ground.soil,ground.paved,ground.walk	back,side	0	0	0	solid
+CLASS	furniture.cooking.grill	furniture.cooking	ground.lawn,ground.soil,ground.paved,ground.walk	back,side	0.8	1.2	0.5	solid
+CLASS	furniture.pet	furniture	ground.lawn,ground.soil	back,side	0	0	0	solid
+CLASS	furniture.pet.doghouse	furniture.pet	ground.lawn,ground.soil	back,side	0.6	1.2	0.7	solid
+CLASS	furniture.planter	furniture	ground.lawn,ground.soil,ground.paved,ground.walk	porch,front,back,kerb	0.3	1.3	0.5	solid
+CLASS	furniture.ornament	furniture	ground.lawn,ground.soil	front,back	0.2	1	0.3	solid
+CLASS	furniture.play	furniture	ground.lawn,ground.soil	back	1	4	0	solid
+CLASS	furniture.pool	furniture	ground.lawn,ground.soil	back	0	0	0	-
+CLASS	furniture.bollard	furniture	ground.paved,ground.walk	kerb	0.7	1.1	0.2	solid
+CLASS	furniture.flagpole	furniture	ground.lawn,ground.soil,ground.paved,ground.walk	front,roadside	6	12	0.2	solid
+CLASS	equipment	-	ground.lawn,ground.soil,ground.paved,ground.walk	-	0	0	0	solid
+CLASS	equipment.condenser	equipment	ground.lawn,ground.soil,ground.paved	side,back	0.65	1	0.6	solid
+CLASS	equipment.propane	equipment	ground.lawn,ground.soil	side,back	0.9	1.4	0.9	solid
+CLASS	equipment.solar	equipment	ground.lawn,ground.soil	roadside	1	4	0.6	solid
+CLASS	equipment.utility_box	equipment	ground.lawn,ground.soil,ground.paved,ground.walk	kerb,roadside,front	0.6	1.8	0.6	solid
+CLASS	equipment.hydrant	equipment	ground.lawn,ground.soil,ground.paved,ground.walk	kerb	0.6	1	0.3	solid
+CLASS	equipment.lamp	equipment	ground.lawn,ground.soil,ground.paved,ground.walk	kerb,roadside	3	15	0.2	solid
+CLASS	equipment.pole	equipment	ground.lawn,ground.soil,ground.paved,ground.walk	kerb,roadside,back	7	20	0.3	solid
+CLASS	equipment.signal	equipment	ground.paved,ground.walk,ground.lawn	kerb	3	10	0.3	solid
+CLASS	equipment.drain	equipment	ground.paved	kerb	0	0	0	flat_only
+CLASS	equipment.mailbox	equipment	ground.lawn,ground.soil,ground.paved,ground.walk	kerb,front	1	1.4	0.3	solid
+CLASS	equipment.fire_pit	equipment	ground.lawn,ground.soil	back	0.2	0.6	0.9	solid,flat_only
+CLASS	equipment.garden	equipment	ground.lawn,ground.soil,ground.paved,ground.walk	front,back	0.15	0.7	0.35	solid
+CLASS	equipment.toilet	equipment	ground.lawn,ground.soil,ground.paved,ground.walk	back_lot,roadside	2.1	2.5	0.8	solid
+CLASS	waste	-	ground.lawn,ground.soil,ground.paved,ground.walk	side,back,kerb,back_lot	0	0	0	-
+CLASS	waste.bin	waste	ground.lawn,ground.soil,ground.paved,ground.walk	side,back,kerb,back_lot	0.7	1.3	0.4	solid
+CLASS	waste.cart	waste	ground.lawn,ground.soil,ground.paved,ground.walk	side,drive,kerb	0.9	1.2	0.4	solid
+CLASS	waste.dumpster	waste	ground.paved	back_lot	1.1	2.3	1.3	solid
+CLASS	waste.roll_off	waste	ground.paved	back_lot,drive	1	2	3.5	solid
+CLASS	waste.bag	waste	ground.lawn,ground.soil,ground.paved,ground.walk	side,back,kerb,back_lot	0.3	0.9	0.4	-
+CLASS	waste.box	waste	ground.paved,ground.walk	back_lot	0.05	0.8	0.4	-
+CLASS	waste.pallet	waste	ground.paved,ground.walk	back_lot	0.1	0.2	0.8	-
+CLASS	waste.barrel	waste	ground.lawn,ground.soil,ground.paved,ground.walk	side,back,back_lot	0.8	1	0.35	solid
+CLASS	waste.tire	waste	ground.lawn,ground.soil,ground.paved,ground.walk	side,back,back_lot	0.2	0.9	0.4	-
+CLASS	waste.compost	waste	ground.lawn,ground.soil	back,side	0.3	1.2	0.5	-
+CLASS	waste.litter	waste	ground.paved,ground.walk	kerb,back_lot	0	0.4	0.25	-
+CLASS	vehicle	-	ground.paved	drive,kerb	0	0	0	solid
+CLASS	vehicle.car	vehicle	ground.paved	drive,kerb	1.2	2.1	2.6	solid
+CLASS	vehicle.car.covered	vehicle.car	ground.paved	drive	1.2	1.9	2.6	solid
+CLASS	vehicle.boat	vehicle	ground.paved	drive,side,back	1	3	0	solid
+CLASS	vehicle.camper	vehicle	ground.paved	drive,side	2.3	4	0	solid
+CLASS	sign	-	ground.lawn,ground.soil,ground.paved,ground.walk	kerb,roadside	0	0	0	solid
+CLASS	sign.traffic	sign	ground.lawn,ground.soil,ground.paved,ground.walk	kerb,roadside	1.5	8	0	solid
+CLASS	sign.work	sign	ground.lawn,ground.soil,ground.paved,ground.walk	kerb,roadside	1.2	2.4	0	solid
+CLASS	sign.arrow_board	sign	ground.paved	kerb,roadside	2	4	1.6	solid
+CLASS	sign.billboard	sign	ground.lawn,ground.soil	roadside	8	16	2	solid
+CLASS	sign.channelizer	sign	ground.paved	kerb,roadside	0	0	0	-
+CLASS	sign.channelizer.cone	sign.channelizer	ground.paved	kerb,roadside	0.45	1.25	0.25	-
+CLASS	sign.channelizer.drum	sign.channelizer	ground.paved	kerb,roadside	0.9	1.3	0.35	-
+CLASS	animal	-	ground.lawn,ground.soil	-	0	0	0	solid
+CLASS	animal.dog	animal	ground.lawn,ground.soil	back	0.3	0.9	0.75	solid,flat_only
+CLASS	natural	-	ground.lawn,ground.soil	front,back,roadside	0	0	0	-
+CLASS	natural.rock	natural	ground.lawn,ground.soil	front,back,roadside	0.2	1.6	0.8	solid
+CLASS	natural.pebble	natural	ground.lawn,ground.soil,ground.paved,ground.walk	front,back,roadside	0	0.3	0.2	-
+CLASS	natural.hay_bale	natural	ground.lawn,ground.soil	roadside	1.1	1.9	0.9	solid
+CLASS	natural.water	natural	ground.lawn,ground.soil	front,back,roadside	0	0	0	flat_only
+CLASS	mark	-	ground.paved,ground.walk,wall	-	0	0	0	flat_only
+CLASS	mark.paint	mark	ground.paved,ground.walk,wall	-	0	0	0	flat_only
+CLASS	mark.crack	mark	ground.paved,ground.walk,wall	-	0	0	0	flat_only
+CLASS	mark.stain	mark	ground.paved,ground.walk,wall	-	0	0	0	flat_only
+WORD	kind:cone	sign.channelizer.cone
+WORD	kind:drum	sign.channelizer.drum
+WORD	kind:work_sign	sign.work
+WORD	kind:arrow_board	sign.arrow_board
+WORD	kind:portable_toilet	equipment.toilet
+WORD	kind:paddock_toilet	equipment.toilet
+WORD	kind:roll_off	waste.roll_off
+WORD	kind:dumpster	waste.dumpster
+WORD	kind:trash_bag	waste.bag
+WORD	kind:kerb_bags	waste.bag
+WORD	kind:pallet	waste.pallet
+WORD	kind:barrel	waste.barrel
+WORD	kind:cardboard	waste.box
+WORD	kind:litter	waste.litter
+WORD	kind:planter	furniture.planter
+WORD	kind:sidewalk_bin	waste.bin
+WORD	kind:bin	waste.bin
+WORD	kind:sidewalk_bench	furniture.seat.bench
+WORD	kind:bench	furniture.seat.bench
+WORD	kind:sidewalk_bollard	furniture.bollard
+WORD	kind:bollard	furniture.bollard
+WORD	kind:gutter_inlet	equipment.drain
+WORD	kind:hay_bale	natural.hay_bale
+WORD	kind:boulder	natural.rock
+WORD	kind:billboard	sign.billboard
+WORD	kind:jersey_barrier	line.barrier.concrete
+WORD	kind:crowd_barrier	line.barrier.crowd
+WORD	kind:water_barrier	line.barrier.water
+WORD	kind:crash_cushion	line.barrier.cushion
+WORD	kind:flagpole	furniture.flagpole
+WORD	kind:rail_fence	line.fence.rail
+WORD	kind:chain_link	line.fence.chain_link
+WORD	kind:wire_fence	line.fence.wire
+WORD	kind:board_fence	line.fence.board
+WORD	kind:picket_fence	line.fence.picket
+WORD	kind:yard_grill	furniture.cooking.grill
+WORD	kind:yard_doghouse	furniture.pet.doghouse
+WORD	kind:yard_swing	furniture.seat.swing
+WORD	kind:yard_statue	furniture.ornament
+WORD	kind:yard_plastic_chair	furniture.seat.chair
+WORD	kind:yard_table_set	furniture.table.patio
+WORD	kind:grass	plant.grass
+WORD	kind:bush	plant.shrub
+WORD	kind:shrub_more	plant.shrub
+WORD	kind:pebble	natural.pebble
+WORD	kind:tree_leaf	plant.tree.broadleaf
+WORD	kind:tree_bare	plant.tree.broadleaf
+WORD	kind:tree_pine	plant.tree.conifer
+WORD	kind:hydrant	equipment.hydrant
+WORD	kind:utility_box	equipment.utility_box
+WORD	kind:guard_rail	line.guard_rail
+WORD	kind:ground_cover	plant.ground_cover
+WORD	kind:signal_part	equipment.signal
+WORD	kind:yard_rocking_chair	furniture.seat.rocking_chair
+WORD	kind:yard_bench	furniture.seat.bench
+WORD	kind:yard_planter	furniture.planter
+WORD	kind:yard_compost	waste.compost
+WORD	kind:yard_barrel	waste.barrel
+WORD	kind:yard_trash_can	waste.bin
+WORD	kind:yard_propane	equipment.propane
+WORD	kind:yard_tire	waste.tire
+WORD	kind:yard_picnic_table	furniture.table.picnic
+WORD	kind:yard_dog	animal.dog
+WORD	kind:yard_fire_pit	equipment.fire_pit
+WORD	kind:yard_hose	equipment.garden
+WORD	kind:yard_watering_can	equipment.garden
+WORD	kind:yard_sprinkler	equipment.garden
+WORD	kind:yard_covered_car	vehicle.car.covered
+WORD	kind:bollard_row	furniture.bollard
+WORD	kind:cafe_set	furniture.table.cafe
+WORD	kind:front_barrel	waste.barrel
+WORD	kind:front_bench	furniture.seat.bench
+WORD	kind:park_bench	furniture.seat.bench
+WORD	kind:park_bench_verge	furniture.seat.bench
+WORD	kind:front_planter	furniture.planter
+WORD	kind:kerb_can	waste.bin
+WORD	kind:kerb_can_verge	waste.bin
+WORD	kind:park_bin	waste.bin
+WORD	kind:lawn_boulder	natural.rock
+WORD	kind:mapped_wall	line.wall
+WORD	kind:park_table	furniture.table.picnic
+WORD	kind:park_table_verge	furniture.table.picnic
+WORD	kind:security_block	line.barrier.block
+WORD	kind:sidewalk_shed	structure.scaffold
+WORD	kind:solar_cabinet	equipment.solar
+WORD	kind:utility_pedestal	equipment.utility_box
+WORD	kind:utility_pedestal_verge	equipment.utility_box
+WORD	osm:barrier=fence	line.fence
+WORD	osm:barrier=wall	line.wall
+WORD	osm:barrier=retaining_wall	line.wall.retaining
+WORD	osm:barrier=hedge	line.hedge
+WORD	osm:barrier=gate	line.gate
+WORD	osm:barrier=guard_rail	line.guard_rail
+WORD	osm:barrier=jersey_barrier	line.barrier.concrete
+WORD	osm:barrier=bollard	furniture.bollard
+WORD	osm:amenity=bench	furniture.seat.bench
+WORD	osm:amenity=waste_basket	waste.bin
+WORD	osm:amenity=waste_disposal	waste.dumpster
+WORD	osm:emergency=fire_hydrant	equipment.hydrant
+WORD	osm:highway=street_lamp	equipment.lamp
+WORD	osm:highway=traffic_signals	equipment.signal
+WORD	osm:power=pole	equipment.pole
+WORD	osm:manhole=drain	equipment.drain
+WORD	osm:leisure=swimming_pool	furniture.pool
+WORD	osm:leisure=playground	furniture.play
+WORD	osm:leisure=picnic_table	furniture.table.picnic
+WORD	osm:man_made=flagpole	furniture.flagpole
+WORD	osm:natural=tree	plant.tree
+WORD	osm:natural=shrub	plant.shrub
+WORD	osm:natural=stone	natural.rock
+WORD	osm:natural=water	natural.water
+WORD	osm:advertising=billboard	sign.billboard
+WORD	osm:amenity=shelter	structure.shelter
+WORD	use:residential	structure.home
+WORD	use:house	structure.home.detached
+WORD	use:detached	structure.home.detached
+WORD	use:bungalow	structure.home.detached
+WORD	use:cabin	structure.home.detached
+WORD	use:farmhouse	structure.home.detached
+WORD	use:semidetached_house	structure.home.attached
+WORD	use:terrace	structure.home.attached
+WORD	use:static_caravan	structure.home.manufactured
+WORD	use:apartments	structure.home.apartments
+WORD	use:dormitory	structure.home.apartments
+WORD	use:outbuilding	structure.outbuilding
+WORD	use:shed	structure.outbuilding.shed
+WORD	use:hut	structure.outbuilding.shed
+WORD	use:garage	structure.outbuilding.garage
+WORD	use:garages	structure.outbuilding.garage
+WORD	use:carport	structure.outbuilding.carport
+WORD	use:greenhouse	structure.outbuilding.greenhouse
+WORD	use:agricultural	structure.farm
+WORD	use:farm	structure.farm
+WORD	use:farm_auxiliary	structure.farm
+WORD	use:stable	structure.farm
+WORD	use:barn	structure.farm.barn
+WORD	use:commercial	structure.shop
+WORD	use:retail	structure.shop
+WORD	use:supermarket	structure.shop
+WORD	use:kiosk	structure.shop
+WORD	use:office	structure.office
+WORD	use:hotel	structure.lodging
+WORD	use:industrial	structure.works
+WORD	use:warehouse	structure.works
+WORD	use:manufacture	structure.works
+WORD	use:hangar	structure.works
+WORD	use:service	structure.works
+WORD	use:civic	structure.civic
+WORD	use:public	structure.civic
+WORD	use:government	structure.civic
+WORD	use:school	structure.civic
+WORD	use:university	structure.civic
+WORD	use:college	structure.civic
+WORD	use:kindergarten	structure.civic
+WORD	use:library	structure.civic
+WORD	use:hospital	structure.civic
+WORD	use:medical	structure.civic
+WORD	use:education	structure.civic
+WORD	use:fire_station	structure.civic
+WORD	use:post_office	structure.civic
+WORD	use:train_station	structure.civic
+WORD	use:transportation	structure.civic
+WORD	use:stadium	structure.civic
+WORD	use:grandstand	structure.civic
+WORD	use:entertainment	structure.civic
+WORD	use:church	structure.worship
+WORD	use:cathedral	structure.worship
+WORD	use:chapel	structure.worship
+WORD	use:temple	structure.worship
+WORD	use:synagogue	structure.worship
+WORD	use:mosque	structure.worship
+WORD	use:religious	structure.worship
+WORD	use:parking	structure.parking
+WORD	use:roof	structure.shelter
+WORD	use:shelter	structure.shelter
+WORD	use:pavilion	structure.shelter
+WORD	use:single_family	structure.home.detached
+WORD	use:duplex	structure.home.attached
+WORD	use:multi_family	structure.home.apartments
+WORD	use:nonresidential	structure
+WORD	wall:render	surface.wall_render
+WORD	wall:brick	surface.wall_brick
+WORD	wall:siding	surface.wall_siding
+WORD	wall:block	surface.wall_block
+WORD	wall:stone	surface.wall_stone
+WORD	wall:concrete	surface.wall_concrete
+WORD	wall:metal	surface.wall_metal
+LAW	front_street_max_m	45	estimate
+LAW	home_min_m2	60	estimate
+LAW	home_max_m2	600	estimate
+LAW	side_max_m	12	measured:map-cache
+LAW	back_max_m	25	measured:map-cache
+LAW	back_min_m	3	estimate
+LAW	row_gap_m	1.2	measured:map-cache
+LAW	road_clear_m	2	estimate
+LAW	water_clear_m	2	estimate
+LAW	line_return_behind_m	1.5	estimate
+LAW	panel_m	2.4	estimate
+LAW	gate_w_m	1	estimate
+LAW	panel_step_max_m	0.6	estimate
+LAW	corner_gap_max_m	0.15	estimate
+LAW	flat_slope_max	0.1	estimate
+LAW	drive_margin_m	0.3	estimate
+LAW	door_clear_m	1.2	estimate
+LAW	mapped_line_m	3	estimate
+LAW	shared_line_m	0.9	estimate
+LAW	shared_line_deg	15	estimate
+LAW	siding_max_h_m	23	estimate
+LAW	block_cell_m	128	game
+LAW	block_habit	0.7	game
+LAW	scene_cell_m	64	game
+LAW	things_per_home	4	game
+LAW	things_per_tile	250	game
+LAW	fence_tris_per_tile	30000	game
+LAW	asks_per_tile	600	game
+LAW	narrow_gap_m	3	estimate
+LAW	run_max_m	24	game
+LAW	run_sag_m	0.08	game
+LAW	rural_homes	6	estimate
+LAW	pool_max_m2	120	estimate
+LAW	shed_apart_m	4	estimate
+LAW	small_building_m2	60	estimate
+LAW	mapped_gap_m	0.1	game
+LAW	outbuilding_sure_m2	45	estimate
+LAW	outbuilding_max_m2	75	estimate
+LAW	outbuilding_home_m	25	estimate
+LAW	outbuilding_odds	0.7	estimate
+SHARE	home.back_fence	yes	0.45	estimate
+SHARE	home.fence_front	yes	0.4	estimate
+SHARE	home.fence_kind	board	0.5295	estimate
+SHARE	home.fence_kind	vinyl	0.15	estimate
+SHARE	home.fence_kind	block_wall	0.02	estimate
+SHARE	home.fence_kind	chain_link	0.27	estimate
+SHARE	home.fence_kind	picket	0.03	estimate
+SHARE	home.fence_kind	rail	0.0004	estimate
+SHARE	home.fence_kind	wire	0.0001	estimate
+SHARE	home.condenser	yes	0.6	estimate
+SHARE	home.shed	yes	0.28	estimate
+SHARE	home.grill	yes	0.35	estimate
+SHARE	home.swing	yes	0.08	estimate
+SHARE	home.picnic_table	yes	0.12	estimate
+SHARE	home.doghouse	yes	0.05	estimate
+SHARE	home.compost	yes	0.05	estimate
+FACT	home.back_fence	yes	lot:wide	0.4
+FACT	home.back_fence	yes	lot:rural	0.25
+FACT	home.back_fence	yes	lot:pool	5
+FACT	home.back_fence	yes	area:C2S	2
+FACT	home.back_fence	yes	area:C2N	2
+FACT	home.back_fence	yes	area:AZ	1.888889
+FACT	home.back_fence	yes	area:NV	1.888889
+FACT	home.back_fence	yes	area:TX	1.888889
+FACT	home.back_fence	yes	area:TXW	1.888889
+FACT	home.back_fence	yes	area:C1S	1.888889
+FACT	home.back_fence	yes	area:C1N	1.888889
+FACT	home.back_fence	yes	area:NM	1.555556
+FACT	home.back_fence	yes	area:CO	1.555556
+FACT	home.back_fence	yes	area:UT	1.555556
+FACT	home.back_fence	yes	area:WA	1.555556
+FACT	home.back_fence	yes	area:OR	1.555556
+FACT	home.back_fence	yes	area:ID	1.444444
+FACT	home.back_fence	yes	area:OK	1.333333
+FACT	home.back_fence	yes	area:LA	1.222222
+FACT	home.back_fence	yes	area:KS	1.222222
+FACT	home.back_fence	yes	area:FL	1.222222
+FACT	home.back_fence	yes	area:NE	1.111111
+FACT	home.back_fence	yes	area:HI	1.111111
+FACT	home.back_fence	yes	area:MD	1.111111
+FACT	home.back_fence	yes	area:DC	1.111111
+FACT	home.back_fence	yes	area:DE	1.111111
+FACT	home.back_fence	yes	area:AR	1
+FACT	home.back_fence	yes	area:GA	1
+FACT	home.back_fence	yes	area:IL	1
+FACT	home.back_fence	yes	area:MI	1
+FACT	home.back_fence	yes	area:MO	1
+FACT	home.back_fence	yes	area:WY	1
+FACT	home.back_fence	yes	area:MT	1
+FACT	home.back_fence	yes	area:NJ	1
+FACT	home.back_fence	yes	area:AL	0.888889
+FACT	home.back_fence	yes	area:MS	0.888889
+FACT	home.back_fence	yes	area:VA	0.888889
+FACT	home.back_fence	yes	area:NY	0.888889
+FACT	home.back_fence	yes	area:PA	0.888889
+FACT	home.back_fence	yes	area:OH	0.888889
+FACT	home.back_fence	yes	area:IN	0.888889
+FACT	home.back_fence	yes	area:IA	0.888889
+FACT	home.back_fence	yes	area:TN	0.777778
+FACT	home.back_fence	yes	area:NC	0.777778
+FACT	home.back_fence	yes	area:SC	0.777778
+FACT	home.back_fence	yes	area:KY	0.777778
+FACT	home.back_fence	yes	area:CT	0.777778
+FACT	home.back_fence	yes	area:MA	0.777778
+FACT	home.back_fence	yes	area:RI	0.777778
+FACT	home.back_fence	yes	area:WI	0.777778
+FACT	home.back_fence	yes	area:MN	0.777778
+FACT	home.back_fence	yes	area:ND	0.777778
+FACT	home.back_fence	yes	area:SD	0.777778
+FACT	home.back_fence	yes	area:WV	0.666667
+FACT	home.back_fence	yes	area:AK	0.666667
+FACT	home.back_fence	yes	area:NH	0.555556
+FACT	home.back_fence	yes	area:VT	0.555556
+FACT	home.back_fence	yes	area:ME	0.555556
+FACT	home.fence_front	yes	area:AZ	2.25
+FACT	home.fence_front	yes	area:NV	2.25
+FACT	home.fence_front	yes	area:NM	2.25
+FACT	home.fence_front	yes	area:C1S	2.25
+FACT	home.fence_front	yes	area:C1N	2.25
+FACT	home.fence_front	yes	area:C2S	2.25
+FACT	home.fence_front	yes	area:C2N	2.25
+FACT	home.fence_front	yes	area:TX	2.25
+FACT	home.fence_front	yes	area:TXW	2.25
+FACT	home.fence_front	yes	area:CO	1.5
+FACT	home.fence_front	yes	area:UT	1.5
+FACT	home.fence_front	yes	area:WA	1.5
+FACT	home.fence_front	yes	area:OR	1.5
+FACT	home.fence_front	yes	area:ID	1.5
+FACT	home.fence_front	yes	area:OK	1.5
+FACT	home.fence_front	yes	area:WY	0.625
+FACT	home.fence_front	yes	area:MT	0.625
+FACT	home.fence_front	yes	area:KS	0.625
+FACT	home.fence_front	yes	area:NE	0.625
+FACT	home.fence_front	yes	area:LA	0.625
+FACT	home.fence_front	yes	area:AR	0.625
+FACT	home.fence_front	yes	area:FL	0.625
+FACT	home.fence_front	yes	area:GA	0.625
+FACT	home.fence_front	yes	area:AL	0.625
+FACT	home.fence_front	yes	area:MS	0.625
+FACT	home.fence_front	yes	area:SC	0.625
+FACT	home.fence_front	yes	area:NC	0.625
+FACT	home.fence_front	yes	area:TN	0.625
+FACT	home.fence_front	yes	area:HI	0.625
+FACT	home.fence_front	yes	area:AK	0.625
+FACT	home.fence_front	yes	area:VA	0.375
+FACT	home.fence_front	yes	area:WV	0.375
+FACT	home.fence_front	yes	area:KY	0.375
+FACT	home.fence_front	yes	area:MD	0.375
+FACT	home.fence_front	yes	area:DE	0.375
+FACT	home.fence_front	yes	area:DC	0.375
+FACT	home.fence_front	yes	area:NJ	0.375
+FACT	home.fence_front	yes	area:NY	0.375
+FACT	home.fence_front	yes	area:PA	0.375
+FACT	home.fence_front	yes	area:CT	0.375
+FACT	home.fence_front	yes	area:RI	0.375
+FACT	home.fence_front	yes	area:MA	0.375
+FACT	home.fence_front	yes	area:NH	0.375
+FACT	home.fence_front	yes	area:VT	0.375
+FACT	home.fence_front	yes	area:ME	0.375
+FACT	home.fence_front	yes	area:OH	0.375
+FACT	home.fence_front	yes	area:IN	0.375
+FACT	home.fence_front	yes	area:IL	0.375
+FACT	home.fence_front	yes	area:MI	0.375
+FACT	home.fence_front	yes	area:WI	0.375
+FACT	home.fence_front	yes	area:MN	0.375
+FACT	home.fence_front	yes	area:IA	0.375
+FACT	home.fence_front	yes	area:MO	0.375
+FACT	home.fence_front	yes	area:ND	0.375
+FACT	home.fence_front	yes	area:SD	0.375
+FACT	home.fence_kind	board	lot:rural	0.1
+FACT	home.fence_kind	vinyl	lot:rural	0.1
+FACT	home.fence_kind	block_wall	lot:rural	0.1
+FACT	home.fence_kind	chain_link	lot:rural	0.3
+FACT	home.fence_kind	rail	lot:rural	1500
+FACT	home.fence_kind	wire	lot:rural	6000
+FACT	home.fence_kind	board	area:AZ	0.109537
+FACT	home.fence_kind	vinyl	area:AZ	0.2
+FACT	home.fence_kind	block_wall	area:AZ	42.075
+FACT	home.fence_kind	chain_link	area:AZ	0.259259
+FACT	home.fence_kind	picket	area:AZ	0
+FACT	home.fence_kind	rail	area:AZ	1
+FACT	home.fence_kind	wire	area:AZ	1
+FACT	home.fence_kind	board	area:NV	0.109537
+FACT	home.fence_kind	vinyl	area:NV	0.2
+FACT	home.fence_kind	block_wall	area:NV	42.075
+FACT	home.fence_kind	chain_link	area:NV	0.259259
+FACT	home.fence_kind	picket	area:NV	0
+FACT	home.fence_kind	rail	area:NV	1
+FACT	home.fence_kind	wire	area:NV	1
+FACT	home.fence_kind	board	area:C1S	0.449481
+FACT	home.fence_kind	vinyl	area:C1S	0.533333
+FACT	home.fence_kind	block_wall	area:C1S	26.575
+FACT	home.fence_kind	chain_link	area:C1S	0.518519
+FACT	home.fence_kind	picket	area:C1S	0.333333
+FACT	home.fence_kind	rail	area:C1S	1
+FACT	home.fence_kind	wire	area:C1S	1
+FACT	home.fence_kind	board	area:C2S	0.449481
+FACT	home.fence_kind	vinyl	area:C2S	0.533333
+FACT	home.fence_kind	block_wall	area:C2S	26.575
+FACT	home.fence_kind	chain_link	area:C2S	0.518519
+FACT	home.fence_kind	picket	area:C2S	0.333333
+FACT	home.fence_kind	rail	area:C2S	1
+FACT	home.fence_kind	wire	area:C2S	1
+FACT	home.fence_kind	board	area:C1N	1.604344
+FACT	home.fence_kind	vinyl	area:C1N	0.133333
+FACT	home.fence_kind	block_wall	area:C1N	1
+FACT	home.fence_kind	chain_link	area:C1N	0.37037
+FACT	home.fence_kind	picket	area:C1N	0.333333
+FACT	home.fence_kind	rail	area:C1N	1
+FACT	home.fence_kind	wire	area:C1N	1
+FACT	home.fence_kind	board	area:C2N	1.604344
+FACT	home.fence_kind	vinyl	area:C2N	0.133333
+FACT	home.fence_kind	block_wall	area:C2N	1
+FACT	home.fence_kind	chain_link	area:C2N	0.37037
+FACT	home.fence_kind	picket	area:C2N	0.333333
+FACT	home.fence_kind	rail	area:C2N	1
+FACT	home.fence_kind	wire	area:C2N	1
+FACT	home.fence_kind	board	area:NM	0.31728
+FACT	home.fence_kind	vinyl	area:NM	0.133333
+FACT	home.fence_kind	block_wall	area:NM	30.575
+FACT	home.fence_kind	chain_link	area:NM	0.740741
+FACT	home.fence_kind	picket	area:NM	0
+FACT	home.fence_kind	rail	area:NM	1
+FACT	home.fence_kind	wire	area:NM	1
+FACT	home.fence_kind	board	area:TXW	0.31728
+FACT	home.fence_kind	vinyl	area:TXW	0.133333
+FACT	home.fence_kind	block_wall	area:TXW	30.575
+FACT	home.fence_kind	chain_link	area:TXW	0.740741
+FACT	home.fence_kind	picket	area:TXW	0
+FACT	home.fence_kind	rail	area:TXW	1
+FACT	home.fence_kind	wire	area:TXW	1
+FACT	home.fence_kind	board	area:TX	1.642115
+FACT	home.fence_kind	vinyl	area:TX	0.066667
+FACT	home.fence_kind	block_wall	area:TX	1
+FACT	home.fence_kind	chain_link	area:TX	0.333333
+FACT	home.fence_kind	picket	area:TX	0.333333
+FACT	home.fence_kind	rail	area:TX	1
+FACT	home.fence_kind	wire	area:TX	1
+FACT	home.fence_kind	board	area:CO	1.037771
+FACT	home.fence_kind	vinyl	area:CO	1.733333
+FACT	home.fence_kind	block_wall	area:CO	0
+FACT	home.fence_kind	chain_link	area:CO	0.666667
+FACT	home.fence_kind	picket	area:CO	0.333333
+FACT	home.fence_kind	rail	area:CO	1
+FACT	home.fence_kind	wire	area:CO	1
+FACT	home.fence_kind	board	area:UT	1.037771
+FACT	home.fence_kind	vinyl	area:UT	1.733333
+FACT	home.fence_kind	block_wall	area:UT	0
+FACT	home.fence_kind	chain_link	area:UT	0.666667
+FACT	home.fence_kind	picket	area:UT	0.333333
+FACT	home.fence_kind	rail	area:UT	1
+FACT	home.fence_kind	wire	area:UT	1
+FACT	home.fence_kind	board	area:ID	1
+FACT	home.fence_kind	vinyl	area:ID	1.2
+FACT	home.fence_kind	block_wall	area:ID	0
+FACT	home.fence_kind	chain_link	area:ID	1.037037
+FACT	home.fence_kind	picket	area:ID	0.333333
+FACT	home.fence_kind	rail	area:ID	1
+FACT	home.fence_kind	wire	area:ID	1
+FACT	home.fence_kind	board	area:WY	1
+FACT	home.fence_kind	vinyl	area:WY	1.2
+FACT	home.fence_kind	block_wall	area:WY	0
+FACT	home.fence_kind	chain_link	area:WY	1.037037
+FACT	home.fence_kind	picket	area:WY	0.333333
+FACT	home.fence_kind	rail	area:WY	1
+FACT	home.fence_kind	wire	area:WY	1
+FACT	home.fence_kind	board	area:MT	1
+FACT	home.fence_kind	vinyl	area:MT	1.2
+FACT	home.fence_kind	block_wall	area:MT	0
+FACT	home.fence_kind	chain_link	area:MT	1.037037
+FACT	home.fence_kind	picket	area:MT	0.333333
+FACT	home.fence_kind	rail	area:MT	1
+FACT	home.fence_kind	wire	area:MT	1
+FACT	home.fence_kind	board	area:WA	1.491029
+FACT	home.fence_kind	vinyl	area:WA	0.133333
+FACT	home.fence_kind	block_wall	area:WA	0
+FACT	home.fence_kind	chain_link	area:WA	0.62963
+FACT	home.fence_kind	picket	area:WA	0.666667
+FACT	home.fence_kind	rail	area:WA	1
+FACT	home.fence_kind	wire	area:WA	1
+FACT	home.fence_kind	board	area:OR	1.491029
+FACT	home.fence_kind	vinyl	area:OR	0.133333
+FACT	home.fence_kind	block_wall	area:OR	0
+FACT	home.fence_kind	chain_link	area:OR	0.62963
+FACT	home.fence_kind	picket	area:OR	0.666667
+FACT	home.fence_kind	rail	area:OR	1
+FACT	home.fence_kind	wire	area:OR	1
+FACT	home.fence_kind	board	area:AK	1.491029
+FACT	home.fence_kind	vinyl	area:AK	0.133333
+FACT	home.fence_kind	block_wall	area:AK	0
+FACT	home.fence_kind	chain_link	area:AK	0.62963
+FACT	home.fence_kind	picket	area:AK	0.666667
+FACT	home.fence_kind	rail	area:AK	1
+FACT	home.fence_kind	wire	area:AK	1
+FACT	home.fence_kind	board	area:OK	1.151086
+FACT	home.fence_kind	vinyl	area:OK	0.333333
+FACT	home.fence_kind	block_wall	area:OK	0
+FACT	home.fence_kind	chain_link	area:OK	1.185185
+FACT	home.fence_kind	picket	area:OK	0.666667
+FACT	home.fence_kind	rail	area:OK	1
+FACT	home.fence_kind	wire	area:OK	1
+FACT	home.fence_kind	board	area:KS	1.151086
+FACT	home.fence_kind	vinyl	area:KS	0.333333
+FACT	home.fence_kind	block_wall	area:KS	0
+FACT	home.fence_kind	chain_link	area:KS	1.185185
+FACT	home.fence_kind	picket	area:KS	0.666667
+FACT	home.fence_kind	rail	area:KS	1
+FACT	home.fence_kind	wire	area:KS	1
+FACT	home.fence_kind	board	area:NE	1.151086
+FACT	home.fence_kind	vinyl	area:NE	0.333333
+FACT	home.fence_kind	block_wall	area:NE	0
+FACT	home.fence_kind	chain_link	area:NE	1.185185
+FACT	home.fence_kind	picket	area:NE	0.666667
+FACT	home.fence_kind	rail	area:NE	1
+FACT	home.fence_kind	wire	area:NE	1
+FACT	home.fence_kind	board	area:AR	1.151086
+FACT	home.fence_kind	vinyl	area:AR	0.333333
+FACT	home.fence_kind	block_wall	area:AR	0
+FACT	home.fence_kind	chain_link	area:AR	1.185185
+FACT	home.fence_kind	picket	area:AR	0.666667
+FACT	home.fence_kind	rail	area:AR	1
+FACT	home.fence_kind	wire	area:AR	1
+FACT	home.fence_kind	board	area:LA	1.151086
+FACT	home.fence_kind	vinyl	area:LA	0.333333
+FACT	home.fence_kind	block_wall	area:LA	0
+FACT	home.fence_kind	chain_link	area:LA	1.185185
+FACT	home.fence_kind	picket	area:LA	0.666667
+FACT	home.fence_kind	rail	area:LA	1
+FACT	home.fence_kind	wire	area:LA	1
+FACT	home.fence_kind	board	area:MS	1.151086
+FACT	home.fence_kind	vinyl	area:MS	0.333333
+FACT	home.fence_kind	block_wall	area:MS	0
+FACT	home.fence_kind	chain_link	area:MS	1.185185
+FACT	home.fence_kind	picket	area:MS	0.666667
+FACT	home.fence_kind	rail	area:MS	1
+FACT	home.fence_kind	wire	area:MS	1
+FACT	home.fence_kind	board	area:AL	1.151086
+FACT	home.fence_kind	vinyl	area:AL	0.333333
+FACT	home.fence_kind	block_wall	area:AL	0
+FACT	home.fence_kind	chain_link	area:AL	1.185185
+FACT	home.fence_kind	picket	area:AL	0.666667
+FACT	home.fence_kind	rail	area:AL	1
+FACT	home.fence_kind	wire	area:AL	1
+FACT	home.fence_kind	board	area:FL	0.641171
+FACT	home.fence_kind	vinyl	area:FL	1.6
+FACT	home.fence_kind	block_wall	area:FL	5
+FACT	home.fence_kind	chain_link	area:FL	1.111111
+FACT	home.fence_kind	picket	area:FL	0.666667
+FACT	home.fence_kind	rail	area:FL	1
+FACT	home.fence_kind	wire	area:FL	1
+FACT	home.fence_kind	board	area:HI	0.373938
+FACT	home.fence_kind	vinyl	area:HI	0.333333
+FACT	home.fence_kind	block_wall	area:HI	22.575
+FACT	home.fence_kind	chain_link	area:HI	1.111111
+FACT	home.fence_kind	picket	area:HI	0
+FACT	home.fence_kind	rail	area:HI	1
+FACT	home.fence_kind	wire	area:HI	1
+FACT	home.fence_kind	board	area:GA	1.113314
+FACT	home.fence_kind	vinyl	area:GA	0.666667
+FACT	home.fence_kind	block_wall	area:GA	0
+FACT	home.fence_kind	chain_link	area:GA	1
+FACT	home.fence_kind	picket	area:GA	1.333333
+FACT	home.fence_kind	rail	area:GA	1
+FACT	home.fence_kind	wire	area:GA	1
+FACT	home.fence_kind	board	area:SC	1.113314
+FACT	home.fence_kind	vinyl	area:SC	0.666667
+FACT	home.fence_kind	block_wall	area:SC	0
+FACT	home.fence_kind	chain_link	area:SC	1
+FACT	home.fence_kind	picket	area:SC	1.333333
+FACT	home.fence_kind	rail	area:SC	1
+FACT	home.fence_kind	wire	area:SC	1
+FACT	home.fence_kind	board	area:NC	1.113314
+FACT	home.fence_kind	vinyl	area:NC	0.666667
+FACT	home.fence_kind	block_wall	area:NC	0
+FACT	home.fence_kind	chain_link	area:NC	1
+FACT	home.fence_kind	picket	area:NC	1.333333
+FACT	home.fence_kind	rail	area:NC	1
+FACT	home.fence_kind	wire	area:NC	1
+FACT	home.fence_kind	board	area:TN	1.113314
+FACT	home.fence_kind	vinyl	area:TN	0.666667
+FACT	home.fence_kind	block_wall	area:TN	0
+FACT	home.fence_kind	chain_link	area:TN	1
+FACT	home.fence_kind	picket	area:TN	1.333333
+FACT	home.fence_kind	rail	area:TN	1
+FACT	home.fence_kind	wire	area:TN	1
+FACT	home.fence_kind	board	area:KY	1.113314
+FACT	home.fence_kind	vinyl	area:KY	0.666667
+FACT	home.fence_kind	block_wall	area:KY	0
+FACT	home.fence_kind	chain_link	area:KY	1
+FACT	home.fence_kind	picket	area:KY	1.333333
+FACT	home.fence_kind	rail	area:KY	1
+FACT	home.fence_kind	wire	area:KY	1
+FACT	home.fence_kind	board	area:VA	1.113314
+FACT	home.fence_kind	vinyl	area:VA	0.666667
+FACT	home.fence_kind	block_wall	area:VA	0
+FACT	home.fence_kind	chain_link	area:VA	1
+FACT	home.fence_kind	picket	area:VA	1.333333
+FACT	home.fence_kind	rail	area:VA	1
+FACT	home.fence_kind	wire	area:VA	1
+FACT	home.fence_kind	board	area:WV	1.113314
+FACT	home.fence_kind	vinyl	area:WV	0.666667
+FACT	home.fence_kind	block_wall	area:WV	0
+FACT	home.fence_kind	chain_link	area:WV	1
+FACT	home.fence_kind	picket	area:WV	1.333333
+FACT	home.fence_kind	rail	area:WV	1
+FACT	home.fence_kind	wire	area:WV	1
+FACT	home.fence_kind	board	area:NJ	0.641171
+FACT	home.fence_kind	vinyl	area:NJ	2.066667
+FACT	home.fence_kind	block_wall	area:NJ	0
+FACT	home.fence_kind	chain_link	area:NJ	1.074074
+FACT	home.fence_kind	picket	area:NJ	2
+FACT	home.fence_kind	rail	area:NJ	1
+FACT	home.fence_kind	wire	area:NJ	1
+FACT	home.fence_kind	board	area:NY	0.641171
+FACT	home.fence_kind	vinyl	area:NY	2.066667
+FACT	home.fence_kind	block_wall	area:NY	0
+FACT	home.fence_kind	chain_link	area:NY	1.074074
+FACT	home.fence_kind	picket	area:NY	2
+FACT	home.fence_kind	rail	area:NY	1
+FACT	home.fence_kind	wire	area:NY	1
+FACT	home.fence_kind	board	area:PA	0.641171
+FACT	home.fence_kind	vinyl	area:PA	2.066667
+FACT	home.fence_kind	block_wall	area:PA	0
+FACT	home.fence_kind	chain_link	area:PA	1.074074
+FACT	home.fence_kind	picket	area:PA	2
+FACT	home.fence_kind	rail	area:PA	1
+FACT	home.fence_kind	wire	area:PA	1
+FACT	home.fence_kind	board	area:CT	0.641171
+FACT	home.fence_kind	vinyl	area:CT	2.066667
+FACT	home.fence_kind	block_wall	area:CT	0
+FACT	home.fence_kind	chain_link	area:CT	1.074074
+FACT	home.fence_kind	picket	area:CT	2
+FACT	home.fence_kind	rail	area:CT	1
+FACT	home.fence_kind	wire	area:CT	1
+FACT	home.fence_kind	board	area:RI	0.641171
+FACT	home.fence_kind	vinyl	area:RI	2.066667
+FACT	home.fence_kind	block_wall	area:RI	0
+FACT	home.fence_kind	chain_link	area:RI	1.074074
+FACT	home.fence_kind	picket	area:RI	2
+FACT	home.fence_kind	rail	area:RI	1
+FACT	home.fence_kind	wire	area:RI	1
+FACT	home.fence_kind	board	area:MA	0.641171
+FACT	home.fence_kind	vinyl	area:MA	2.066667
+FACT	home.fence_kind	block_wall	area:MA	0
+FACT	home.fence_kind	chain_link	area:MA	1.074074
+FACT	home.fence_kind	picket	area:MA	2
+FACT	home.fence_kind	rail	area:MA	1
+FACT	home.fence_kind	wire	area:MA	1
+FACT	home.fence_kind	board	area:DE	0.641171
+FACT	home.fence_kind	vinyl	area:DE	2.066667
+FACT	home.fence_kind	block_wall	area:DE	0
+FACT	home.fence_kind	chain_link	area:DE	1.074074
+FACT	home.fence_kind	picket	area:DE	2
+FACT	home.fence_kind	rail	area:DE	1
+FACT	home.fence_kind	wire	area:DE	1
+FACT	home.fence_kind	board	area:MD	0.641171
+FACT	home.fence_kind	vinyl	area:MD	2.066667
+FACT	home.fence_kind	block_wall	area:MD	0
+FACT	home.fence_kind	chain_link	area:MD	1.074074
+FACT	home.fence_kind	picket	area:MD	2
+FACT	home.fence_kind	rail	area:MD	1
+FACT	home.fence_kind	wire	area:MD	1
+FACT	home.fence_kind	board	area:DC	0.641171
+FACT	home.fence_kind	vinyl	area:DC	2.066667
+FACT	home.fence_kind	block_wall	area:DC	0
+FACT	home.fence_kind	chain_link	area:DC	1.074074
+FACT	home.fence_kind	picket	area:DC	2
+FACT	home.fence_kind	rail	area:DC	1
+FACT	home.fence_kind	wire	area:DC	1
+FACT	home.fence_kind	board	area:NH	0.886686
+FACT	home.fence_kind	vinyl	area:NH	1.466667
+FACT	home.fence_kind	block_wall	area:NH	0
+FACT	home.fence_kind	chain_link	area:NH	0.740741
+FACT	home.fence_kind	picket	area:NH	3.666667
+FACT	home.fence_kind	rail	area:NH	1
+FACT	home.fence_kind	wire	area:NH	1
+FACT	home.fence_kind	board	area:VT	0.886686
+FACT	home.fence_kind	vinyl	area:VT	1.466667
+FACT	home.fence_kind	block_wall	area:VT	0
+FACT	home.fence_kind	chain_link	area:VT	0.740741
+FACT	home.fence_kind	picket	area:VT	3.666667
+FACT	home.fence_kind	rail	area:VT	1
+FACT	home.fence_kind	wire	area:VT	1
+FACT	home.fence_kind	board	area:ME	0.886686
+FACT	home.fence_kind	vinyl	area:ME	1.466667
+FACT	home.fence_kind	block_wall	area:ME	0
+FACT	home.fence_kind	chain_link	area:ME	0.740741
+FACT	home.fence_kind	picket	area:ME	3.666667
+FACT	home.fence_kind	rail	area:ME	1
+FACT	home.fence_kind	wire	area:ME	1
+FACT	home.fence_kind	board	area:OH	0.713881
+FACT	home.fence_kind	vinyl	area:OH	1.333333
+FACT	home.fence_kind	block_wall	area:OH	0
+FACT	home.fence_kind	chain_link	area:OH	1.45
+FACT	home.fence_kind	picket	area:OH	1
+FACT	home.fence_kind	rail	area:OH	1
+FACT	home.fence_kind	wire	area:OH	1
+FACT	home.fence_kind	board	area:IN	0.713881
+FACT	home.fence_kind	vinyl	area:IN	1.333333
+FACT	home.fence_kind	block_wall	area:IN	0
+FACT	home.fence_kind	chain_link	area:IN	1.45
+FACT	home.fence_kind	picket	area:IN	1
+FACT	home.fence_kind	rail	area:IN	1
+FACT	home.fence_kind	wire	area:IN	1
+FACT	home.fence_kind	board	area:IL	0.713881
+FACT	home.fence_kind	vinyl	area:IL	1.333333
+FACT	home.fence_kind	block_wall	area:IL	0
+FACT	home.fence_kind	chain_link	area:IL	1.45
+FACT	home.fence_kind	picket	area:IL	1
+FACT	home.fence_kind	rail	area:IL	1
+FACT	home.fence_kind	wire	area:IL	1
+FACT	home.fence_kind	board	area:MI	0.713881
+FACT	home.fence_kind	vinyl	area:MI	1.333333
+FACT	home.fence_kind	block_wall	area:MI	0
+FACT	home.fence_kind	chain_link	area:MI	1.45
+FACT	home.fence_kind	picket	area:MI	1
+FACT	home.fence_kind	rail	area:MI	1
+FACT	home.fence_kind	wire	area:MI	1
+FACT	home.fence_kind	board	area:WI	0.713881
+FACT	home.fence_kind	vinyl	area:WI	1.333333
+FACT	home.fence_kind	block_wall	area:WI	0
+FACT	home.fence_kind	chain_link	area:WI	1.45
+FACT	home.fence_kind	picket	area:WI	1
+FACT	home.fence_kind	rail	area:WI	1
+FACT	home.fence_kind	wire	area:WI	1
+FACT	home.fence_kind	board	area:MN	0.713881
+FACT	home.fence_kind	vinyl	area:MN	1.333333
+FACT	home.fence_kind	block_wall	area:MN	0
+FACT	home.fence_kind	chain_link	area:MN	1.45
+FACT	home.fence_kind	picket	area:MN	1
+FACT	home.fence_kind	rail	area:MN	1
+FACT	home.fence_kind	wire	area:MN	1
+FACT	home.fence_kind	board	area:IA	0.713881
+FACT	home.fence_kind	vinyl	area:IA	1.333333
+FACT	home.fence_kind	block_wall	area:IA	0
+FACT	home.fence_kind	chain_link	area:IA	1.45
+FACT	home.fence_kind	picket	area:IA	1
+FACT	home.fence_kind	rail	area:IA	1
+FACT	home.fence_kind	wire	area:IA	1
+FACT	home.fence_kind	board	area:MO	0.713881
+FACT	home.fence_kind	vinyl	area:MO	1.333333
+FACT	home.fence_kind	block_wall	area:MO	0
+FACT	home.fence_kind	chain_link	area:MO	1.45
+FACT	home.fence_kind	picket	area:MO	1
+FACT	home.fence_kind	rail	area:MO	1
+FACT	home.fence_kind	wire	area:MO	1
+FACT	home.fence_kind	board	area:ND	0.713881
+FACT	home.fence_kind	vinyl	area:ND	1.333333
+FACT	home.fence_kind	block_wall	area:ND	0
+FACT	home.fence_kind	chain_link	area:ND	1.45
+FACT	home.fence_kind	picket	area:ND	1
+FACT	home.fence_kind	rail	area:ND	1
+FACT	home.fence_kind	wire	area:ND	1
+FACT	home.fence_kind	board	area:SD	0.713881
+FACT	home.fence_kind	vinyl	area:SD	1.333333
+FACT	home.fence_kind	block_wall	area:SD	0
+FACT	home.fence_kind	chain_link	area:SD	1.45
+FACT	home.fence_kind	picket	area:SD	1
+FACT	home.fence_kind	rail	area:SD	1
+FACT	home.fence_kind	wire	area:SD	1
+FACT	home.condenser	yes	lot:row	0.6
+FACT	home.condenser	yes	area:FL	1.583333
+FACT	home.condenser	yes	area:TX	1.583333
+FACT	home.condenser	yes	area:LA	1.583333
+FACT	home.condenser	yes	area:MS	1.583333
+FACT	home.condenser	yes	area:AL	1.583333
+FACT	home.condenser	yes	area:GA	1.583333
+FACT	home.condenser	yes	area:SC	1.583333
+FACT	home.condenser	yes	area:OK	1.583333
+FACT	home.condenser	yes	area:AR	1.583333
+FACT	home.condenser	yes	area:AZ	1.583333
+FACT	home.condenser	yes	area:NV	1.583333
+FACT	home.condenser	yes	area:NC	1.5
+FACT	home.condenser	yes	area:TN	1.5
+FACT	home.condenser	yes	area:KS	1.5
+FACT	home.condenser	yes	area:NE	1.5
+FACT	home.condenser	yes	area:MO	1.5
+FACT	home.condenser	yes	area:KY	1.416667
+FACT	home.condenser	yes	area:VA	1.416667
+FACT	home.condenser	yes	area:MD	1.416667
+FACT	home.condenser	yes	area:DE	1.416667
+FACT	home.condenser	yes	area:C2S	1.416667
+FACT	home.condenser	yes	area:IA	1.333333
+FACT	home.condenser	yes	area:IN	1.333333
+FACT	home.condenser	yes	area:IL	1.333333
+FACT	home.condenser	yes	area:OH	1.333333
+FACT	home.condenser	yes	area:DC	1.333333
+FACT	home.condenser	yes	area:TXW	1.333333
+FACT	home.condenser	yes	area:C2N	1.333333
+FACT	home.condenser	yes	area:SD	1.25
+FACT	home.condenser	yes	area:UT	1.25
+FACT	home.condenser	yes	area:WV	1.166667
+FACT	home.condenser	yes	area:MI	1.166667
+FACT	home.condenser	yes	area:WI	1.166667
+FACT	home.condenser	yes	area:MN	1.166667
+FACT	home.condenser	yes	area:ND	1.166667
+FACT	home.condenser	yes	area:NJ	1.083333
+FACT	home.condenser	yes	area:ID	1.083333
+FACT	home.condenser	yes	area:PA	1
+FACT	home.condenser	yes	area:CO	1
+FACT	home.condenser	yes	area:NM	0.833333
+FACT	home.condenser	yes	area:C1S	0.833333
+FACT	home.condenser	yes	area:CT	0.75
+FACT	home.condenser	yes	area:WY	0.666667
+FACT	home.condenser	yes	area:OR	0.666667
+FACT	home.condenser	yes	area:NY	0.583333
+FACT	home.condenser	yes	area:MA	0.583333
+FACT	home.condenser	yes	area:RI	0.583333
+FACT	home.condenser	yes	area:MT	0.583333
+FACT	home.condenser	yes	area:WA	0.583333
+FACT	home.condenser	yes	area:NH	0.416667
+FACT	home.condenser	yes	area:HI	0.416667
+FACT	home.condenser	yes	area:ME	0.333333
+FACT	home.condenser	yes	area:VT	0.333333
+FACT	home.condenser	yes	area:C1N	0.25
+FACT	home.condenser	yes	area:AK	0.033333
+FACT	home.shed	yes	lot:wide	1.4
+FACT	home.shed	yes	lot:row	0.3
+FACT	home.shed	yes	region:california	0.8
+FACT	home.grill	yes	season:winter	0.6
+FACT	home.grill	yes	season:summer	1.2
+FACT	home.swing	yes	region:south	1.5
+FACT	home.swing	yes	season:winter	0.7
+FACT	home.picnic_table	yes	region:midwest	1.3
+FACT	home.picnic_table	yes	season:winter	0.6
+FACT	home.picnic_table	yes	climate:arid	0.7
+FACT	home.doghouse	yes	region:south	1.4
+FACT	home.compost	yes	region:pacific_northwest	1.8
+FACT	home.compost	yes	climate:arid	0.4
+FACT	home.compost	yes	season:winter	0.5
+MEMBER	condenser	equipment.condenser	code:condenser	side	against_side_wall	home.condenser	0	-	0.6	1
+MEMBER	shed	structure.outbuilding.shed	code:shed	back	back_corner	home.shed	8	-	1.9	1
+MEMBER	grill	furniture.cooking.grill	model:yard_grill	back	against_back_wall	home.grill	4	-	0.5	1
+MEMBER	picnic_table	furniture.table.picnic	model:yard_picnic_table	back	back_middle	home.picnic_table	7	-	1.2	1
+MEMBER	swing	furniture.seat.swing	model:yard_swing	back	back_middle	home.swing	7	-	1.3	1
+MEMBER	doghouse	furniture.pet.doghouse	model:yard_doghouse	back	back_corner	home.doghouse	6	fence	0.7	1
+MEMBER	dog	animal.dog	model:yard_dog	back	near_member	-	6	doghouse	0.75	1
+MEMBER	compost	waste.compost	model:yard_compost	back	back_corner	home.compost	6	-	0.5	1
+SCENE	cookout	4	8	-	model:yard_picnic_table@back_middle;model:yard_grill@near_member;model:yard_plastic_chair@near_member
+SCENE	patio	4	5	-	model:yard_table_set@against_back_wall;model:yard_plastic_chair@near_member
+SCENE	dog_corner	2	6	fence	model:yard_doghouse@back_corner;model:yard_dog@near_member
+SCENE	garden_corner	2	6	-	model:yard_barrel@back_corner;model:yard_compost@near_member;model:yard_watering_can@near_member
+SCENE	fire_circle	3	8	-	model:yard_fire_pit@back_middle;model:yard_plastic_chair@near_member;model:yard_plastic_chair@near_member
+SCENE	quiet_seat	1	7	-	model:yard_swing@back_middle;model:yard_planter@near_member
+NET	use	13	32	3	0.75	0	1
+NETV	use	inputs	ln_area	ln_long	ln_short	aspect	fill	near50	near120	ln_med	ln_rel	ln_big	d1	d_bigger	on_tile
+NETV	use	classes	home	outbuilding	other
+NETV	use	mean	5.37586	3.00555	2.49583	1.83731	0.894976	0.760782	1.28066	5.37568	0.000182085	1.43746	0.883945	2.06002	0.794098
+NETV	use	std	1.42666	0.792618	0.75519	1.07982	0.131523	0.717584	1.00099	0.991568	1.19321	1.46856	0.723237	1.35103	0.193998
+NETV	use	train_share	0.432881	0.153671	0.413448
+NETV	use	w1	-0.142496	-0.248826	0.784785	0.393618	-0.202504	-0.808982	-0.487627	0.102683	-0.452606	0.884614	0.659466	-0.159647	0.364396	-1.06927	-0.753071	-0.571217	-0.58576	-0.348303	-0.244763	-0.194559	0.377042	-0.515939	-0.0544879	-0.330581	0.126015	0.261193	-0.151433	-0.408439	0.193312	0.696159	0.280974	0.775473	0.37621	-0.394474	0.175866	0.00775557	0.456561	-0.66861	0.034588	0.600405	-0.304322	0.168438	-0.172639	0.175692	0.5208	0.785225	1.06682	0.398869	-0.0870796	0.135612	-0.187831	0.136089	-0.417806	-0.693566	0.194153	-1.1744	0.369626	0.465739	1.00336	-0.0409679	-0.323868	-0.139243	-0.243337	-0.588694	0.270803	-0.167959	-0.15861	-0.388956	0.0138139	-0.213262	0.636387	-0.0628384	0.499477	0.273329	-0.0310831	-0.178021	0.264067	0.635084	0.659816	0.317436	0.461839	-0.329115	0.953817	0.582819	0.223541	0.945952	0.862008	-0.0485922	-0.529137	-0.476907	-0.0403104	-0.692348	-0.257271	-0.408665	-0.586519	0.0625959	0.279425	0.509626	0.0402226	-0.704889	-1.06896	-0.0631147	-0.573283	0.00158657	0.881449	0.163443	0.117889	-0.39508	0.0703456	0.105684	0.58712	-0.086486	0.0604025	0.249413	-1.03619	0.121786	0.0820976	-0.491724	-0.152826	-1.18157	0.324555	-0.370494	-0.374264	-0.152863	-0.993696	-0.159334	-0.0587837	0.310784	-0.249708	-0.0175515	0.857406	0.760173	0.389293	0.478733	0.0908058	0.00033988	0.0618387	-0.631668	0.918444	0.214144	-0.442794	0.22305	0.0466674	0.960786	-0.36526	0.148473	0.302305	0.144356	0.29473	0.014076	-0.388561	0.322815	1.17838	0.0959208	0.625237	0.0576613	-0.248674	0.485736	-0.104099	-0.670915	-0.346486	-0.946862	0.409882	0.174791	-0.147885	-0.492609	0.0500115	-0.40989	0.296051	0.942532	0.377803	0.883508	-0.400141	0.430174	-0.143548	0.51798	0.520087	0.511441	0.054924	0.0914922	0.225898	0.418676	0.166147	0.620399	0.38494	0.153459	-0.17764	0.0371936	0.308039	1.05218	-0.606766	0.314056	-0.10122	-0.624251	-0.208613	-0.521576	0.214261	0.130723	-0.373385	-0.0862021	-0.0278262	0.145398	0.582193	-1.0138	-0.490372	-0.33201	0.59048	-0.0921248	0.65364	0.440323	1.03303	-0.274591	0.478607	0.167026	0.477392	-0.342939	0.564419	0.795666	-0.636693	-0.192351	-0.00670265	0.245918	-0.649444	-0.339716	-0.477492	-0.1602	0.584723	0.308034	-0.0167575	0.163919	-0.391013	-0.161652	-0.45362	0.509839	0.464356	0.359661	0.513816	0.133801	-0.498473	0.331686	0.397771	0.256405	-0.221258	0.0978513	-0.182652	-0.328288	0.87916	0.160092	0.2382	0.453208	-0.289504	-0.139981	-0.330546	-1.95831	-0.706046	0.12792	0.184763	-0.111008	0.255561	0.102629	-0.468003	0.255905	0.0206733	-0.107675	-0.138158	0.0346904	-0.325087	-0.0144401	0.459132	-1.30719	0.20998	0.185797	-0.157976	0.597298	0.381672	0.434451	-0.496186	0.162417	-0.0844207	0.332545	0.207028	-0.0312413	0.729651	-0.303839	-0.377086	0.0367584	0.38517	0.326704	-0.259161	0.634527	-0.0125579	0.212772	0.561348	-0.272673	0.40334	-0.364718	-1.0147	0.145841	-0.0781848	-0.0226111	-0.330335	0.180973	0.398483	-0.622478	0.45722	-0.373796	0.491923	-0.606554	0.552122	0.259795	0.410622	-0.127587	0.541034	0.0390682	0.0927274	-0.509151	-0.175034	-0.674837	0.608034	-0.0470179	-0.0570773	-0.260159	0.0590656	0.392953	0.594023	-0.00269051	0.197726	0.0321697	0.218734	-0.654736	-0.195254	1.08361	0.118075	-0.34505	0.180327	-0.150496	0.114029	-0.219751	0.188215	0.0322019	0.486341	0.665392	1.29385	-0.18196	-0.0447965	0.386696	0.141108	0.249552	0.21503	0.0872328	-0.130392	-0.0209609	0.0412093	0.404309	0.429973	0.106192	-0.612056	-0.287975	-0.0589597	0.242197	-0.179157	-0.0425426	0.745414	-0.309713	0.000466071	-0.406185	-0.0940733	-0.0925999	-0.158321	0.350397	0.256789	0.103598	-0.344864	-0.186327	-0.050423	-0.135333	-0.618059	-0.101838	-0.519692	-0.61706	-0.231528	-0.373285	0.186295	-0.395909	0.214289	-0.324875	-0.395615	-0.25856	0.135829	0.161179	0.0394044	-1.02636	-0.981494	0.255051	-0.664325	-0.184008	-0.62289	0.666542	-0.134887	-0.48494	0.166514	0.520702	0.603988	0.061416	-0.352556	-0.116907	-0.0121442	-0.290367	-0.634387	0.288587	-0.0682931	0.183494	0.050902	0.0563978	-0.515538	-0.311589
+NETV	use	b1	-0.168953	-0.640321	-0.13261	0.485332	-0.511353	0.367896	0.556383	-0.0811328	0.376925	-0.567689	0.147684	0.22469	0.468427	0.0503872	0.192434	0.271536	0.361546	-0.0718859	0.211723	-0.265153	0.451556	0.321623	0.480343	0.024721	0.395959	0.100195	0.204515	-0.00418596	0.229166	0.683127	0.507469	0.0972246
+NETV	use	w2	-0.421474	-0.756601	-0.0448021	-0.429469	-0.154495	0.111739	-0.231727	-0.0244102	0.307618	-0.506994	-0.509079	0.583652	0.434968	-0.51088	-0.624004	0.389201	0.287332	-0.0373071	0.101751	-0.15713	0.381572	-0.111561	0.256227	0.0607385	0.164435	-0.243719	-0.310102	-0.0878128	0.0201209	0.372443	0.485594	0.155144	0.0152553	0.145452	0.168939	-0.384324	0.353703	0.0741399	-0.523	0.245111	-0.683322	0.0107055	0.283696	-0.152464	-0.178522	0.0763061	-0.186674	-0.082276	-0.571418	0.262536	-0.190651	-0.109463	-0.4373	-0.271087	-0.473453	-0.231651	-0.178547	-0.1521	0.168871	-0.0276163	0.157084	-0.152645	-0.265261	-0.0608301	0.140644	0.454159	-0.431359	0.415154	-0.314902	-0.34063	0.405498	-0.388071	0.308986	0.314184	-0.0532356	-0.429728	-0.35344	0.227792	0.27668	-0.261541	0.163336	-0.0678249	0.180773	0.306999	0.0412603	0.132396	-0.0331499	0.168067	0.0570838	0.363612	-0.0893197	0.0299085	-0.298715	-0.462691	0.0250741	0.0550119
+NETV	use	b2	0.401583	-0.161827	-0.103139
+NETV	use	prior_yes	0.571221	0.225309	0.20347
+NETV	use	prior_no	0.15197	0.00837438	0.839655
+NET	roof	13	16	2	0.5	0	0
+END	983

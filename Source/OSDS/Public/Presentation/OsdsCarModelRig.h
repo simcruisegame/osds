@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Presentation/OsdsCarMaterialRoles.h"
+#include "Presentation/OsdsCarUpright.h"
 
 struct FOsdsGltfModel;
 struct FOsdsCarPresentationProfile;
@@ -88,6 +89,8 @@ struct FOsdsRiggedCar
 	/** Hub centres at static ride, vehicle frame, centimetres. */
 	FVector HubsCm[4];
 	bool bNamedWheels = false;
+	/** The side of the file that is up, and so was turned to +Y. */
+	OsdsCarUpright::ESide Up = OsdsCarUpright::ESide::PlusY;
 	double ScaleMetresPerUnit = 1.0;
 	/** Extra scale across the car applied to match the published track (1 = none). */
 	double LateralScale = 1.0;
@@ -115,10 +118,28 @@ struct FOsdsRiggedCar
 	int64 NumTriangles() const;
 };
 
+/** The windshield as rain and wipers need it: a flat, raked pane (vehicle frame, cm). */
+struct FOsdsWindscreen
+{
+	bool bValid = false;
+	/** The middle of its lower edge. */
+	FVector BaseCm = FVector::ZeroVector;
+	/** Out of the pane, forward and up (Y = 0). */
+	FVector Normal = FVector(0.5, 0.0, 0.866);
+	double WidthCm = 0.0;
+	/** Along the slope. */
+	double HeightCm = 0.0;
+	/** The pane lies ahead of this X, and no glass below this Z is a window. */
+	double FrontOfCm = 0.0;
+	double SillCm = 0.0;
+	/** The model's glass has an outer and an inner face. */
+	bool bTwoFaces = false;
+};
+
 namespace OsdsCarModelRig
 {
 	/**
-	 * Fit a model: find the wheels (by node name, else by the four ground
+	 * Fit a model: stand it upright (OsdsCarUpright), find the wheels (by node name, else by the four ground
 	 * contacts refined by the tyre surfaces), scale to the wheelbase, face
 	 * forward, set the static hub height, cut the wheels and calipers out,
 	 * hide badges, find the steering wheel and convert to Unreal axes.
@@ -140,6 +161,12 @@ namespace OsdsCarModelRig
 	 * door mirror; a mirror the model lacks is left invalid (W = 0, else W = 1).
 	 */
 	OSDS_API TArray<FVector4> MirrorCentresCm(const FOsdsRiggedCar& Car);
+
+	/**
+	 * The windshield among the body's glass: what faces forward and up, ahead of the driver's eye and at its height.
+	 * Not valid when the car has none (an open race car), or only a small visor.
+	 */
+	OSDS_API FOsdsWindscreen WindscreenOf(const FOsdsRiggedCar& Car, const FVector& DriverEyeCm);
 
 	/** Godot vehicle frame (X right, Y up, Z rearward, metres) to Unreal (X forward, Y right, Z up, centimetres). */
 	inline FVector GodotToUnrealCm(const FVector& G) { return FVector(-G.Z, G.X, G.Y) * 100.0; }

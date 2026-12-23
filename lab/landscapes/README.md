@@ -1,5 +1,7 @@
 # Regional terrain and photographic comparison
 
+The pictures, raw files and scripts of this study that nothing uses any more are not in the repository now. They are [at the tag v4.3.0](https://github.com/simcruisegame/osds/tree/v4.3.0/lab/landscapes).
+
 Each district contains a licensed source photograph and two Godot Metal frames at the same world pose. The photography is credited in views.json and the offline street comparison gallery. Both Commons photographs are shared under CC BY-SA 4.0. The resized photos are comparative references and never serve as textures for these landscapes.
 
 **Wyoming.** The camera location and lens are from the original EXIF. A single [USGS GNIS summit](https://edits.nationalmap.gov/apps/gaz-domestic/public/search/names/1609199) anchored the approximate heading and pitch. The 23 separate marked positions in score.py remain outside that summit. The script refines each photographic edge within four vertical pixels, then estimates the game silhouette from three consecutive land-colored pixels. This is image-space agreement at one known camera. Trees, snow and seasonal growth are separate.

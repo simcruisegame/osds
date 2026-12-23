@@ -154,6 +154,7 @@ bool FOsdsSavedMaterialsTest::RunTest(const FString& Parameters)
 		TestTrue(*FString::Printf(TEXT("%s: the code's material has parameters"), *Name), Want.Num() > 0);
 		// The switch this test was written for: the comparison below must be able to see it.
 		if (Layer == EOsdsTileLayer::Building) TestTrue(TEXT("Building: the code's material has BrickTint"), Want.Contains(TEXT("BrickTint")));
+		if (Layer == EOsdsTileLayer::Building) TestTrue(TEXT("Building: the code's material has WallDepth"), Want.Contains(TEXT("WallDepth")));
 		for (const FName& Parameter : Want)
 		{
 			TestTrue(*FString::Printf(TEXT("%s: the saved material has %s (else run the OsdsBuildWorldMaterials commandlet and commit the files)"), *Name, *Parameter.ToString()), Have.Contains(Parameter));

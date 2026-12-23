@@ -29,7 +29,7 @@ We tested on **one PC only**: Windows 11, NVIDIA RTX 2070 Super with Max-Q Desig
 | Disk | 3 GB for the game, plus about 2 GiB for the shared map cache and extra space for photos and temporary files | SSD |
 | Internet | Not needed for Ocean Drive, Miami Beach | Broadband for every other place |
 | Microsoft parts | Visual C++ 2015-2022 runtime (x64) and GameInput. The installer adds them. | |
-| Controls | Keyboard | Xbox controller, or a USB wheel with a Windows GameInput driver |
+| Controls | Keyboard | Xbox controller, or a USB wheel (set it up in Settings; not tested on a real one) |
 
 - The game picks a graphics preset for your GPU (Low, Medium, High or Ultra) and caps the frame rate at 60 fps.
 - Measured frame rates on the tested laptop: [release report](../release/v2.0.0-report.md).
@@ -54,6 +54,17 @@ We tested on **one PC only**: Windows 11, NVIDIA RTX 2070 Super with Max-Q Desig
 6. At the end, the installer checks for the Microsoft Visual C++ 2015-2022 runtime (x64) and Microsoft GameInput. It installs any that are missing or too old. Windows asks for permission: click **Yes**.
    - If you click **No**, the installer tells you what is missing. Without the runtime the game cannot start. Without GameInput, racing wheels do not work.
    - The game asks again when you start it. The two Microsoft installers stay in `<install folder>\Engine\Extras\Redist\en-us`; you can run them as administrator.
+
+## Update
+
+- From the game: **Update OSDS** in the menu, then **Update now** ([how it works](controls.md#new-versions)). This needs a copy installed with **Install for me only**, from 4.4 on. On 4.3 or older, update by hand once.
+- By hand: run the newest installer. It updates the version you have.
+- The zip: unzip the new one to a new folder.
+- An update needs room for the download and for the new files beside the old ones: about three times the size of the download (estimate).
+- The game starts a downloaded setup only when its size and SHA-256 are right and the release has the project's own signature for it. The key for that signature is not on GitHub. Without the signature, the menu only opens the release page.
+- This is not a Windows code signature: Windows or an antivirus can still warn about the setup. An installer that you download by hand is not checked by the game.
+- Known limit: when a Microsoft part is missing, the start program `OSDS.exe` (from Unreal Engine) asks to install it and does not check the file first. The installer does.
+- The download is in `%LOCALAPPDATA%\OSDS\Saved\Update`. The game deletes it after the update.
 
 ## Uninstall
 

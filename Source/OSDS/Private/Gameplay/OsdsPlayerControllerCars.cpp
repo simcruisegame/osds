@@ -51,7 +51,7 @@ void AOsdsPlayerController::OpenAddCar(const FString& Problem)
 	for (const FString& Id : OsdsCarImport::ImportedIds())
 	{
 		const FOsdsCarDefinition* Car = Instance ? Instance->FindCarDefinition(Id) : nullptr;
-		Items.Add(CarItem(OsdsTheme::EIcon::Car, Car ? Car->Name : Id, TEXT("Your car: drive it, turn it round or remove it")));
+		Items.Add(CarItem(OsdsTheme::EIcon::Car, Car ? Car->Name : Id, TEXT("Your car: drive it, turn it or remove it")));
 		Does.Emplace(EDo::Mine, Id);
 	}
 	Items.Add(CarItem(OsdsTheme::EIcon::Map, TEXT("Make a car with Meshy"), TEXT("Opens meshy.ai in your web browser. Describe a car, then download it as GLB")));
@@ -174,7 +174,7 @@ void AOsdsPlayerController::DriveAddedCar(const FString& CarId)
 		if (AOsdsPlayerCameraManager* Camera = Self->GetSimCamera()) Camera->SetView(EOsdsView::Chase);
 		const UOsdsGameInstance* Instance = Self->GetGameInstance<UOsdsGameInstance>();
 		const FOsdsCarDefinition* Car = Instance ? Instance->FindCarDefinition(CarId) : nullptr;
-		Self->ShowMessage(FString::Printf(TEXT("%s · back to front? Menu, Your car, Add your car, Turn it round"), Car ? *Car->Name : *CarId), 7.f);
+		Self->ShowMessage(FString::Printf(TEXT("%s · facing the wrong way? Menu, Your car, Add your car"), Car ? *Car->Name : *CarId), 7.f);
 		return false;
 	}), 0.1f);
 }
@@ -191,6 +191,7 @@ void AOsdsPlayerController::OpenAddedCar(const FString& CarId)
 		.Items({
 			CarItem(OsdsTheme::EIcon::Drive, TEXT("Drive it"), TEXT("Change to this car here")),
 			CarItem(OsdsTheme::EIcon::Route, TEXT("Turn it round"), TEXT("If it drives backwards: swap the front and the back")),
+			CarItem(OsdsTheme::EIcon::Route, TEXT("Stand it up"), TEXT("If it lies on its side or its roof: try the next way up")),
 			CarItem(OsdsTheme::EIcon::Back, TEXT("Remove it"), TEXT("Takes it out of the game. Your own file stays where it is")) })
 		.bPad(bUsingGamepad)
 		.OnChoose_Lambda([this, CarId](int32 Index)
@@ -203,11 +204,36 @@ void AOsdsPlayerController::OpenAddedCar(const FString& CarId)
 				OsdsCarAssets::Forget(CarId);
 				DriveAddedCar(CarId);
 			}
-			else if (Index == 2) OpenRemoveCar(CarId);
+			else if (Index == 2) StandCarUp(CarId);
+			else if (Index == 3) OpenRemoveCar(CarId);
 		})
 		.OnBack_Lambda([this]() { OpenAddCar(); });
 	ListPanel = List;
 	ShowOverlay(List, List);
+}
+
+void AOsdsPlayerController::StandCarUp(const FString& CarId)
+{
+	if (bAddingCar) return;
+	bAddingCar = true;
+	const TWeakPtr<SWidget> WeakBusy(ShowCarBusy(TEXT("Standing it up"), TEXT("Looking for another side with four wheels under it. A big model can take a minute.")));
+	const TWeakObjectPtr<AOsdsPlayerController> Weak(this);
+	Async(EAsyncExecution::Thread, [Weak, WeakBusy, CarId]()
+	{
+		FString Error;
+		const bool bOk = OsdsCarImport::StandUp(CarId, Error);
+		AsyncTask(ENamedThreads::GameThread, [Weak, WeakBusy, CarId, bOk, Error]()
+		{
+			if (bOk) OsdsCarAssets::Forget(CarId);
+			AOsdsPlayerController* Self = Weak.Get();
+			if (!Self) return;
+			Self->bAddingCar = false;
+			const bool bWatching = WeakBusy.IsValid() && Self->ListPanel == WeakBusy.Pin();
+			if (bOk && bWatching) { Self->DriveAddedCar(CarId); return; }
+			if (bWatching) Self->OpenAddedCar(CarId);
+			if (!bOk) Self->ShowMessage(TEXT("That didn't work: ") + Error, 4.f);
+		});
+	});
 }
 
 void AOsdsPlayerController::OpenRemoveCar(const FString& CarId)

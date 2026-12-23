@@ -17,12 +17,14 @@
 #include "World/OsdsBridges.h"
 #include "World/OsdsGrassField.h"
 #include "World/OsdsGuardRails.h"
+#include "World/OsdsPeople.h"
 #include "World/OsdsRegionalTerrain.h"
 #include "World/OsdsSignals.h"
 #include "World/OsdsTraffic.h"
 #include "World/OsdsTrees.h"
 #include "World/OsdsWorldTile.h"
 
+#include "World/OsdsHitch.h"
 #if WITH_EDITOR
 #include "Materials/MaterialExpressionAdd.h"
 #include "Materials/MaterialExpressionConstant.h"
@@ -158,6 +160,7 @@ void UOsdsWorldBuildView::Apply(int32 Layers)
 	Show(TSubclassOf<AOsdsGrassField>(), Has(EOsdsBuildLayer::SmallThings));
 	Show(TSubclassOf<AOsdsGuardRails>(), Has(EOsdsBuildLayer::SmallThings));
 	Show(TSubclassOf<AOsdsSignals>(), Has(EOsdsBuildLayer::SmallThings));
+	Show(TSubclassOf<AOsdsPeople>(), Has(EOsdsBuildLayer::Life));
 	Show(TSubclassOf<AOsdsTrafficCar>(), Has(EOsdsBuildLayer::Life));
 	if (const APlayerController* Player = World->GetFirstPlayerController())
 	{
@@ -167,6 +170,7 @@ void UOsdsWorldBuildView::Apply(int32 Layers)
 
 void UOsdsWorldBuildView::Tick(float DeltaTime)
 {
+	OSDS_HITCH_SCOPE("tick: build view");
 	Super::Tick(DeltaTime);
 	if (!FApp::CanEverRender()) return;
 	if (FilmStepS < 0.0)

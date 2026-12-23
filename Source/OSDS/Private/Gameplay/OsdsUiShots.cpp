@@ -15,6 +15,7 @@
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "Gameplay/OsdsPlayerController.h"
 #include "Gameplay/OsdsRouteSubsystem.h"
+#include "Gameplay/OsdsUpdateMenu.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/CommandLine.h"
 #include "Misc/CoreDelegates.h"
@@ -104,7 +105,7 @@ namespace
 			case 48: Shot(TEXT("8-turned-round.png")); Next(0.5); break;
 			case 49: PC->OpenAddCar(); Next(1.5); break;
 			case 50: for (int32 i = 0; i < MineRow; ++i) Key(EKeys::Down); Key(EKeys::Enter); Next(1.0); break;
-			case 51: Key(EKeys::Down); Key(EKeys::Down); Key(EKeys::Enter); Next(1.0); break;
+			case 51: for (int32 i = 0; i < 3; ++i) Key(EKeys::Down); Key(EKeys::Enter); Next(1.0); break;
 			case 52: Key(EKeys::Down); Shot(TEXT("9-remove.png")); Next(0.5); break;
 			case 53: Key(EKeys::Enter); Next(5.0); break;
 			case 54:
@@ -193,7 +194,18 @@ namespace
 			case 73: Shot(TEXT("controls-keyboard.png")); Next(1.0); break;
 			case 74: PC->OpenControlsCard(false); Next(2.5); break;
 			case 75: Shot(TEXT("controls-start-card.png")); Next(1.0); break;
-			case 76:
+			case 76: PC->OpenUpdate(); Next(2.5); break; // with -OsdsLatestVersion=9.9.9: the offer
+			case 77: Shot(TEXT("update.png")); Next(1.0); break;
+			case 78:
+#if !UE_BUILD_SHIPPING
+				// Acted out (OsdsUpdateFake.h): nothing is downloaded. In the shipped game no command line starts an update.
+				PC->ChooseUpdate(EOsdsUpdateRow::Update);
+#endif
+				Next(6.0);
+				break;
+			case 79: Shot(TEXT("update-download.png")); Next(20.0); break;
+			case 80: Shot(TEXT("update-install.png")); Next(1.0); break;
+			case 81:
 				PC->CloseOverlays();
 				UE_LOG(LogOsdsUiShots, Display, TEXT("UISHOTS DONE in %s"), *Dir);
 				FPlatformMisc::RequestExit(false);

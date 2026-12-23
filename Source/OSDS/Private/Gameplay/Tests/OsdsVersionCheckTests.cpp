@@ -26,7 +26,7 @@ bool FOsdsVersionNewerTest::RunTest(const FString&)
 	TestFalse(TEXT("no build version: nothing is shown"), FOsdsVersionCheck::IsNewer(TEXT("3.1.0"), TEXT("")));
 	TestFalse(TEXT("3..1 is no version"), FOsdsVersionCheck::IsNewer(TEXT("3..1"), TEXT("3.0.0")));
 	TestFalse(TEXT("a number too long to be a version is refused"), FOsdsVersionCheck::IsNewer(TEXT("99999999999.0"), TEXT("3.0.0")));
-	TestEqual(TEXT("the menu line"), FOsdsVersionCheck::MenuLine(TEXT("v3.1.0"), TEXT("3.0.0")), FString(TEXT("Version 3.1.0 is available (you have 3.0.0)")));
+	TestEqual(TEXT("the menu line"), FOsdsVersionCheck::MenuLine(TEXT("v3.1.0"), TEXT("3.0.0")), FString(TEXT("OSDS 3.1.0 is ready. You have 3.0.0.")));
 	TestTrue(TEXT("no line when up to date"), FOsdsVersionCheck::MenuLine(TEXT("3.0.0"), TEXT("3.0.0")).IsEmpty());
 	return true;
 }
@@ -36,6 +36,7 @@ bool FOsdsVersionParseLatestTest::RunTest(const FString&)
 {
 	TestEqual(TEXT("the tag of a release"), FOsdsVersionCheck::ParseLatest(TEXT("{\"tag_name\":\"v3.1.0\",\"draft\":false,\"prerelease\":false,\"name\":\"OSDS 3.1.0\"}")), FString(TEXT("3.1.0")));
 	TestTrue(TEXT("a pre-release is not offered"), FOsdsVersionCheck::ParseLatest(TEXT("{\"tag_name\":\"v3.1.0\",\"prerelease\":true}")).IsEmpty());
+	TestTrue(TEXT("a pre-release by its name is not offered either"), FOsdsVersionCheck::ParseLatest(TEXT("{\"tag_name\":\"v3.1.0-rc1\",\"prerelease\":false}")).IsEmpty());
 	TestTrue(TEXT("a draft is not offered"), FOsdsVersionCheck::ParseLatest(TEXT("{\"tag_name\":\"v3.1.0\",\"draft\":true}")).IsEmpty());
 	TestTrue(TEXT("an error answer has no version"), FOsdsVersionCheck::ParseLatest(TEXT("{\"message\":\"Not Found\"}")).IsEmpty());
 	TestTrue(TEXT("a tag that is no version"), FOsdsVersionCheck::ParseLatest(TEXT("{\"tag_name\":\"nightly\"}")).IsEmpty());
@@ -58,13 +59,25 @@ bool FOsdsVersionPageTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("a look-alike host"), FOsdsVersionCheck::IsReleasePage(TEXT("https://github.com.example.org/simcruisegame/osds/")));
 	TestFalse(TEXT("a user part before another host"), FOsdsVersionCheck::IsReleasePage(TEXT("https://github.com/simcruisegame/osds/@example.org/x")));
 	TestFalse(TEXT("a path that climbs out"), FOsdsVersionCheck::IsReleasePage(TEXT("https://github.com/simcruisegame/osds/../../someone/else")));
+	for (const TCHAR* Bad : {
+		TEXT("https://github.com/simcruisegame/osds/%2e%2e/%2e%2e/evil/repo/releases/download/v9/x.exe"), TEXT("https://github.com/simcruisegame/osds/releases/tag/.%2e/x"),
+		TEXT("https://github.com/simcruisegame/osds/releases/tag/v3.2.0/%2e%2e"), TEXT("https://github.com/simcruisegame/osds/releases/tag/v3.2.0?x=1"),
+		TEXT("https://github.com/simcruisegame/osds/releases/tag/v3.2.0#x"), TEXT("https://github.com/simcruisegame/osds/files/1/x.exe"),
+		TEXT("https://github.com/simcruisegame/osds/releases/download/v3.2.0/x.exe"), TEXT("https://github.com/simcruisegame/osds/releases/tag/v"),
+		TEXT("https://github.com/simcruisegame/osds/") })
+	{
+		TestFalse(FString::Printf(TEXT("not a release page: %s"), Bad), FOsdsVersionCheck::IsReleasePage(Bad));
+	}
 	TestFalse(TEXT("a second command after a space"), FOsdsVersionCheck::IsReleasePage(TEXT("https://github.com/simcruisegame/osds/ calc.exe")));
 	TestFalse(TEXT("a quote"), FOsdsVersionCheck::IsReleasePage(TEXT("https://github.com/simcruisegame/osds/\" & calc")));
 	TestFalse(TEXT("a file"), FOsdsVersionCheck::IsReleasePage(TEXT("file:///C:/Windows/System32/calc.exe")));
 	TestFalse(TEXT("empty"), FOsdsVersionCheck::IsReleasePage(TEXT("")));
 	TestEqual(TEXT("the page of an answer"), FOsdsVersionCheck::ParseReleasePage(TEXT("{\"tag_name\":\"v3.2.0\",\"html_url\":\"https://github.com/simcruisegame/osds/releases/tag/v3.2.0\"}")),
 		FString(TEXT("https://github.com/simcruisegame/osds/releases/tag/v3.2.0")));
-	TestTrue(TEXT("a page elsewhere in an answer is dropped"), FOsdsVersionCheck::ParseReleasePage(TEXT("{\"tag_name\":\"v3.2.0\",\"html_url\":\"https://example.org/get\"}")).IsEmpty());
+	TestEqual(TEXT("an address in an answer is never used"), FOsdsVersionCheck::ParseReleasePage(TEXT("{\"tag_name\":\"v3.2.0\",\"html_url\":\"https://github.com/simcruisegame/osds/%2e%2e/%2e%2e/evil/repo\"}")),
+		FString(TEXT("https://github.com/simcruisegame/osds/releases/tag/v3.2.0")));
+	TestTrue(TEXT("a tag of another form has no page"), FOsdsVersionCheck::ParseReleasePage(TEXT("{\"tag_name\":\"3.2.0\"}")).IsEmpty());
+	TestTrue(TEXT("a tag with more than numbers is no release"), FOsdsVersionCheck::ParseLatest(TEXT("{\"tag_name\":\"v3.2.0+/../x\"}")).IsEmpty());
 	return true;
 }
 
@@ -86,10 +99,12 @@ bool FOsdsVersionAnswerTest::RunTest(const FString& Parameters)
 	FOsdsVersionCheck::Answer(true, 200, Good, TEXT("3.2.0"), Line, Page);
 	TestTrue(TEXT("up to date: nothing"), Line.IsEmpty() && Page.IsEmpty());
 	FOsdsVersionCheck::Answer(true, 200, Good, TEXT("3.1.0"), Line, Page);
-	TestEqual(TEXT("a newer release: the line"), Line, FString(TEXT("Version 3.2.0 is available (you have 3.1.0)")));
+	TestEqual(TEXT("a newer release: the line"), Line, FString(TEXT("OSDS 3.2.0 is ready. You have 3.1.0.")));
 	TestEqual(TEXT("a newer release: its page"), Page, FString(TEXT("https://github.com/simcruisegame/osds/releases/tag/v3.2.0")));
 	FOsdsVersionCheck::Answer(true, 200, TEXT("{\"tag_name\":\"v3.2.0\",\"html_url\":\"https://example.org/get\"}"), TEXT("3.1.0"), Line, Page);
-	TestEqual(TEXT("a page elsewhere: the project's latest page in its place"), Page, FString(FOsdsVersionCheck::LatestPage()));
+	TestEqual(TEXT("a page elsewhere: the release's own page in its place"), Page, FString(TEXT("https://github.com/simcruisegame/osds/releases/tag/v3.2.0")));
+	FOsdsVersionCheck::Answer(true, 200, TEXT("{\"tag_name\":\"3.2.0\"}"), TEXT("3.1.0"), Line, Page);
+	TestEqual(TEXT("a tag of another form: the project's latest page"), Page, FString(FOsdsVersionCheck::LatestPage()));
 	TestTrue(TEXT("the time limit is about 5 s"), UOsdsVersionSubsystem::TimeLimitS <= 5.f);
 	return true;
 }

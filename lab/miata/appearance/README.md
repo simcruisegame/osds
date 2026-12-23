@@ -1,5 +1,7 @@
 # 1999 U.S. Miata Sports Package
 
+The pictures, raw files and scripts of this study that nothing uses any more are not in the repository now. They are [at the tag v4.3.0](https://github.com/simcruisegame/osds/tree/v4.3.0/lab/miata/appearance).
+
 The 1999 U.S. Mazda sales catalog, an original 1,300-mile Emerald Green Sports Package car, and the workshop manual informed the model-year layout. The separately licensed lamp photographs supply image detail. The bonnet, windscreen, roof, interior fabrics, rear spoiler and reflectors still differ visibly from the original. Each rendered pair holds the test camera and the road fixed.
 
 - [U.S. Mazda 1999 brochure, 9999-92-0105-99](https://importarchive.com/brochure/mazdamiata1999_02)

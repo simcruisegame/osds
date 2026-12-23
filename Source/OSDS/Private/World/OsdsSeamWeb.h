@@ -49,6 +49,12 @@ namespace OsdsSeamWeb
 	{
 		struct FTriangle { FVector3f A, B, C; };
 		TMultiMap<int32, FTriangle> Cells;
+		/**
+		 * A point on no face takes the height of the nearest one within this far (m). The corners are 32-bit numbers, up to
+		 * 0.03 mm off at 550 m, so some points on the very border of a cut cell lay on no face and got the ground from before
+		 * the cut. 0: as in 4.3.
+		 */
+		double NearM = 0.001;
 		bool Height(int32 Cell, FVector2d P, double& OutM) const;
 	};
 

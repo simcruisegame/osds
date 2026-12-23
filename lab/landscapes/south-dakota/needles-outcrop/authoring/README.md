@@ -1,5 +1,7 @@
 # Rebuild the Needles Highway granite solid
 
+The pictures, raw files and scripts of this study that nothing uses any more are not in the repository now. They are [at the tag v4.3.0](https://github.com/simcruisegame/osds/tree/v4.3.0/lab/landscapes/south-dakota/needles-outcrop/authoring).
+
 Requires Python with NumPy, SciPy and OpenCV, and a C++17 compiler. From this directory, with an empty output directory:
 
     python bake_granite.py ./out

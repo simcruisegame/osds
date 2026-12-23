@@ -25,10 +25,12 @@ licenses/lerc-NOTICE.txt -text
 *.res binary
 *.npz binary
 *.bin binary
+*.person binary
 *.br binary
 *.gz binary
 *.zip binary
 *.mp3 binary
+*.wav binary
 *.ttf binary
 *.wasm binary
 *.pck binary

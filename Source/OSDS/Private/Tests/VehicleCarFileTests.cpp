@@ -42,6 +42,13 @@ bool FOsdsCarFilePorsche992Test::RunTest(const FString& Parameters)
 	return RunCarFileTest(*this, TEXT("porsche992"), 1534.0, 2.45, 8, TEXT("rwd"));
 }
 
+// The Carbon Coupe (our own car on a published car's driving figures): 2,465 lb, 2,380 mm and six speeds (lab/cars/carboncoupe-research.md).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarFileCarbonCoupeTest, "OSDS.Vehicle.CarFile.carboncoupe", CarFileFlags)
+bool FOsdsCarFileCarbonCoupeTest::RunTest(const FString& Parameters)
+{
+	return RunCarFileTest(*this, TEXT("carboncoupe"), 1118.0, 2.38, 6, TEXT("rwd"));
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarFileAuditTTTest, "OSDS.Vehicle.CarFile.audittt", CarFileFlags)
 bool FOsdsCarFileAuditTTTest::RunTest(const FString& Parameters)
 {
@@ -70,6 +77,7 @@ bool FOsdsCarFileTargetsMeasuredTest::RunTest(const FString& Parameters)
 	}
 	Measured(TEXT("nb1999"), true);
 	Measured(TEXT("porsche992"), true);
+	Measured(TEXT("carboncoupe"), true);
 	return true;
 }
 

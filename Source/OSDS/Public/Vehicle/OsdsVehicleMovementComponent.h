@@ -95,6 +95,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "OSDS|Vehicle|Controls")
 	void ShiftDown();
 
+	/** An H shifter's lever (manual only): straight to this gear, -1 reverse, 0 neutral, 1.. */
+	void SelectGear(int32 Gear);
+
 	UFUNCTION(BlueprintCallable, Category = "OSDS|Vehicle|Controls")
 	void ToggleManual();
 
@@ -116,6 +119,8 @@ public:
 	 *  temperature (C; below -100 keeps the last), which the tyres and brakes cool toward. */
 	/** Tyres at their best temperature and discs working warm, now, instead of parked at the air's (benches). */
 	void StartWarm();
+	/** Puts this much fuel in the tank (kg, never over its start fuel) and returns the share it holds then; -1 for a car without fuel in its file. */
+	double AddFuel(double Kg);
 
 	void SetAir(double DensityKgPerM3, const FVector& WindMps, double TemperatureC = -1000.0);
 	/** The car is in (or ahead of) another car's wake: OsdsSlipstream::Share. Kept until set again; the default is clean air. */

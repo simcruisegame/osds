@@ -235,8 +235,8 @@ def add_car():
 
 
 def cars():
-    pick = ['nb2001_lowered', 'mini15s', 'porsche992', 'stockcar', 'nextgenstock', 'ovalcar', 'prototype', 'gt1', 'formulacar']
-    measured = {'mini15s', 'porsche992'}  # a road test stands behind all three numbers; see "sources" in the car files
+    pick = ['nb2001_lowered', 'mini15s', 'porsche992', 'carboncoupe', 'stockcar', 'nextgenstock', 'ovalcar', 'prototype', 'gt1', 'formulacar']
+    measured = {'mini15s', 'porsche992', 'carboncoupe'}  # a road test stands behind all three numbers; see "sources" in the car files
     names = {'nb2001_lowered': '2001 Miata (turbo)', 'mini15s': '2015 MINI Cooper S', 'porsche992': 'Porsche 911 Carrera S'}
     cols = [('target_0_60_s', '0-60 mph', 'seconds, shorter is quicker', 7, '{:g}'),
             ('target_70_0_ft', 'Stopping from 70 mph', 'feet, shorter is better', 180, '{:.0f}'),
@@ -247,13 +247,13 @@ def cars():
         b += T(216 + j * 204, 82, n, 17, INK, b=True) + T(216 + j * 204, 102, u, 14.5, SOFT)
     for i, c in enumerate(pick):
         d = load('cars', c + '.json')
-        y = 118 + i * 34 + (14 if i > 2 else 0)
+        y = 118 + i * 34 + (14 if i > 3 else 0)
         b += T(28, y + 17, names.get(c, d['name']), 16)
         for j, (k, _, _, top, fmt) in enumerate(cols):
             w = 140 * d[k] / top
             b += R(216 + j * 204, y + 3, w, 18, AMBER if c in measured else 'url(#est)', AMBER, 4, 1)
             b += T(216 + j * 204 + w + 8, y + 18, fmt.format(d[k]), 15.5)
-    y = 118 + 9 * 34 + 38
+    y = 118 + 10 * 34 + 38
     b += R(28, y - 13, 26, 16, AMBER, rx=4) + T(62, y, 'From a real road test', 15.5) + R(250, y - 13, 26, 16, 'url(#est)', AMBER, 4, 1) + T(284, y, 'Estimate: no road test found for this car', 15.5)
     save('cars-compare', y + 26, 'The numbers each car aims for', b)
 

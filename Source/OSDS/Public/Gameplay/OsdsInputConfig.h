@@ -74,6 +74,7 @@ public:
 	UPROPERTY() TObjectPtr<UInputAction> Recover;
 	UPROPERTY() TObjectPtr<UInputAction> ToggleSound;
 	UPROPERTY() TObjectPtr<UInputAction> ToggleLights;
+	UPROPERTY() TObjectPtr<UInputAction> CycleWipers;
 	UPROPERTY() TObjectPtr<UInputAction> CycleLens;
 	UPROPERTY() TObjectPtr<UInputAction> ToggleStats;
 	UPROPERTY() TObjectPtr<UInputAction> TogglePhysics;

@@ -2,6 +2,8 @@
 
 #include "Environment/OsdsEnvironment.h"
 #include "World/OsdsCellContext.h"
+#include "World/OsdsHitch.h"
+#include "World/OsdsWorldStreamer.h"
 #include "Engine/Texture2D.h"
 
 #include "Components/DirectionalLightComponent.h"
@@ -9,16 +11,24 @@
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/Level.h"
 #include "EngineUtils.h"
 #include "Environment/OsdsDaylightModel.h"
+#include "Environment/OsdsHaze.h"
 #include "Environment/OsdsSeatExposure.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "World/OsdsHitch.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsEnvironment, Log, All);
 
@@ -42,10 +52,10 @@ namespace
 	/** Angstrom exponent of the aerosol: marine about 0.5, continental 1.3. */
 	constexpr float AerosolAngstrom = 0.7f;
 
-	FLinearColor AerosolSpectralShape()
+	FLinearColor AerosolSpectralShape(float Angstrom = AerosolAngstrom)
 	{
 		// Relative extinction at the red, green and blue primaries (about 610, 550, 465 nm).
-		return FLinearColor(FMath::Pow(550.0f / 610.0f, AerosolAngstrom), 1.0f, FMath::Pow(550.0f / 465.0f, AerosolAngstrom));
+		return FLinearColor(FMath::Pow(550.0f / 610.0f, Angstrom), 1.0f, FMath::Pow(550.0f / 465.0f, Angstrom));
 	}
 
 	void ReaimLight(USceneComponent* Light, const FRotator& Want)
@@ -147,6 +157,7 @@ AOsdsEnvironment::AOsdsEnvironment()
 	Camera->bUnbound = true;
 	Camera->Priority = -1.0f; // a level or camera volume can still override the look
 
+	Zone = OsdsTimeOfDay::ZoneAt(LatitudeDeg, LongitudeDeg);
 	UtcTime = FDateTime::UtcNow();
 }
 
@@ -169,8 +180,9 @@ void AOsdsEnvironment::BeginPlay()
 	}
 	if (bFollowSystemClock)
 	{
-		UtcTime = FDateTime::UtcNow();
+		UtcTime = ReadClock();
 	}
+	HasDeckSky(); // makes the hidden rain sky now: made at the first rain it would stop the drive
 	ApplyAtmosphere();
 	ApplyClouds();
 	UpdateSky();
@@ -178,11 +190,12 @@ void AOsdsEnvironment::BeginPlay()
 
 void AOsdsEnvironment::Tick(float DeltaSeconds)
 {
+	OSDS_HITCH_SCOPE("tick: sky and light");
 	Super::Tick(DeltaSeconds);
 
 	if (bFollowSystemClock)
 	{
-		UtcTime = FDateTime::UtcNow();
+		UtcTime = ReadClock();
 	}
 	else if (TimeScale != 0.0f)
 	{
@@ -197,6 +210,7 @@ void AOsdsEnvironment::Tick(float DeltaSeconds)
 	SecondsAtPlace += DeltaSeconds;
 	RoadWetness = FOsdsWeather::StepRoadWetness(RoadWetness, Weather.bRaining, DeltaSeconds * FMath::Max(FMath::Abs(TimeScale), 1.0f));
 	UpdateRain(DeltaSeconds);
+	TickAir(DeltaSeconds);
 
 	// Sky time moves slowly; a fast clock (TimeScale) updates every frame so the sun glides.
 	SecondsSinceSkyUpdate += DeltaSeconds * FMath::Max(FMath::Abs(TimeScale), 1.0f);
@@ -209,11 +223,10 @@ void AOsdsEnvironment::Tick(float DeltaSeconds)
 
 namespace
 {
-	/** Today's time on a day in the middle of the world's month, so the sun stands as high as the season's. */
-	FDateTime SeasonDate(const FDateTime& NowUtc)
+	/** Over about 50 km apart. */
+	bool IsAnotherPlace(double LatA, double LonA, double LatB, double LonB)
 	{
-		const int32 Month = OsdsCellContext::CurrentMonth();
-		return Month == NowUtc.GetMonth() ? NowUtc : FDateTime(NowUtc.GetYear(), Month, 15) + NowUtc.GetTimeOfDay();
+		return FMath::Abs(LatA - LatB) > 0.5 || FMath::Abs(LonA - LonB) > 0.5;
 	}
 }
 
@@ -233,22 +246,25 @@ void AOsdsEnvironment::SoakIfArriving()
 
 void AOsdsEnvironment::SetPlace(double InLatitudeDeg, double InLongitudeDeg, double InElevationM)
 {
-	// Another place (over about 50 km away), another road: its water is not the last place's.
-	if (FMath::Abs(InLatitudeDeg - LatitudeDeg) > 0.5 || FMath::Abs(InLongitudeDeg - LongitudeDeg) > 0.5)
+	OSDS_HITCH_SCOPE("sky: another place");
+	// Another place, another road: its water is not the last place's.
+	if (IsAnotherPlace(InLatitudeDeg, InLongitudeDeg, LatitudeDeg, LongitudeDeg))
 	{
 		RoadWetness = 0.0f;
 		SecondsAtPlace = 0.0;
 		SoakIfArriving();
+		bLiveZone = false;
 	}
+	if (!bLiveZone) Zone = OsdsTimeOfDay::ZoneAt(InLatitudeDeg, InLongitudeDeg);
 	LatitudeDeg = FMath::Clamp(InLatitudeDeg, -90.0, 90.0);
 	LongitudeDeg = FMath::Wrap(InLongitudeDeg, -180.0, 180.0);
 	ElevationM = InElevationM;
 	ColourLook = OsdsColourLooks::At(LatitudeDeg, LongitudeDeg);
-	if (bDaylightStart)
-	{
-		UtcTime = MorningUtc(LongitudeDeg, SeasonDate(FDateTime::UtcNow()));
-		SimulatedSeconds = 0.0;
-	}
+	// A season chosen on the way counts from here, for the sun as for the trees.
+	ReadSeason();
+	if (bFromSettings) ReadSettings();
+	StartClock();
+	if (SecondsAtPlace < 60.0) SnapAir();
 	ApplyAtmosphere();
 	UpdateSky();
 }
@@ -260,29 +276,125 @@ FDateTime AOsdsEnvironment::MorningUtc(double LongitudeDeg, const FDateTime& Now
 	return LocalDate + FTimespan::FromHours(LocalSolarHour) - Offset;
 }
 
+FDateTime AOsdsEnvironment::ReadClock() const
+{
+	switch (TimeChoice)
+	{
+	case OsdsTimeOfDay::MyClock: return OsdsTimeOfDay::ToUtc(OsdsTimeOfDay::MyClockNow(ClockMonth), Zone);
+	case OsdsTimeOfDay::PlaceNow: return OsdsTimeOfDay::InSeason(FDateTime::UtcNow(), ClockMonth);
+	default: return FDateTime::UtcNow();
+	}
+}
+
+void AOsdsEnvironment::ReadSeason()
+{
+	// 0 for season Today, not the PC's month: against that, the last evening of a month (already the next month in UTC)
+	// went to the 15th.
+	ClockMonth = OsdsCellContext::ChosenMonth();
+	bSeasonRead = true;
+}
+
+void AOsdsEnvironment::ReadSettings()
+{
+	TimeChoice = OsdsTimeOfDay::IsMyClockOn() ? OsdsTimeOfDay::Get() : static_cast<int32>(INDEX_NONE);
+	bDaylightStart = TimeChoice == INDEX_NONE;
+}
+
+void AOsdsEnvironment::StartClock()
+{
+	if (!bSeasonRead) ReadSeason();
+	if (TimeChoice == INDEX_NONE)
+	{
+		if (!bDaylightStart) return; // a fixed time stays at a new place
+		bFollowSystemClock = false;
+		UtcTime = MorningUtc(LongitudeDeg, OsdsTimeOfDay::InSeason(FDateTime::UtcNow(), ClockMonth));
+		SimulatedSeconds = 0.0;
+		return;
+	}
+	bFollowSystemClock = TimeChoice == OsdsTimeOfDay::MyClock || TimeChoice == OsdsTimeOfDay::PlaceNow;
+	UtcTime = bFollowSystemClock ? ReadClock()
+		: OsdsTimeOfDay::StartUtc(TimeChoice, LatitudeDeg, LongitudeDeg, Zone, OsdsTimeOfDay::MyClockNow(ClockMonth));
+	SimulatedSeconds = 0.0;
+}
+
+void AOsdsEnvironment::SetTimeChoice(int32 Choice)
+{
+	TimeChoice = FMath::Clamp(Choice, 0, static_cast<int32>(OsdsTimeOfDay::Count) - 1);
+	bDaylightStart = false;
+	bFromSettings = false;
+	StartClock();
+	SnapAir(); // the clock jumped: the air of the new hour is there with it
+	UpdateSky();
+}
+
+void AOsdsEnvironment::StartFromSettings()
+{
+	bFromSettings = true;
+	ReadSettings();
+	StartClock();
+	SnapAir(); // the clock jumped: the air of the new hour is there with it
+	UpdateSky();
+}
+
+FDateTime AOsdsEnvironment::GetLocalTime() const
+{
+	// Not worked back from UTC: the hour a place skips in March would read an hour off.
+	if (bFollowSystemClock && TimeChoice == OsdsTimeOfDay::MyClock) return OsdsTimeOfDay::MyClockNow(ClockMonth);
+	return OsdsTimeOfDay::ToLocal(bFollowSystemClock ? ReadClock() : UtcTime, Zone);
+}
+
+void AOsdsEnvironment::SetLiveUtcOffset(int32 OffsetSeconds, const FDateTime& AtUtc, double AskedLat, double AskedLon)
+{
+	// A slow answer for the place before this one. After this place's own first answer there is none on the way any more,
+	// and a long drive may go on into the next zone.
+	if (!bLiveZone && IsAnotherPlace(AskedLat, AskedLon, LatitudeDeg, LongitudeDeg)) return;
+	const bool bSetHour = TimeChoice == OsdsTimeOfDay::Noon || TimeChoice >= OsdsTimeOfDay::FirstHour;
+	if (bLiveZone && (bSetHour || TimeChoice == OsdsTimeOfDay::MyClock)) return;
+	OsdsTimeOfDay::FZone Live = Zone;
+	Live.StandardSeconds = OffsetSeconds - (OsdsTimeOfDay::IsDaylightTime(AtUtc, Zone) ? 3600 : 0);
+	// More than an hour from the map's own zone cannot be right.
+	if (FMath::Abs(Live.StandardSeconds - OsdsTimeOfDay::ZoneAt(LatitudeDeg, LongitudeDeg).StandardSeconds) > 3600) return;
+	bLiveZone = true;
+	if (Live == Zone) return;
+	const int32 Shift = Zone.StandardSeconds - Live.StandardSeconds;
+	Zone = Live;
+	UE_LOG(LogOsdsEnvironment, Display, TEXT("The place's clock is UTC%+.1f h in standard time (from the live weather)."), Zone.StandardSeconds / 3600.0);
+	if (TimeChoice == OsdsTimeOfDay::MyClock) UtcTime = ReadClock();
+	else if (bSetHour) UtcTime += FTimespan::FromSeconds(static_cast<double>(Shift));
+	else return;
+	UpdateSky();
+}
+
 void AOsdsEnvironment::StartInDaylight()
 {
-	bFollowSystemClock = false;
+	TimeChoice = INDEX_NONE;
 	bDaylightStart = true;
-	UtcTime = MorningUtc(LongitudeDeg, SeasonDate(FDateTime::UtcNow()));
-	SimulatedSeconds = 0.0;
+	bFromSettings = false;
+	StartClock();
+	SnapAir(); // the clock jumped: the air of the new hour is there with it
 	UpdateSky();
 }
 
 void AOsdsEnvironment::SetUtcTime(const FDateTime& Utc)
 {
+	TimeChoice = INDEX_NONE;
+	bFromSettings = false;
 	bDaylightStart = false;
 	bFollowSystemClock = false;
 	UtcTime = Utc;
 	SimulatedSeconds = 0.0;
+	SnapAir(); // the clock jumped: the air of the new hour is there with it
 	UpdateSky();
 }
 
 void AOsdsEnvironment::FollowSystemClock()
 {
+	TimeChoice = INDEX_NONE;
+	bFromSettings = false;
 	bFollowSystemClock = true;
 	bDaylightStart = false;
 	UtcTime = FDateTime::UtcNow();
+	SnapAir(); // the clock jumped: the air of the new hour is there with it
 	UpdateSky();
 }
 
@@ -291,7 +403,13 @@ void AOsdsEnvironment::SetWeather(const FOsdsWeatherConditions& Conditions)
 	Weather = Conditions;
 	Weather.CloudCover = FMath::Clamp(Weather.CloudCover, 0.0f, 1.0f);
 	Weather.VisibilityM = FMath::Max(Weather.VisibilityM, 50.0f);
+	// -OsdsLiveWind=<m/s>, for look tests: this wind whatever the live weather says. Here, so that trees, grass, palms,
+	// water, mist, clouds and rain all have the same one.
+	static const float ForcedWindMs = [] { float V = -1.0f; FParse::Value(FCommandLine::Get(), TEXT("OsdsLiveWind="), V); return V; }();
+	if (ForcedWindMs >= 0.0f) FOsdsWeather::SetWind(Weather, ForcedWindMs);
 	SoakIfArriving();
+	// While the player arrives the sky is simply there; later it changes slowly (TickAir).
+	if (SecondsAtPlace < 60.0 || !FOsdsHaze::IsOn()) SnapAir();
 	ApplyAtmosphere();
 	ApplyClouds();
 	UpdateSky();
@@ -299,6 +417,7 @@ void AOsdsEnvironment::SetWeather(const FOsdsWeatherConditions& Conditions)
 
 void AOsdsEnvironment::ApplyAtmosphere()
 {
+	OSDS_HITCH_SCOPE("sky: air");
 	if (!Atmosphere)
 	{
 		return;
@@ -317,12 +436,24 @@ void AOsdsEnvironment::ApplyAtmosphere()
 		// for an exponential profile the surface extinction is the column over its scale height.
 		Aerosol = FOsdsDaylightModel::AerosolForOpticalDepth(Weather.AerosolOpticalDepth, AerosolScaleHeightKm);
 	}
+	double ScaleHeightKm = AerosolScaleHeightKm;
+	float Angstrom = AerosolAngstrom;
+	if (FOsdsHaze::IsOn())
+	{
+		const FOsdsHaze::FAir Air = FOsdsHaze::Air(FMath::Max(static_cast<double>(DrawnVisibilityKm), HazeFloorVisibilityKm), DrawnHumidity, DrawnOpticalDepth,
+			LatitudeDeg, LongitudeDeg, SunPosition.ApparentElevationDeg);
+		// Under a closed deck the atmosphere's haze would still be lit by the full sun above the clouds (its multiple
+		// scattering is not shadowed), the white of the rain skies: there the height fog draws it, in the deck's own light.
+		Aerosol = Air.SurfacePerKm * (1.0 - DeckShare);
+		ScaleHeightKm = Air.ScaleHeightKm;
+		Angstrom = static_cast<float>(Air.Angstrom);
+	}
 	const float Albedo = FMath::Clamp(AerosolSingleScatteringAlbedo, 0.5f, 1.0f);
-	Atmosphere->SetMieScattering(AerosolSpectralShape());
-	Atmosphere->SetMieAbsorption(AerosolSpectralShape());
+	Atmosphere->SetMieScattering(AerosolSpectralShape(Angstrom));
+	Atmosphere->SetMieAbsorption(AerosolSpectralShape(Angstrom));
 	Atmosphere->SetMieScatteringScale(static_cast<float>(Aerosol * Albedo));
 	Atmosphere->SetMieAbsorptionScale(static_cast<float>(Aerosol * (1.0f - Albedo)));
-	Atmosphere->SetMieExponentialDistribution(FMath::Max(AerosolScaleHeightKm, 0.1f));
+	Atmosphere->SetMieExponentialDistribution(FMath::Max(static_cast<float>(ScaleHeightKm), 0.1f));
 	// Continental and marine aerosols scatter strongly forward (asymmetry g about 0.7-0.8). The low
 	// end since 2026-12-06: at 0.76 a white glow filled a third of the sky round a low sun at Laguna
 	// Seca; at 0.6 it shrank to a halo (lab/look/loop1-light.md).
@@ -365,6 +496,57 @@ void AOsdsEnvironment::ApplyFog()
 	const double Glow = SkyGlowNits * Night;
 	const double GlowPerKm = Glow > 1.0e-5 ? 0.1 : 0.0;
 
+	if (FOsdsHaze::IsOn())
+	{
+		const double Drawn = FMath::Max(static_cast<double>(DrawnVisibilityKm), 0.05);
+		const double HazeKm = FMath::Max(Drawn, HazeFloorVisibilityKm);
+		const double Deck = DeckShare;
+		// First layer: under a closed deck all of the haze (the atmosphere's part is off there), else the city's glow. Rain
+		// and its haze fill the air up to the cloud; 500 m keeps the deck's shape in sight low over the road (estimate).
+		const FOsdsHaze::FAir Air = FOsdsHaze::Air(HazeKm, DrawnHumidity, DrawnOpticalDepth, LatitudeDeg, LongitudeDeg, SunPosition.ApparentElevationDeg);
+		const float HazeDensity = FOsdsHaze::FogDensity(Air.SurfacePerKm * Deck);
+		const float GlowDensity = static_cast<float>(GlowPerKm * (1.0 - Deck) / 100.0); // as the glow was tuned
+		const float First = HazeDensity + GlowDensity;
+		HeightFog->SetFogDensity(First);
+		HeightFog->SetFogHeightFalloff(First > 0.0f ? (HazeDensity * FOsdsHaze::FogFalloff(500.0) + GlowDensity * (10.0f / 1600.0f)) / First : FOsdsHaze::FogFalloff(500.0));
+
+		// Second layer: the fog a short view reports, or morning mist lying on the lowest ground around.
+		const double Fog = FMath::Max(FOsdsDaylightModel::ExtinctionPerKmForVisibility(Drawn) - FOsdsDaylightModel::ExtinctionPerKmForVisibility(HazeKm), 0.0);
+		const double Mist = FOsdsHaze::MistPerKm * DrawnMist;
+		const double MistShare = Mist > 0.0 ? Mist / (Mist + Fog) : 0.0;
+		FExponentialHeightFogData Second;
+		Second.FogDensity = FOsdsHaze::FogDensity(Fog + Mist);
+		Second.FogHeightFalloff = FOsdsHaze::FogFalloff(FMath::Lerp(GroundFogScaleHeightM, FOsdsHaze::MistHeightM, MistShare));
+		MistShareNow = MistShare;
+		Second.FogHeightOffset = static_cast<float>(MistShare * (ValleyCm - FogBaseCm));
+		HeightFog->SetSecondFogData(Second);
+
+		// The light in it: the deck's at the horizon, so the far scene melts into the sky behind it. The city lights a deck
+		// about ten times as bright overhead as a clear sky (Kyba et al. 2011, Berlin): 1.5 times the clear horizon's glow.
+		const double DeckNits = FOsdsHaze::OvercastLuminance(FOsdsDaylightModel::HorizontalIlluminanceLux(SunPosition.ApparentElevationDeg, DrawnCloudCover()) + 0.25 * NaturalGroundLuxFromMoon, 0.0);
+		HeightFog->SetFogInscatteringColor(FLinearColor(0.97f, 1.0f, 1.04f) * static_cast<float>(DeckNits * Deck)
+			+ FLinearColor(1.0f, 0.72f, 0.45f) * static_cast<float>(Glow * FMath::Lerp(1.0, 1.5, Deck)));
+
+		// Volumetric fog costs one to three milliseconds (estimate), so only where it shows: sun or moon through mist, and
+		// lamps at night in rain, fog or thick haze. By day under a deck there is nothing for it to shape. It draws this fog
+		// only, not the atmosphere's haze, so without a density of its own there is nothing to light. The switch over comes
+		// at a whole deck, where both draw nearly the same light (the deck's mean 0.39 of its zenith, its horizon 0.33).
+		const double OwnPerKm = Air.SurfacePerKm * Deck + Fog + Mist;
+		const bool bLamps = IsSkyDarkForLamps() && OwnPerKm > 0.05 && (DrawnRain > 0.0f || Drawn <= 12.0);
+		const bool bBeams = Fog + Mist > 0.05 && Deck < 0.97;
+		HeightFog->SetVolumetricFog(bLamps || bBeams);
+		HeightFog->SetVolumetricFogDistance(600.0f * 100.0f); // its slices where lamps and trees are; the plain fog goes on behind
+		HeightFog->SetVolumetricFogExtinctionScale(1.0f);
+		// The boost by eye, not measured (estimate); fog's own small drops need none.
+		FOsdsHaze::SetLampScatter(FMath::Lerp(1.0f, 5.0f, DrawnRain * (1.0f - static_cast<float>(FMath::Clamp(Fog, 0.0, 1.0)))));
+		ApplyDeck();
+		return;
+	}
+	HeightFog->SetSecondFogDensity(0.0f);
+	HeightFog->SetVolumetricFogDistance(3000.0f * 100.0f);
+	FOsdsHaze::SetLampScatter(1.0f);
+	ApplyDeck();
+
 	// Unreal stores fog density x1000 per unreal unit (cm): density = sigma[1/km] / 100.
 	HeightFog->SetFogDensity(static_cast<float>((FogPerKm + GlowPerKm) / 100.0));
 	HeightFog->SetFogHeightFalloff(static_cast<float>(10.0 / (FogPerKm > GlowPerKm ? GroundFogScaleHeightM : 1600.0)));
@@ -377,6 +559,7 @@ void AOsdsEnvironment::ApplyFog()
 
 void AOsdsEnvironment::ApplyClouds()
 {
+	OSDS_HITCH_SCOPE("sky: clouds");
 	if (!Clouds)
 	{
 		return;
@@ -386,8 +569,216 @@ void AOsdsEnvironment::ApplyClouds()
 	Clouds->SetLayerHeight(6.0f);
 	if (CloudMaterial)
 	{
-		CloudMaterial->SetScalarParameterValue(TEXT("Cloud_GlobalCoverage"), FOsdsWeather::CloudMaterialCoverage(Weather.CloudCover));
+		// As a closed deck comes up behind them the puffs stop at broken cover, then thin out: a solid volumetric deck is
+		// the flat white sky, and the dearest one to draw.
+		const float Puffs = FMath::Min(DrawnCloudCover(), FMath::Lerp(1.0f, 0.78f, FMath::Min(DeckShare * 4.0f, 1.0f)));
+		CloudMaterial->SetScalarParameterValue(TEXT("Cloud_GlobalCoverage"),
+			FMath::Lerp(FOsdsWeather::CloudMaterialCoverage(Puffs), -0.5f, FMath::SmoothStep(0.5f, 1.0f, DeckShare)));
 	}
+}
+
+bool AOsdsEnvironment::HasDeckSky()
+{
+	if (!FOsdsHaze::IsOn()) return false;
+	// Headless runs draw nothing; a game without the material or the sphere keeps the old sky.
+	if (FApp::CanEverRender()) MakeDeck();
+	return !FApp::CanEverRender() || DeckDome != nullptr;
+}
+
+double AOsdsEnvironment::WantMist() const
+{
+	return FOsdsHaze::MorningMist(DrawnHumidity, Weather.WindSpeedMs, DrawnCloudCover(), Weather.bRaining || Weather.bSnowing,
+		SunPosition.ApparentElevationDeg, SunPosition.AzimuthDeg);
+}
+
+float AOsdsEnvironment::DrawnCloudCover() const
+{
+	return FOsdsHaze::IsOn() ? DrawnCover : Weather.CloudCover;
+}
+
+double AOsdsEnvironment::Humidity() const
+{
+	return Weather.HumidityPct > 0.0f ? Weather.HumidityPct
+		: FOsdsHaze::UsualHumidityPct(LatitudeDeg, LongitudeDeg, SunPosition.ApparentElevationDeg);
+}
+
+void AOsdsEnvironment::SnapAir()
+{
+	// The usual humidity and the mist go by the sun of this place and hour, not of the last sky update.
+	SunPosition = FOsdsSolarPosition::Sun(LatitudeDeg, LongitudeDeg, UtcTime);
+	DrawnCover = Weather.CloudCover;
+	DrawnVisibilityKm = FMath::Max(Weather.VisibilityM / 1000.0f, 0.05f);
+	DeckShare = FOsdsHaze::IsClosedDeck(Weather) && HasDeckSky() ? 1.0f : 0.0f;
+	DrawnHumidity = static_cast<float>(Humidity());
+	DrawnOpticalDepth = FMath::Max(Weather.AerosolOpticalDepth, 0.0f);
+	DrawnRain = Weather.bRaining ? 1.0f : 0.0f;
+	DrawnMist = static_cast<float>(WantMist());
+	bAirWaits = true; // the atmosphere gets it too, at the next frame at the latest
+}
+
+void AOsdsEnvironment::SettleAir()
+{
+	SnapAir();
+	ApplyAtmosphere();
+	ApplyClouds();
+	UpdateSky();
+}
+
+bool AOsdsEnvironment::EaseAir(float DeltaSeconds)
+{
+	const float WantDeck = FOsdsHaze::IsClosedDeck(Weather) && HasDeckSky() ? 1.0f : 0.0f;
+	const float WantKm = FMath::Max(Weather.VisibilityM / 1000.0f, 0.05f);
+	const float WantDepth = FMath::Max(Weather.AerosolOpticalDepth, 0.0f);
+	const float WantHumidity = static_cast<float>(Humidity());
+	const float WantRain = Weather.bRaining ? 1.0f : 0.0f;
+	const float WantMistNow = static_cast<float>(WantMist());
+	if (DrawnCover == Weather.CloudCover && DrawnVisibilityKm == WantKm && DeckShare == WantDeck && DrawnRain == WantRain && FMath::Abs(DrawnMist - WantMistNow) < 0.01f
+		&& DrawnOpticalDepth == WantDepth && FMath::Abs(DrawnHumidity - WantHumidity) < 0.5f) return false;
+	const float Step = DeltaSeconds / 45.0f; // the whole way in 45 s (estimate; real fronts take minutes)
+	DrawnCover = FMath::FInterpConstantTo(DrawnCover, Weather.CloudCover, Step, 1.0f);
+	DeckShare = FMath::FInterpConstantTo(DeckShare, WantDeck, Step, 1.0f);
+	DrawnRain = FMath::FInterpConstantTo(DrawnRain, WantRain, Step, 1.0f);
+	DrawnMist = FMath::FInterpConstantTo(DrawnMist, WantMistNow, Step, 1.0f);
+	DrawnOpticalDepth = FMath::FInterpConstantTo(DrawnOpticalDepth, WantDepth, Step, 1.0f);
+	DrawnHumidity = FMath::FInterpConstantTo(DrawnHumidity, WantHumidity, Step, 100.0f);
+	// Even steps to the eye: the view shrinks by a share, not by metres. 0.05 to 40 km in 45 s.
+	const float LogNow = FMath::FInterpConstantTo(FMath::Loge(DrawnVisibilityKm), FMath::Loge(WantKm), Step, 6.7f);
+	DrawnVisibilityKm = FMath::IsNearlyEqual(LogNow, FMath::Loge(WantKm), 1.0e-4f) ? WantKm : FMath::Exp(LogNow);
+	return true;
+}
+
+void AOsdsEnvironment::ProbeValley(const FVector& Here, float DeltaSeconds)
+{
+	SecondsSinceProbe += DeltaSeconds;
+	if (SecondsSinceProbe < 0.25f) return;
+	SecondsSinceProbe = 0.0f;
+	// Under the viewer, then eight points at 300 m and eight at 800 m (estimate: a valley floor's reach).
+	constexpr int32 Points = 17;
+	FVector At = Here;
+	if (ValleyProbe > 0)
+	{
+		const double Angle = UE_DOUBLE_PI / 4.0 * (ValleyProbe - 1);
+		const double Reach = ValleyProbe <= 8 ? 30000.0 : 80000.0;
+		At += FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0) * Reach;
+	}
+	double Z = 0.0;
+	for (TActorIterator<AOsdsWorldStreamer> It(GetWorld()); It; ++It)
+	{
+		if (It->SurfaceHeightAt(At, Z)) ValleyNextCm = FMath::Min(ValleyNextCm, Z);
+		break;
+	}
+	if (++ValleyProbe < Points) return;
+	ValleyProbe = 0;
+	// Not deeper than 150 m below: mist down there is out of the way of this drive.
+	if (ValleyNextCm < TNumericLimits<double>::Max()) ValleyWantCm = FMath::Max(ValleyNextCm, Here.Z - 15000.0);
+	ValleyNextCm = TNumericLimits<double>::Max();
+}
+
+void AOsdsEnvironment::TickAir(float DeltaSeconds)
+{
+	const int32 Haze = FOsdsHaze::IsOn() ? 1 : 0;
+	const bool bSwitched = Haze != HazeWas;
+	if (bSwitched)
+	{
+		HazeWas = Haze;
+		SnapAir();
+		if (!Haze && HeightFog) HeightFog->SetRelativeLocation(FVector::ZeroVector);
+	}
+	const bool bChanged = Haze && EaseAir(DeltaSeconds);
+	bAirWaits |= bChanged || bSwitched;
+	SecondsSinceAir += DeltaSeconds;
+	// Twice a second while it changes (steps of about one percent), and once more at the end.
+	if (bAirWaits && (bSwitched || !bChanged || SecondsSinceAir >= 0.5f))
+	{
+		SecondsSinceAir = 0.0f;
+		bAirWaits = false;
+		ApplyAtmosphere();
+		ApplyClouds();
+		UpdateSky();
+	}
+	if (!Haze) return;
+
+	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+	const APlayerCameraManager* View = Controller && Controller->IsLocalController() ? Controller->PlayerCameraManager.Get() : nullptr;
+	if (!View) return;
+	const FVector Eye = View->GetCameraLocation();
+	// From the car, not the camera: the air must not follow a high camera up.
+	const APawn* Pawn = Controller->GetPawn();
+	const FVector Here = Pawn ? Pawn->GetActorLocation() : Eye;
+	if (!bAirHasGround)
+	{
+		// No ground read yet, or none to read here: the mist lies where the car stands.
+		bAirHasGround = true;
+		FogBaseCm = ValleyCm = ValleyWantCm = Here.Z;
+	}
+	ProbeValley(Here, DeltaSeconds);
+	// The weather's view is the view where the player is, on a pass as by the sea: the haze's base follows, slowly.
+	auto Follow = [DeltaSeconds](double& Now, double Want, double Seconds)
+	{
+		Now = FMath::Abs(Want - Now) > 50000.0 ? Want : Now + (Want - Now) * (1.0 - FMath::Exp(-DeltaSeconds / Seconds));
+	};
+	Follow(FogBaseCm, Here.Z, 15.0);
+	Follow(ValleyCm, ValleyWantCm, 8.0);
+	// Never over the car: 100 m under the mist's floor the fog would be thirty times as thick.
+	ValleyCm = FMath::Min(ValleyCm, Here.Z);
+	const float MistOffset = static_cast<float>(MistShareNow * (ValleyCm - FogBaseCm));
+	if (HeightFog && (FMath::Abs(HeightFog->GetRelativeLocation().Z - FogBaseCm) > 200.0
+		|| FMath::Abs(HeightFog->SecondFogData.FogHeightOffset - MistOffset) > 50.0f))
+	{
+		HeightFog->SetRelativeLocation(FVector(0.0, 0.0, FogBaseCm));
+		HeightFog->SetSecondFogHeightOffset(MistOffset); // mist stays on its ground
+	}
+	if (DeckDome && DeckDome->IsVisible())
+	{
+		if (FVector::DistSquared(DeckDome->GetComponentLocation(), Eye) > FMath::Square(100000.0)) DeckDome->SetWorldLocation(Eye);
+		// Clouds move with the wind aloft: about twice the wind at 10 m (estimate), at least 3 m/s.
+		const double Downwind = FMath::DegreesToRadians(Weather.WindFromDeg + NorthYawDeg + 180.0);
+		const double KmS = 0.001 * FMath::Clamp(2.0 * Weather.WindSpeedMs, 3.0, 40.0);
+		DeckDriftKm -= FVector2D(FMath::Sin(Downwind), -FMath::Cos(Downwind)) * (KmS * DeltaSeconds);
+		if (DeckMaterial) DeckMaterial->SetVectorParameterValue(TEXT("Drift"), FLinearColor(static_cast<float>(DeckDriftKm.X), static_cast<float>(DeckDriftKm.Y), 0.0f));
+	}
+}
+
+void AOsdsEnvironment::MakeDeck()
+{
+	if (DeckDome || IsTemplate()) return;
+	UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	UMaterialInterface* Material = OsdsOvercast::GetMaterial();
+	if (Sphere && Material)
+	{
+		DeckMaterial = UMaterialInstanceDynamic::Create(Material, this);
+		DeckDome = NewObject<UStaticMeshComponent>(this, TEXT("OvercastSky"));
+		DeckDome->SetStaticMesh(Sphere);
+		DeckDome->SetMaterial(0, DeckMaterial);
+		DeckDome->SetupAttachment(Root);
+		DeckDome->SetMobility(EComponentMobility::Movable);
+		DeckDome->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		DeckDome->SetCastShadow(false);
+		DeckDome->SetVisibleInRayTracing(false);
+		DeckDome->bAffectDistanceFieldLighting = false;
+		DeckDome->bAffectDynamicIndirectLighting = false;
+		DeckDome->SetCanEverAffectNavigation(false);
+		// 200 km out, behind all land the game draws (80 km): the material reads only the direction.
+		DeckDome->SetWorldScale3D(FVector(400000.0));
+		DeckDome->SetVisibility(false);
+		DeckDome->RegisterComponent();
+	}
+}
+
+void AOsdsEnvironment::ApplyDeck()
+{
+	const bool bDeck = DeckShare > 0.0f && FOsdsHaze::IsOn();
+	// The puffs are gone behind a whole deck; neither they nor their shadow map cost anything then.
+	if (Clouds) Clouds->SetVisibility(!(bDeck && DeckShare >= 1.0f));
+	if (!DeckDome) return;
+	DeckDome->SetVisibility(bDeck);
+	if (!bDeck || !DeckMaterial) return;
+	const double Lux = FOsdsDaylightModel::HorizontalIlluminanceLux(SunPosition.ApparentElevationDeg, DrawnCloudCover()) + 0.25 * NaturalGroundLuxFromMoon;
+	const double Night = FMath::SmoothStep(0.0, 1.0, FMath::Clamp((-4.0 - SunPosition.ApparentElevationDeg) / 8.0, 0.0, 1.0));
+	DeckMaterial->SetScalarParameterValue(TEXT("Zenith"), static_cast<float>(FOsdsHaze::OvercastLuminance(Lux, 90.0)));
+	DeckMaterial->SetScalarParameterValue(TEXT("Share"), FMath::SmoothStep(0.0f, 1.0f, DeckShare));
+	DeckMaterial->SetScalarParameterValue(TEXT("Scud"), DrawnRain);
+	DeckMaterial->SetVectorParameterValue(TEXT("Glow"), FLinearColor(1.0f, 0.72f, 0.45f) * static_cast<float>(1.5 * SkyGlowNits * Night));
 }
 
 void AOsdsEnvironment::SetLookParameter(FName Name, float Value)
@@ -436,12 +827,17 @@ void AOsdsEnvironment::SetLookParameter(FName Name, float Value)
 
 void AOsdsEnvironment::UpdateSky()
 {
+	// The sky light redraws itself on the graphics card (real-time capture): that part shows as the card's time, not here.
+	OSDS_HITCH_SCOPE("sky: sun, moon, fog and exposure");
 	SunPosition = FOsdsSolarPosition::Sun(LatitudeDeg, LongitudeDeg, UtcTime);
 	MoonPosition = FOsdsSolarPosition::Moon(LatitudeDeg, LongitudeDeg, UtcTime);
 	SunDirection = FOsdsSolarPosition::ToWorldDirection(SunPosition.AzimuthDeg, SunPosition.ApparentElevationDeg, NorthYawDeg);
 	MoonDirection = FOsdsSolarPosition::ToWorldDirection(MoonPosition.AzimuthDeg, MoonPosition.ApparentElevationDeg, NorthYawDeg);
 
 	const double MoonLux = FOsdsDaylightModel::MoonIlluminanceLux(MoonPosition.PhaseAngleDeg, MoonPosition.Distance);
+	// No beam comes through a closed deck: its sky gives all the light. A trace stays, so the light is not rebuilt (and
+	// the atmosphere keeps its sun).
+	const double Beam = FMath::Max(1.0 - DeckShare, 0.003);
 	const bool bSunUp = SunPosition.ApparentElevationDeg > -1.0;
 	const bool bMoonUp = MoonPosition.ApparentElevationDeg > -1.0;
 
@@ -451,32 +847,36 @@ void AOsdsEnvironment::UpdateSky()
 		// re-render, a hitch each sky update). The sun moves 0.25 degrees a minute, so it is re-aimed only once it
 		// is 0.1 degrees off (about every 25 s at normal speed); a fast clock or a time jump still moves it at once.
 		ReaimLight(Sun, LightRotationToward(SunDirection));
-		Sun->SetIntensity(static_cast<float>(FOsdsDaylightModel::ExtraterrestrialSunLux(SunPosition.Distance)));
+		Sun->SetIntensity(static_cast<float>(FOsdsDaylightModel::ExtraterrestrialSunLux(SunPosition.Distance) * Beam));
 		// Below the horizon the sun still lights the upper atmosphere (twilight), but casts no shadows.
-		Sun->SetCastShadows(bSunUp);
+		Sun->SetCastShadows(bSunUp && DeckShare < 0.97f);
 		Sun->SetVisibility(SunPosition.ApparentElevationDeg > -18.0);
 	}
 	if (MoonLight)
 	{
 		ReaimLight(MoonLight, LightRotationToward(MoonDirection));
-		MoonLight->SetIntensity(static_cast<float>(MoonLux));
+		MoonLight->SetIntensity(static_cast<float>(MoonLux * Beam));
 		// Only one directional light pays for virtual shadow maps: the moon once the sun has set.
-		MoonLight->SetCastShadows(!bSunUp && bMoonUp);
+		MoonLight->SetCastShadows(!bSunUp && bMoonUp && DeckShare < 0.97f);
 		MoonLight->SetVisibility(bMoonUp && SunPosition.ApparentElevationDeg < 10.0);
 	}
 
-	ApplyFog();
-
 	NaturalGroundLuxFromMoon = bMoonUp ? MoonLux * FMath::Max(FMath::Sin(FMath::DegreesToRadians(MoonPosition.ApparentElevationDeg)), 0.0) : 0.0;
+	ApplyFog();
 	// The daylight model adds this term to the sky's illuminance: moonlight and any artificial light.
-	ReferenceEV100 = static_cast<float>(FOsdsDaylightModel::ReferenceEV100(SunPosition.ApparentElevationDeg, Weather.CloudCover,
+	ReferenceEV100 = static_cast<float>(FOsdsDaylightModel::ReferenceEV100(SunPosition.ApparentElevationDeg, DrawnCloudCover(),
 		NaturalGroundLuxFromMoon + ArtificialLux));
 	ApplyExposure();
 }
 
+bool AOsdsEnvironment::IsSkyDarkForLamps() const
+{
+	return FOsdsDaylightModel::ReferenceEV100(SunPosition.ApparentElevationDeg, DrawnCloudCover(), NaturalGroundLuxFromMoon) < 6.0;
+}
+
 double AOsdsEnvironment::GetNaturalGroundIlluminanceLux() const
 {
-	return FOsdsDaylightModel::HorizontalIlluminanceLux(SunPosition.ApparentElevationDeg, Weather.CloudCover)
+	return FOsdsDaylightModel::HorizontalIlluminanceLux(SunPosition.ApparentElevationDeg, DrawnCloudCover())
 		+ NaturalGroundLuxFromMoon;
 }
 
@@ -489,7 +889,7 @@ void AOsdsEnvironment::SetArtificialIlluminanceLux(double Lux)
 		return;
 	}
 	ArtificialLux = Lux;
-	ReferenceEV100 = static_cast<float>(FOsdsDaylightModel::ReferenceEV100(SunPosition.ApparentElevationDeg, Weather.CloudCover,
+	ReferenceEV100 = static_cast<float>(FOsdsDaylightModel::ReferenceEV100(SunPosition.ApparentElevationDeg, DrawnCloudCover(),
 		NaturalGroundLuxFromMoon + ArtificialLux));
 	ApplyExposure();
 }
@@ -605,7 +1005,10 @@ void AOsdsEnvironment::ApplyCameraLook(float Day)
 	// Sun rays through palms and gaps: the light shaft bloom pass (one small screen-space pass).
 	if (Sun)
 	{
-		const float Rays = Cine * FMath::Clamp(CVarCineRays.GetValueOnGameThread(), 0.0f, 2.0f);
+		// osds.Look.Haze gives a low sun its rays through trees and gaps; the engine draws them only toward the sun. A closing
+		// deck dims them by itself (they are made from the bright sky); the switch goes with the sun's shadows, one rebuild.
+		const float HazeRays = FOsdsHaze::IsOn() ? FOsdsHaze::RayStrength(SunPosition.ApparentElevationDeg, DrawnHumidity, DeckShare < 0.97f ? 0.0 : 1.0) / 0.12f : 0.0f;
+		const float Rays = FMath::Max(Cine * FMath::Clamp(CVarCineRays.GetValueOnGameThread(), 0.0f, 2.0f), HazeRays);
 		const bool bRays = Rays > 0.0f;
 		if (bRays != static_cast<bool>(Sun->bEnableLightShaftBloom) || !FMath::IsNearlyEqual(Sun->BloomScale, 0.12f * Rays))
 		{
@@ -647,7 +1050,11 @@ void AOsdsEnvironment::ApplyExposure()
 	const float LowSun = Day0 * (1.f - FMath::SmoothStep(15.f, 40.f, static_cast<float>(SunPosition.ApparentElevationDeg)));
 	const float OutsideDay = FMath::Lerp(DaylightOpenStops, FMath::Min(DaylightOpenStops, LowSunOpenStops), LowSun);
 	const float NightOpen = bDriverView ? FMath::Min(ExposureOpenStops, DriverNightOpenStops) : ExposureOpenStops;
-	const float DayOpen = FMath::Lerp(NightOpen, FMath::Min(ExposureOpenStops, bDriverView ? DriverDaylightOpenStops : OutsideDay), Day0);
+	const float ByDay = FMath::Min(ExposureOpenStops, bDriverView ? DriverDaylightOpenStops : OutsideDay);
+	// Under a closed deck wet dark streets opened the camera until the sky burned out (250 of 255, Chicago and the
+	// Dragon, 2026-12-23). 0.7 stops, with the highlight contrast below, put the deck at about 180 of 255 at the horizon
+	// and 226 overhead by the film curve (worked out, not yet seen).
+	const float DayOpen = FMath::Lerp(NightOpen, FMath::Lerp(ByDay, FMath::Min(ByDay, 0.7f), DeckShare), Day0);
 	S.AutoExposureMinBrightness = Target - DayOpen;
 	S.bOverride_AutoExposureMaxBrightness = true;
 	// From the seat or hood in sunlight the dark car fills the lower frame and the meter opens up: the
@@ -702,7 +1109,7 @@ void AOsdsEnvironment::ApplyExposure()
 	// -5..+10 in the realism photographs, 2026-12-01).
 	S.bOverride_WhiteTemp = true;
 	S.WhiteTemp = WhiteBalanceK > 0.0f ? WhiteBalanceK
-		: static_cast<float>(FOsdsDaylightModel::CameraWhiteBalanceK(SunPosition.ApparentElevationDeg, Weather.CloudCover));
+		: static_cast<float>(FOsdsDaylightModel::CameraWhiteBalanceK(SunPosition.ApparentElevationDeg, DrawnCloudCover()));
 
 	// Local exposure: in sun it lifts shadows and holds highlights as a phone camera's HDR does
 	// (the ini's highlights 0.55; shadows 0.55 since 2026-12-01, was the ini's 0.7: the Ocean Drive
@@ -711,7 +1118,7 @@ void AOsdsEnvironment::ApplyExposure()
 	// overcast the scene's range is already small, and the same lift flattened it (2.1 owner
 	// screenshot, Miami Beach: flat, clay-like): ease both toward neutral as the cloud closes
 	// (lighting review 2026-11-17).
-	const float Overcast = FMath::SmoothStep(0.5f, 1.0f, Weather.CloudCover);
+	const float Overcast = FMath::SmoothStep(0.5f, 1.0f, DrawnCloudCover());
 	// Leaves pass 5 to 10 % of the daylight and scatter more between the crowns (visible leaf transmittance, USGS
 	// Spectral Library; the share here is an estimate). The crowns' cards block all of it, so a forest road's
 	// shade was black: let that much sky through.
@@ -726,7 +1133,7 @@ void AOsdsEnvironment::ApplyExposure()
 	S.LocalExposureShadowContrastScale = FMath::Lerp(ClearShadows, 0.95f, Overcast);
 	S.bOverride_LocalExposureHighlightContrastScale = true;
 	const float Highlights = FMath::Lerp(HighlightContrast, FMath::Min(HighlightContrast, LowSunHighlightContrast), LowSun);
-	S.LocalExposureHighlightContrastScale = FMath::Lerp(FMath::Clamp(Highlights, 0.3f, 1.0f), 0.9f, Overcast);
+	S.LocalExposureHighlightContrastScale = FMath::Lerp(FMath::Clamp(Highlights, 0.3f, 1.0f), FMath::Lerp(0.9f, 0.6f, DeckShare * Day), Overcast);
 
 	// Lens: no game-style flares or heavy vignette; a modern camera corrects most falloff.
 	S.bOverride_LensFlareIntensity = true;
@@ -772,7 +1179,7 @@ void AOsdsEnvironment::ApplyExposure()
 
 	static const IConsoleVariable* HardwareLumen = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Lumen.HardwareRayTracing"));
 	S.bOverride_bMegaLights = true;
-	S.bMegaLights = CVarNightMega.GetValueOnGameThread() != 0 && ReferenceEV100 < 6.0 && HardwareLumen && HardwareLumen->GetInt() != 0;
+	S.bMegaLights = CVarNightMega.GetValueOnGameThread() != 0 && IsSkyDarkForLamps() && HardwareLumen && HardwareLumen->GetInt() != 0;
 
 	ApplyCameraLook(Day);
 }
@@ -784,6 +1191,7 @@ void AOsdsEnvironment::TakeOverLevelLighting(const ULevel* OnlyLevel)
 	{
 		return;
 	}
+	OSDS_HITCH_SCOPE("sky: the level's own lights off");
 	TArray<AActor*> Candidates;
 	if (OnlyLevel)
 	{
@@ -834,11 +1242,13 @@ void AOsdsEnvironment::TakeOverLevelLighting(const ULevel* OnlyLevel)
 FString AOsdsEnvironment::Describe() const
 {
 	return FString::Printf(
-		TEXT("place %.5f,%.5f elev %.0f m | UTC %s | sun az %.2f el %.2f | moon az %.1f el %.1f lit %.0f%% | EV100 ref %.2f (band %.2f..%.2f) | cloud %.2f vis %.1f km rain %d wet %.2f"),
+		TEXT("place %.5f,%.5f elev %.0f m | UTC %s | sun az %.2f el %.2f | moon az %.1f el %.1f lit %.0f%% | EV100 ref %.2f (band %.2f..%.2f) | cloud %.2f vis %.1f km rain %d (%.1f mm/h) wet %.2f humidity %.0f%% wind %.1f m/s | drawn cloud %.2f vis %.1f km deck %.2f"),
 		LatitudeDeg, LongitudeDeg, ElevationM, *UtcTime.ToIso8601(),
 		SunPosition.AzimuthDeg, SunPosition.ApparentElevationDeg,
 		MoonPosition.AzimuthDeg, MoonPosition.ApparentElevationDeg, MoonPosition.IlluminatedFraction * 100.0,
 		ReferenceEV100, FOsdsDaylightModel::DisplayEV100(ReferenceEV100) - ExposureOpenStops, FOsdsDaylightModel::DisplayEV100(ReferenceEV100) + ExposureCloseStops,
-		Weather.CloudCover, Weather.VisibilityM / 1000.0f, Weather.bRaining ? 1 : 0, RoadWetness)
-		+ (ColourLook.IsNeutral() ? FString() : FString::Printf(TEXT(" | look %s sat %.2f contrast %.2f"), *ColourLook.Name, ColourLook.Saturation, ColourLook.Contrast));
+		Weather.CloudCover, Weather.VisibilityM / 1000.0f, Weather.bRaining ? 1 : 0, FOsdsWeather::RainRateMmPerH(Weather), RoadWetness, Humidity(), Weather.WindSpeedMs,
+		DrawnCloudCover(), DrawnVisibilityKm, DeckShare)
+		+ (ColourLook.IsNeutral() ? FString() : FString::Printf(TEXT(" | look %s sat %.2f contrast %.2f"), *ColourLook.Name, ColourLook.Saturation, ColourLook.Contrast))
+		+ (TimeChoice == INDEX_NONE ? FString() : FString::Printf(TEXT(" | %s, %s there"), *OsdsTimeOfDay::Name(TimeChoice), *GetLocalTime().ToString(TEXT("%Y-%m-%d %H:%M"))));
 }

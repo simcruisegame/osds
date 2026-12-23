@@ -46,6 +46,6 @@ namespace OsdsYardObjects
 	OSDS_API bool Parse(const FString& Json, FTable& Out, FString& OutWhy);
 	/** The shipped table, read once. Any thread. */
 	OSDS_API const FTable& Table();
-	/** The objects of one home: at most MostPerHome, one kind of seat at most, the same for the same seed and place. */
-	OSDS_API void Choose(const FTable& Table, const FOsdsFactSet& Place, uint32 HomeSeed, TArray<FPick>& Out);
+	/** The objects of one home: at most MostPerHome, one kind of seat at most, the same for the same seed and place. Skip: kinds that stand behind this home instead (OsdsLots); null: none. */
+	OSDS_API void Choose(const FTable& Table, const FOsdsFactSet& Place, uint32 HomeSeed, TArray<FPick>& Out, const TSet<FString>* Skip = nullptr);
 }

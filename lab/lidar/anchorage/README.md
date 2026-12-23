@@ -1,5 +1,7 @@
 # Two measured Anchorage office roofs
 
+The pictures, raw files and scripts of this study that nothing uses any more are not in the repository now. They are [at the tag v4.3.0](https://github.com/simcruisegame/osds/tree/v4.3.0/lab/lidar/anchorage).
+
 Search **601 West 5th Avenue, Anchorage, Alaska** and drive west from the corner of F Street. The nearest tower occupies parcel 00210574000. The neighboring white office slab on the north side of Fifth overlaps the municipal parcel recorded at 620 West 4th Avenue. A separate current KartaView camera at B Street is 264 m east of the first parcel.
 
 The game’s existing `LidarRoof.gd` matcher checks each complete footprint against the packaged roof file. A reloaded or enriched tile uses the same matcher. A changed footprint falls back to ordinary building geometry. The two heights and the upper mechanical areas are independent of the historical camera. No runtime provider requests or new gameplay code are needed.

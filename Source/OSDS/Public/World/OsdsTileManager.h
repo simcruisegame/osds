@@ -94,6 +94,17 @@ public:
 	void SetFocus(const FVector2d& FocusTileCoord, const FVector2d& PredictedTileCoord);
 	FIntPoint GetFocusTile() const { return FocusTile; }
 
+	/**
+	 * The road the car is on, from near the car the way it drives (tile coordinates), as far as it is built; empty when
+	 * it is on none. A straight line from the car leaves every bend: the tile round the corner then waited for the ring,
+	 * and the car met it before it was built. With a road, SetFocus() lays the route along it for as far as the straight
+	 * line would have reached; past the road's known end it goes on the way the road went last. Set before SetFocus();
+	 * Reset() forgets it.
+	 */
+	void SetRoad(TConstArrayView<FVector2d> RoadTileCoords) { Road.Reset(); Road.Append(RoadTileCoords.GetData(), RoadTileCoords.Num()); }
+	/** A failed tile on the route is asked for again after RetryDelaySeconds each time, never the doubled wait: the car is about to meet the hole. */
+	bool bRetryRouteSoon = false;
+
 	/** Next tiles to start (marked in flight), best first. */
 	TArray<FOsdsTileJobTicket> TakeRequests(double NowSeconds);
 
@@ -115,6 +126,8 @@ public:
 	int32 MaxResident() const { return FMath::Square(2 * (RingRadius + 1) + 1) + 6 * FMath::Max(MaxRouteReach - RingRadius, 0) + Held.Num(); }
 	/** Whether a tile is on the route now (the line from the car to where it will be). */
 	bool IsOnRoute(const FIntPoint& Tile) const { return Route.Contains(Tile); }
+	/** Within Margin (tiles) of the route line and of its reach: kept, so a far tile does not flicker as the heading wavers. */
+	bool IsNearRoute(const FIntPoint& Tile, double Margin) const;
 
 	/** Shift every tile key (not needed for rebasing: tiles keep absolute ids). */
 	const TSet<FIntPoint>& GetResident() const { return Resident; }
@@ -127,13 +140,17 @@ private:
 	FVector2d Focus = FVector2d::ZeroVector;
 	FVector2d Predicted = FVector2d::ZeroVector;
 	TSet<FIntPoint> Route;
+	TArray<FVector2d> Road;
+	/** Points along the road, close together, and how far along it (tiles) each route tile is first met. Empty: the straight line. */
+	TArray<FVector2d> RoadLine;
+	TMap<FIntPoint, double> RoadArrival;
+	bool LayRoadRoute(double LengthTiles, int32 Reach);
 	TSet<FIntPoint> Held;
-	/** Within Margin (tiles) of the route line and of its reach: kept, so a far tile does not flicker as the heading wavers. */
-	bool IsNearRoute(const FIntPoint& Tile, double Margin) const;
 	TSet<FIntPoint> Resident;
 	/** Resident tiles out of range now, the one that left first at the front. */
 	TArray<FIntPoint> Kept;
 	TMap<FIntPoint, uint64> InFlight;   // tile -> serial
 	TMap<FIntPoint, double> RetryAt;
+	TMap<FIntPoint, double> FailedAt;
 	TMap<FIntPoint, int32> Failures;   // tile -> failures in a row
 };
