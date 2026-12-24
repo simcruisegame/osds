@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/release-4.2.0/01-hero.jpg" alt="A green Miata on a bridge along the Big Sur coast in OSDS" width="900">
+  <img src="docs/images/release-4.2.0/01-hero.jpg" alt="A green roadster on a bridge along the Big Sur coast in OSDS" width="900">
 </p>
 
 ## What it is
@@ -75,9 +75,9 @@ Nobody built this America by hand. Your PC builds it from public maps while you 
 
 **And we check it against real road tests.**
 
-![Game against real road tests. 911 Carrera S: 0 to 60 in 3.1 seconds, real 3.0; 70 to 0 in 134 feet, real 136. MINI Cooper S: 6.7 seconds, real 6.6; 177 feet, real 172. 1999 Miata: 8.0 seconds, real 8.0; 173 feet, real 173. Cornering grip is within 0.01 g for all three.](docs/images/guide/car-test-sheet.svg)
+![Game against real road tests. Danke: 0 to 60 in 3.1 seconds, real 3.0; 70 to 0 in 134 feet, real 136. Biggie: 6.7 seconds, real 6.6; 177 feet, real 172. 1999 Roadster: 8.0 seconds, real 8.0; 173 feet, real 173. Cornering grip is within 0.01 g for all three.](docs/images/guide/car-test-sheet.svg)
 
-![Horsepower curves: stock car 670 hp at 8,500 rpm, 911 Carrera S 444 hp at 6,500, turbo Miata 299 hp at 6,500.](docs/images/guide/car-dyno.svg)
+![Horsepower curves: stock car 670 hp at 8,500 rpm, Danke 444 hp at 6,500, Green Bean 299 hp at 6,500.](docs/images/guide/car-dyno.svg)
 
 ## Start driving
 

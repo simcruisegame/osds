@@ -39,10 +39,10 @@
   [],
   []
  ],
- "_comment": "Mid-engine V8 sports car with an eight-speed dual-clutch gearbox. Reference: 2020 Chevrolet Corvette Stingray Z51 ; model: Sketchfab 2019 Chevrolet Corvette C8 Stingray by Haris3D (CC BY 4.0).",
+ "_comment": "Mid-engine V8 sports car with an eight-speed dual-clutch gearbox. Reference: a 2020 mid-engine V8 sports car; model: Sketchfab 2019 Chevrolet Corvette C8 Stingray by Haris3D (CC BY 4.0).",
  "id": "meridian_z",
- "name": "Corvette Stingray Z51 (C8)",
- "make": "Chevrolet",
+ "name": "Mid-Engine V8",
+ "make": "",
  "body": "coupe",
  "seats": 2,
  "mass_kg": 1654.0,
@@ -178,19 +178,19 @@
  "target_skidpad_g": 1.03,
  "axle_slip_stiffness": [0.92, 1.08],
  "sources": {
-  "tyre_stagger": "axle_slip_stiffness [0.92, 1.08]: Z51 tyres 245/35ZR19 front and 305/30ZR20 rear (Goodyear fitment); stiffness as width^0.73 (estimate, as the 911): front over rear 0.85.",
+  "tyre_stagger": "axle_slip_stiffness [0.92, 1.08]: tyres 245/35ZR19 front and 305/30ZR20 rear (factory fitment); stiffness as width^0.73 (estimate, as the rear-engine coupe): front over rear 0.85.",
    "tyre_temperature": "Max-performance summer tyres work hotter than street tyres: tyre_best_temp_c 80 C (estimate: track-day pyrometer readings of 80-90 C on such tyres in owners' forums; no maker figure published). Working window +/-15 C.",
-   "differential": "Chevrolet's 2020 Corvette owner's manual, Driving and Operating, lists the Z51 electronic rear clutch at 0 to 2250 Nm breakaway torque. The simulated pressure curve and timing are estimates. https://www.chevrolet.com/ownercenter/content/dam/gmownercenter/gmna/dynamic/manuals/2020/chevrolet/corvette/2020-chevrolet-corvette-owners-manual.pdf",
-   "parking_brake": "The C8 has an electric parking brake (a switch): at speed it brakes through the ABS/ESC unit, so it cannot do a handbrake turn.",
+   "differential": "The maker's 2020 owner's manual, Driving and Operating, lists the electronic rear clutch at 0 to 2250 Nm breakaway torque. The simulated pressure curve and timing are estimates. (page kept in the project notes)",
+   "parking_brake": "This car has an electric parking brake (a switch): at speed it brakes through the ABS/ESC unit, so it cannot do a handbrake turn.",
    "stability_control": "Standard GM StabiliTrak with Performance Traction Management (every US car from model year 2012 has ESC, FMVSS 126). The reference understeer gradient, 0.95 deg/g, is this car's own from the 80 km/h step-steer bench, as a maker calibrates the yaw-rate model to the car.",
-  "calibration": "Targets from one instrumented test, Motor Trend's 2020 Corvette Stingray Z51 (https://www.corvetteblogger.com/2019/10/15/motor-trend-2020-corvette-stingray-z51-runs-0-60-in-2-8-seconds-quarter-mile-in-11-1-123-2-mph/): 0-60 mph 2.8 s, quarter mile 11.1 s at 123.2 mph, 60-0 mph 97 ft. The bench stops from 70 mph: 97 ft x (70/60)^2 = 132 ft (derived, constant deceleration). Car and Driver measured 2.8 s and 1.03 g on the 300 ft skidpad (kept as the skidpad target) but stopped from 70 mph in 148-149 ft: two tests of the same car on different surfaces. The file was fitted to Car and Driver's long stop until 2026-12-12; that grip (longitudinal peak 1.05) cannot launch the car near 2.8 s, while Motor Trend's stop and launch are consistent with one tyre (peak 1.20). 3647 lb measured; 40/60 weight split (Chevrolet).",
-  "engine": "495 hp at 6450 rpm, 470 lb-ft at 5150 rpm with the Z51 exhaust (Chevrolet); curve shape estimated.",
-  "gearing": "TREMEC TR-9080 dual clutch: 2.91/1.76/1.22/0.88/0.65/0.51/0.40/0.33, reverse 2.63; Z51 final drive 5.17 (1.46 transfer gear x 3.55 ring and pinion; National Corvette Museum gear table, corvsport 2022 specifications).",
-  "tyre_pressure": "30 psi front and rear cold, the 2020 Corvette Stingray and Z51 door placard (tirepressure.com 2020 Chevrolet Corvette, secondary; owners on corvetteforum.com report the same placard). The grip was calibrated at it.",
+  "calibration": "Targets from one instrumented test, Motor Trend's 2020 car of this kind (page kept in the project notes): 0-60 mph 2.8 s, quarter mile 11.1 s at 123.2 mph, 60-0 mph 97 ft. The bench stops from 70 mph: 97 ft x (70/60)^2 = 132 ft (derived, constant deceleration). Car and Driver measured 2.8 s and 1.03 g on the 300 ft skidpad (kept as the skidpad target) but stopped from 70 mph in 148-149 ft: two tests of the same car on different surfaces. The file was fitted to Car and Driver's long stop until 2026-12-12; that grip (longitudinal peak 1.05) cannot launch the car near 2.8 s, while Motor Trend's stop and launch are consistent with one tyre (peak 1.20). 3647 lb measured; 40/60 weight split (the maker).",
+  "engine": "495 hp at 6450 rpm, 470 lb-ft at 5150 rpm with the exhaust (the maker); curve shape estimated.",
+  "gearing": "Eight-speed dual clutch: 2.91/1.76/1.22/0.88/0.65/0.51/0.40/0.33, reverse 2.63; final drive 5.17 (1.46 transfer gear x 3.55 ring and pinion; a car museum's gear table, an owners' site 2022 specifications).",
+  "tyre_pressure": "30 psi front and rear cold, the 2020 door placard (tirepressure.com 2020 entry, secondary; owners on an owners' site report the same placard). The grip was calibrated at it.",
   "tyres": "Staggered 245/35ZR19 front, 305/30ZR20 rear: the rear axle grips 10 % harder (axle_grip, estimate). Longitudinal peak 1.20 and sliding 0.96 (0.80 of peak) fitted to Motor Trend's 97 ft from 60 mph (2026-12-12; was 1.05 / 0.84 for Car and Driver's 148 ft from 70); lateral grip unchanged (skidpad 1.039 g). The model uses one rolling radius, the rear's.",
   "launch": "Automatic launch at 3000 rpm at full pedal (1800 + 1200 per unit of throttle; estimate, 580 Nm on this curve). The launch is tyre-limited with traction control on, so a higher speed only revs the engine longer before the clutch bites (4000 rpm: 3.61 s, 3000 rpm: 3.58 s on CarTrack).",
   "estimates": "Centre of gravity, inertia (scaled, 15 % less yaw for the mid engine), spring and bar rates (2.0/2.2 Hz), dampers, launch, brakes, tyre grip (calibrated).",
-  "launch_control": "Launch control holds about 3500 rpm on the 2020 Stingray (owners' reports on CorvetteForum and ACS Composite's guide; the service text names 3000 rpm as the minimum; unofficial). The bench times it as the magazines do: brake and full throttle held 2 s, the clock starting on the release."
+  "launch_control": "Launch control holds about 3500 rpm on the 2020 car (owners' reports on an owners' site and a tuner's guide; the service text names 3000 rpm as the minimum; unofficial). The bench times it as the magazines do: brake and full throttle held 2 s, the clock starting on the release."
  },
  "axle_grip": [
   1.0,
@@ -219,8 +219,8 @@
   "curb_mass_kg": 1603,
   "front_share": 0.394,
   "steering_ratio": 15.7,
-  "handling": "Mid-engine balance: 1.03 g on the skidpad (Car and Driver, Z51); a variable-ratio electric rack; stable on lift-off with stability control.",
-  "sources": "Turning circle 38.1 ft: Edmunds 2020 Corvette Stingray specifications. Curb 3,535 lb: Edmunds. Weight split 39.4/60.6: Corvette Story 2020 specifications. Steering 15.7:1 on centre, a Bosch/ZF variable-ratio rack (Chevrolet 2020 Corvette preliminary specifications); about 2.5 turns lock to lock (NZ road test, autocar.co.nz / autotrader.co.nz C8 reviews), so the rack quickens toward lock. Skidpad: Car and Driver long-term Z51."
+  "handling": "Mid-engine balance: 1.03 g on the skidpad (Car and Driver); a variable-ratio electric rack; stable on lift-off with stability control.",
+  "sources": "Turning circle 38.1 ft: Edmunds 2020 specifications. Curb 3,535 lb: Edmunds. Weight split 39.4/60.6: published 2020 specifications. Steering 15.7:1 on centre, a Bosch/ZF variable-ratio rack (the maker's 2020 preliminary specifications); about 2.5 turns lock to lock (NZ road test, autocar.co.nz / autotrader.co.nz reviews), so the rack quickens toward lock. Skidpad: Car and Driver long-term car."
  },
  "target_0_60_rollout": true
 }

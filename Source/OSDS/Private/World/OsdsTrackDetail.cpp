@@ -65,6 +65,7 @@ namespace
 	constexpr double PokeReachM = 3.0;       // another track's corner past the lap's edge pushes the wall out by this much at most (estimate)
 	constexpr double WallEaseSlope = 0.05;   // ... and it eases back by 1 in 20 (estimate)
 	constexpr double PitStubM = 15.0;        // a piece of pit wall shorter than this is a remnant, not a wall (estimate)
+	constexpr double WallLeastM = 8.0;       // less of the outside wall than this between two gates is a remnant, not a wall (estimate)
 	constexpr double LapJoinM = 3.0;         // a ribbon whose ends are this near is a whole lap (as FOsdsRoadNetwork's profile fit)
 
 	const FLinearColor White(0.62f, 0.62f, 0.60f, 1.f);       // OsdsTileBuilder's line white
@@ -336,6 +337,11 @@ TArray<OsdsTrackDetail::FSeamOverhang> OsdsTrackDetail::SeamOverhangs(const FOsd
 	return Out;
 }
 
+bool OsdsTrackDetail::WallFootStands(double PastTopM, bool bYields)
+{
+	return PastTopM >= (bYields ? -WallInYieldM : -WallInLapM);
+}
+
 OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& X)
 {
 	FCounts Out;
@@ -513,6 +519,8 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 			GateEnds.Add({ St.C, End == 0 ? -St.T : St.T, St.R, St.HalfW, St.HC });
 		}
 	}
+	// A piece of the lap itself in this tile (not only tracks that yield to it).
+	const bool bLapHere = Roads.Ribbons.ContainsByPredicate([](const FOsdsRibbon& O) { return O.bTrack && !O.bPit && !O.bYieldsToOval && O.St.Num() >= 2; });
 	int32 StartRibbon = INDEX_NONE, StartStation = INDEX_NONE;
 	double StartT = 0.0, StartDist = 1e9;
 
@@ -543,14 +551,35 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 			double Slope = 0.0, W = 0.0, Sign = 0.0;
 			return OsdsTracks::BankAt(Frame, O.St[k].C, O.St[k].R, O.St[k].HalfW, Slope, W, Sign) && W >= OnLoopWeight;
 		};
-		// Whether the outside wall between stations i and i + 1 is this ribbon's: both on the loop, and where two pieces of the
-		// loop lie on each other (a road course's first metres on the lap, a lap mapped twice) the lap's, or the first one's.
+		// Whether a wall at the outside edge of ribbon o between stations k and k + 1 stands at the lap's top edge, not on the lap
+		// (WallFootStands). SpareM: that much further out than it must.
+		auto FootStands = [&](int32 o, int32 k, double SpareM)
+		{
+			const FOsdsRibbon& O = Roads.Ribbons[o];
+			for (int32 e = k; e <= k + 1; ++e)
+			{
+				if (!O.St.IsValidIndex(e)) return false;
+				double Slope = 0.0, W = 0.0, Sign = 0.0;
+				if (!OsdsTracks::BankAt(Frame, O.St[e].C, O.St[e].R, O.St[e].HalfW, Slope, W, Sign)) return false;
+				if (!WallFootStands(PastTop(O.St[e].C + O.St[e].R * (Sign * O.St[e].HalfW)) - SpareM, bLapHere && O.bYieldsToOval)) return false;
+			}
+			return true;
+		};
+		// Whether the outside wall between stations i and i + 1 is this ribbon's: both on the loop, its foot at the lap's edge, and
+		// where two pieces of the loop lie on each other (a road course's first metres on the lap, a lap mapped twice) the lap's, or
+		// the first one's.
+		// OnLoopWeight holds to 7.6 m from the loop's line and the lap is 7.5 m wide each way (Newton, Iowa: 15 m): where another
+		// track leaves the lap on the inside, its middle was off the lap and still "on the loop" for one station of 2 m, and that
+		// station's wall and its one fence post stood in the middle of the racing surface (owner bug 2026-12-24).
 		auto OwnsWall = [&](int32 i)
 		{
 			if (!bOval || R.bPit || OnLoop[i] < OnLoopWeight || OnLoop[i + 1] < OnLoopWeight || Outside[i] == 0.0 || Outside[i] != Outside[i + 1]) return false;
+			if (!FootStands(r, i, 0.0)) return false;
 			FOsdsRoadHit Hit;
 			const double Z = 0.5 * (R.St[i].HC + R.St[i + 1].HC);
 			if (!Roads.FindCarriageway(0.5 * (R.St[i].C + R.St[i + 1].C), Hit, r, 0.0, MIN_int32, Z, OtherLevelM, OtherLevelM) || Hit.Ribbon < 0 || !LoopPiece(Hit.Ribbon, Hit.Station)) return true;
+			// The other one must build it, with 0.5 m to spare: two walls for a station are better than a hole.
+			if (!FootStands(Hit.Ribbon, Hit.Station, 0.5)) return true;
 			const bool bOtherYields = Roads.Ribbons[Hit.Ribbon].bYieldsToOval;
 			return bOtherYields == R.bYieldsToOval ? r < Hit.Ribbon : bOtherYields;
 		};
@@ -619,7 +648,7 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 				if (E.Ribbon == r || !E.Covers(P, 0.0, Lateral) || (bOutsideWall && LoopPiece(E.Ribbon, E.Station))) continue;
 				if (FMath::Abs(Roads.Ribbons[E.Ribbon].CarriagewayHeight(E.Station, Lateral) - Z) <= OtherLevelM) return true;
 			}
-			return false;
+			return !bOutsideWall && Roads.OnRacingNextDoor(P);
 		};
 
 		// The oval's outside wall: SAFER barrier, concrete wall and catch fence, where the station is on the loop.
@@ -762,6 +791,9 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 			double NextPostS = Segs.Num() > 0 ? FMath::CeilToDouble(Segs[0].A.S / FenceSpacingM) * FenceSpacingM : 0.0;
 			// The wall as built, for the posts of a whole stretch.
 			TArray<FWallSeg> Line;
+			// Every stretch first, then the walls: a remnant is only known once its neighbours are.
+			struct FWallSpan { const FWallSeg* Seg = nullptr; FVector2d Span = FVector2d::ZeroVector; };
+			TArray<FWallSpan> Stretches;
 			for (const FWallSeg& Seg : Segs)
 			{
 				const double Sign = Seg.Sign;
@@ -818,91 +850,117 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 					}
 					return false;
 				};
-				TArray<FVector2d> Spans;
-				for (const FVector2d& Part : Parts) Spans.Append(ClearSpans(Part.X, Part.Y, SegM, Blocked));
-				for (const FVector2d& Span : Spans)
+				for (const FVector2d& Part : Parts) for (const FVector2d& Span : ClearSpans(Part.X, Part.Y, SegM, Blocked)) Stretches.Add({ &Seg, Span });
+			}
+			TArray<bool> Keep;
+			Keep.Init(true, Stretches.Num());
+			if (bByLap)
+			{
+				// A remnant between two gates goes, with its post: a car can pass on both sides of it already. One that ends anywhere
+				// else (the ribbon's end, where the next ribbon or tile goes on) stays, so the wall gets no new hole.
+				TArray<TPair<FVector2d, FVector2d>> Pieces;
+				TArray<FVector2d> AtGate;
+				// The next piece of the same line, where nothing of it stands from the shared station on: a gate begins just there.
+				auto ShutFrom = [&](const FWallSeg* Q, double T, const FVector2d& Shared)
 				{
-					const FWallEnd Ends[2] = { Lerp(Seg.A, Seg.B, Span.X), Lerp(Seg.A, Seg.B, Span.Y) };
-					const double Edge[2] = { Ends[0].Edge, Ends[1].Edge };
-					FVector Foot[2], Barrier[2], WallIn[2], WallOut[2];
-					for (int32 e = 0; e < 2; ++e)
+					if (Q < Segs.GetData() || Q >= Segs.GetData() + Segs.Num() || !(T == 0.0 ? Q->A.C : Q->B.C).Equals(Shared, 0.01)) return false;
+					return !Stretches.ContainsByPredicate([&](const FWallSpan& O) { return O.Seg == Q && FMath::Abs((T == 0.0 ? O.Span.X : O.Span.Y) - T) < 1e-6; });
+				};
+				for (const FWallSpan& W : Stretches)
+				{
+					const FWallEnd A = Lerp(W.Seg->A, W.Seg->B, W.Span.X), B = Lerp(W.Seg->A, W.Seg->B, W.Span.Y);
+					Pieces.Emplace(A.C + A.R * (W.Seg->Sign * (A.HalfW + WallMid)), B.C + B.R * (W.Seg->Sign * (B.HalfW + WallMid)));
+					if (W.Span.X > 1e-6 || ShutFrom(W.Seg - 1, 1.0, W.Seg->A.C)) AtGate.Add(Pieces.Last().Key);
+					if (W.Span.Y < 1.0 - 1e-6 || ShutFrom(W.Seg + 1, 0.0, W.Seg->B.C)) AtGate.Add(Pieces.Last().Value);
+				}
+				Keep = KeepLongRuns(Pieces, WallLeastM, [&](const FVector2d& P) { return !AtGate.Contains(P); });
+			}
+			for (int32 w = 0; w < Stretches.Num(); ++w)
+			{
+				if (!Keep[w]) continue;
+				const FWallSeg& Seg = *Stretches[w].Seg;
+				const double Sign = Seg.Sign;
+				const FVector2d Span = Stretches[w].Span;
+				const FWallEnd Ends[2] = { Lerp(Seg.A, Seg.B, Span.X), Lerp(Seg.A, Seg.B, Span.Y) };
+				const double Edge[2] = { Ends[0].Edge, Ends[1].Edge };
+				FVector Foot[2], Barrier[2], WallIn[2], WallOut[2];
+				for (int32 e = 0; e < 2; ++e)
+				{
+					const FWallEnd& St = Ends[e];
+					Foot[e] = Cm(St.C + St.R * (Sign * St.Paved), Edge[e] - 0.05);
+					Barrier[e] = Cm(St.C + St.R * (Sign * (St.HalfW + 0.05)), Edge[e] - 0.3);
+					WallIn[e] = Cm(St.C + St.R * (Sign * (St.HalfW + SaferDepthM)), Edge[e] - 0.3);
+					WallOut[e] = Cm(St.C + St.R * (Sign * (St.HalfW + SaferDepthM + WallDepthM)), Edge[e] - 3.0);
+				}
+				const FVector2d Rn = Ends[0].R * Sign;
+				const FVector Toward(-Rn.X, -Rn.Y, 0.0); // the wall's track face looks back at the track
+				const FVector Away(Rn.X, Rn.Y, 0.0);
+				const FVector Up = FVector::UpVector;
+				auto Z = [](FVector P, double Zm) { P.Z = Zm * 100.0; return P; };
+				// The SAFER barrier: a face of steel tubes 1.05 m tall just off the paved edge, and its top.
+				Face(Concrete, Barrier[0], Barrier[1], Z(Barrier[1], Edge[1] + SaferTopM), Z(Barrier[0], Edge[0] + SaferTopM), Toward);
+				Face(Concrete, Z(Barrier[0], Edge[0] + SaferTopM), Z(Barrier[1], Edge[1] + SaferTopM), Z(WallIn[1], Edge[1] + SaferTopM), Z(WallIn[0], Edge[0] + SaferTopM), Up);
+				// The concrete wall behind it: its face above the barrier, its top and its back.
+				Face(Concrete, Z(WallIn[0], Edge[0] + SaferTopM), Z(WallIn[1], Edge[1] + SaferTopM), Z(WallIn[1], Edge[1] + WallTopM), Z(WallIn[0], Edge[0] + WallTopM), Toward);
+				const FVector OutTop0 = Z(WallOut[0], Edge[0] + WallTopM), OutTop1 = Z(WallOut[1], Edge[1] + WallTopM);
+				Face(Concrete, Z(WallIn[0], Edge[0] + WallTopM), Z(WallIn[1], Edge[1] + WallTopM), OutTop1, OutTop0, Up);
+				Face(Concrete, WallOut[1], WallOut[0], OutTop0, OutTop1, Away);
+				// The strip between the paved edge and the barrier's foot.
+				Face(Concrete, Foot[0], Foot[1], Barrier[1] + FVector(0, 0, 25.0), Barrier[0] + FVector(0, 0, 25.0), Up);
+				++Out.WallSegments;
+				// At a gate the wall's end is closed.
+				for (int32 e = 0; e < 2 && bByLap; ++e)
+				{
+					if (e == 0 ? Span.X <= 1e-6 : Span.Y >= 1.0 - 1e-6) continue;
+					const FVector Onward = (WallIn[1] - WallIn[0]).GetSafeNormal2D() * (e == 0 ? -1.0 : 1.0);
+					Face(Concrete, Barrier[e], WallOut[e], Z(WallOut[e], Edge[e] + WallTopM), Z(Barrier[e], Edge[e] + SaferTopM), Onward);
+				}
+				Line.Add({ Ends[0], Ends[1], Sign });
+				// The catch fence: posts on the wall top, cables between them (drawn per segment).
+				for (; !bByLap && NextPostS <= Ends[1].S; NextPostS += FenceSpacingM)
+				{
+					if (NextPostS < Ends[0].S) continue;
+					const double T = (NextPostS - Ends[0].S) / FMath::Max(Ends[1].S - Ends[0].S, 1e-6);
+					const FWallEnd At = Lerp(Ends[0], Ends[1], T);
+					Post(Props, Cm(At.C + At.R * (Sign * (At.HalfW + WallMid)), At.Edge + WallTopM), PostHalfM, FenceTopM - WallTopM);
+					++Out.FencePosts;
+				}
+				if (CVarFenceMesh.GetValueOnAnyThread() != 0)
+				{
+					auto On = [&](double T)
 					{
-						const FWallEnd& St = Ends[e];
-						Foot[e] = Cm(St.C + St.R * (Sign * St.Paved), Edge[e] - 0.05);
-						Barrier[e] = Cm(St.C + St.R * (Sign * (St.HalfW + 0.05)), Edge[e] - 0.3);
-						WallIn[e] = Cm(St.C + St.R * (Sign * (St.HalfW + SaferDepthM)), Edge[e] - 0.3);
-						WallOut[e] = Cm(St.C + St.R * (Sign * (St.HalfW + SaferDepthM + WallDepthM)), Edge[e] - 3.0);
-					}
-					const FVector2d Rn = Ends[0].R * Sign;
-					const FVector Toward(-Rn.X, -Rn.Y, 0.0); // the wall's track face looks back at the track
-					const FVector Away(Rn.X, Rn.Y, 0.0);
-					const FVector Up = FVector::UpVector;
-					auto Z = [](FVector P, double Zm) { P.Z = Zm * 100.0; return P; };
-					// The SAFER barrier: a face of steel tubes 1.05 m tall just off the paved edge, and its top.
-					Face(Concrete, Barrier[0], Barrier[1], Z(Barrier[1], Edge[1] + SaferTopM), Z(Barrier[0], Edge[0] + SaferTopM), Toward);
-					Face(Concrete, Z(Barrier[0], Edge[0] + SaferTopM), Z(Barrier[1], Edge[1] + SaferTopM), Z(WallIn[1], Edge[1] + SaferTopM), Z(WallIn[0], Edge[0] + SaferTopM), Up);
-					// The concrete wall behind it: its face above the barrier, its top and its back.
-					Face(Concrete, Z(WallIn[0], Edge[0] + SaferTopM), Z(WallIn[1], Edge[1] + SaferTopM), Z(WallIn[1], Edge[1] + WallTopM), Z(WallIn[0], Edge[0] + WallTopM), Toward);
-					const FVector OutTop0 = Z(WallOut[0], Edge[0] + WallTopM), OutTop1 = Z(WallOut[1], Edge[1] + WallTopM);
-					Face(Concrete, Z(WallIn[0], Edge[0] + WallTopM), Z(WallIn[1], Edge[1] + WallTopM), OutTop1, OutTop0, Up);
-					Face(Concrete, WallOut[1], WallOut[0], OutTop0, OutTop1, Away);
-					// The strip between the paved edge and the barrier's foot.
-					Face(Concrete, Foot[0], Foot[1], Barrier[1] + FVector(0, 0, 25.0), Barrier[0] + FVector(0, 0, 25.0), Up);
-					++Out.WallSegments;
-					// At a gate the wall's end is closed.
-					for (int32 e = 0; e < 2 && bByLap; ++e)
-					{
-						if (e == 0 ? Span.X <= 1e-6 : Span.Y >= 1.0 - 1e-6) continue;
-						const FVector Onward = (WallIn[1] - WallIn[0]).GetSafeNormal2D() * (e == 0 ? -1.0 : 1.0);
-						Face(Concrete, Barrier[e], WallOut[e], Z(WallOut[e], Edge[e] + WallTopM), Z(Barrier[e], Edge[e] + SaferTopM), Onward);
-					}
-					Line.Add({ Ends[0], Ends[1], Sign });
-					// The catch fence: posts on the wall top, cables between them (drawn per segment).
-					for (; !bByLap && NextPostS <= Ends[1].S; NextPostS += FenceSpacingM)
-					{
-						if (NextPostS < Ends[0].S) continue;
-						const double T = (NextPostS - Ends[0].S) / FMath::Max(Ends[1].S - Ends[0].S, 1e-6);
 						const FWallEnd At = Lerp(Ends[0], Ends[1], T);
-						Post(Props, Cm(At.C + At.R * (Sign * (At.HalfW + WallMid)), At.Edge + WallTopM), PostHalfM, FenceTopM - WallTopM);
-						++Out.FencePosts;
-					}
-					if (CVarFenceMesh.GetValueOnAnyThread() != 0)
+						const FVector2d P = At.C + At.R * (Sign * (At.HalfW + WallMid));
+						return FVector3d(P.X, P.Y, At.Edge + WallTopM);
+					};
+					const double Long = FVector3d::Dist(On(0.0), On(1.0));
+					const int32 Panels = FMath::Max(1, FMath::RoundToInt(Long / OsdsVenueMeshes::FencePanelM));
+					for (int32 p = 0; p < Panels && Long > 0.3; ++p)
 					{
-						auto On = [&](double T)
-						{
-							const FWallEnd At = Lerp(Ends[0], Ends[1], T);
-							const FVector2d P = At.C + At.R * (Sign * (At.HalfW + WallMid));
-							return FVector3d(P.X, P.Y, At.Edge + WallTopM);
-						};
-						const double Long = FVector3d::Dist(On(0.0), On(1.0));
-						const int32 Panels = FMath::Max(1, FMath::RoundToInt(Long / OsdsVenueMeshes::FencePanelM));
-						for (int32 p = 0; p < Panels && Long > 0.3; ++p)
-						{
-							const FVector3d A = On(static_cast<double>(p) / Panels), C = On((p + 1.0) / Panels), D = C - A;
-							FOsdsVenueInstance I;
-							I.Kind = EOsdsVenueMesh::CatchFence;
-							I.LocationCm = FVector(0.5 * (A + C) * 100.0);
-							I.YawDeg = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X)));
-							I.PitchDeg = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(D.Z, D.Size2D())));
-							I.Scale = FVector3f(static_cast<float>(D.Size() / OsdsVenueMeshes::FencePanelM), 1.f, 1.f);
-							X.B.VenueInstances.Add(I);
-						}
+						const FVector3d A = On(static_cast<double>(p) / Panels), C = On((p + 1.0) / Panels), D = C - A;
+						FOsdsVenueInstance I;
+						I.Kind = EOsdsVenueMesh::CatchFence;
+						I.LocationCm = FVector(0.5 * (A + C) * 100.0);
+						I.YawDeg = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X)));
+						I.PitchDeg = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(D.Z, D.Size2D())));
+						I.Scale = FVector3f(static_cast<float>(D.Size() / OsdsVenueMeshes::FencePanelM), 1.f, 1.f);
+						X.B.VenueInstances.Add(I);
 					}
-					for (const double H : { 0.6, 1.9, 3.2, 4.5, FenceTopM - WallTopM - 0.05 })
+				}
+				for (const double H : { 0.6, 1.9, 3.2, 4.5, FenceTopM - WallTopM - 0.05 })
+				{
+					const double Lw = WallMid - 0.04;
+					FVector P[2];
+					for (int32 e = 0; e < 2; ++e) P[e] = Cm(Ends[e].C + Ends[e].R * (Sign * (Ends[e].HalfW + Lw)), Edge[e] + WallTopM + H);
+					const int32 Before = Props.UV1.Num();
+					Face(Props, P[0], P[1], P[1] + FVector(0, 0, 4.0), P[0] + FVector(0, 0, 4.0), Toward, true, FenceGrey);
+					Face(Props, P[1], P[0], P[0] + FVector(0, 0, 4.0), P[1] + FVector(0, 0, 4.0), Away, true, FenceGrey);
+					if (OsdsThin::IsOn())
 					{
-						const double Lw = WallMid - 0.04;
-						FVector P[2];
-						for (int32 e = 0; e < 2; ++e) P[e] = Cm(Ends[e].C + Ends[e].R * (Sign * (Ends[e].HalfW + Lw)), Edge[e] + WallTopM + H);
-						const int32 Before = Props.UV1.Num();
-						Face(Props, P[0], P[1], P[1] + FVector(0, 0, 4.0), P[0] + FVector(0, 0, 4.0), Toward, true, FenceGrey);
-						Face(Props, P[1], P[0], P[0] + FVector(0, 0, 4.0), P[1] + FVector(0, 0, 4.0), Away, true, FenceGrey);
-						if (OsdsThin::IsOn())
-						{
-							// A car still meets the cable; what is seen of it fades where it is thinner than a pixel.
-							for (int32 v = Before; v < Props.UV1.Num(); ++v) Props.UV1[v].X = OsdsThin::SolidOnly;
-							const FVector3d Mid(0.0, 0.0, 0.02);
-							OsdsThin::AddWire(X.B.Thin, FVector3d(P[0]) / 100.0 + Mid, FVector3d(P[1]) / 100.0 + Mid, 0.04, FenceGrey);
-						}
+						// A car still meets the cable; what is seen of it fades where it is thinner than a pixel.
+						for (int32 v = Before; v < Props.UV1.Num(); ++v) Props.UV1[v].X = OsdsThin::SolidOnly;
+						const FVector3d Mid(0.0, 0.0, 0.02);
+						OsdsThin::AddWire(X.B.Thin, FVector3d(P[0]) / 100.0 + Mid, FVector3d(P[1]) / 100.0 + Mid, 0.04, FenceGrey);
 					}
 				}
 			}

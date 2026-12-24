@@ -303,6 +303,18 @@ struct FOsdsSeamCheck
 	FVector2d WorstP = FVector2d::ZeroVector;
 };
 
+/** A piece of a mapped race track's middle line that lies past this tile's edge (OsdsTrackVenue::RacingNextDoor), in this tile's metres. */
+struct FOsdsRacingStrip
+{
+	FVector2d A = FVector2d::ZeroVector;
+	FVector2d B = FVector2d::ZeroVector;
+	double HalfW = 6.0;
+	bool bPit = false;
+
+	/** Metres from P to the strip's paved edge; under 0 on it. */
+	OSDS_API double EdgeM(const FVector2d& P) const;
+};
+
 class OSDS_API FOsdsRoadNetwork
 {
 public:
@@ -327,6 +339,10 @@ public:
 	int32 NumVenueCuts = 0;              // street spans cut off an oval's racing surface (the paved-join rule)
 	bool bOvalRules = false;             // osds.World.OvalRules when this network was built, or bOneGround
 	bool bOneGround = false;             // the Seam Web resolves this Tile's tracks (osds.World.SeamWeb.Tracks): what yields is cut at the lap's edge
+	/** The race track in the tiles next door, within RacingNextDoorM of this one: its surface can reach over this tile's edge, and no
+	 *  ribbon here knows it. The tile builder sets it after Build. */
+	TArray<FOsdsRacingStrip> RacingNextDoor;
+	static constexpr double RacingNextDoorM = 40.0; // more than SolidClearM (18 m) and a track's half width (8 m)
 
 	/**
 	 * The ribbon whose carriageway covers P (expanded by Margin), the highest
@@ -349,6 +365,14 @@ public:
 	 * OSDS_NO_STAND_RULE=1 turns the rule off (always true), for before/after counts.
 	 */
 	bool CanStandAt(const FVector2d& P, double MarginM = 0.3, bool bOffTileEdge = true) const;
+	/**
+	 * Whether P lies on a race track's surface or pit road, or within MarginM of its edge: this tile's own, or one that reaches over
+	 * from the next tile (RacingNextDoor). Nothing solid may stand there. CanStandAt asks the same with the streets; a builder that
+	 * has its own rule for streets asks this. NearZ and MaxDz: only a surface that near in height.
+	 */
+	bool OnRacingSurface(const FVector2d& P, double MarginM = 0.0, double NearZ = 0.0, double MaxDz = TNumericLimits<double>::Max()) const;
+	/** ... only the part from the next tile. */
+	bool OnRacingNextDoor(const FVector2d& P, double MarginM = 0.0) const;
 	static bool StandRuleOn();
 
 	/** Nearest ribbon station segment to P within Reach (any lateral), for terrain conditioning and placement. */

@@ -254,6 +254,7 @@ namespace OsdsSavedTiles
 	OSDS_KEEP(FOsdsRibbonSide, a, b, c, d, e, f, g, h, i)
 	OSDS_KEEP(FOsdsRibbon, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o)
 	OSDS_KEEP(FOsdsRoadPad, a, b, c, d, e)
+	OSDS_KEEP(FOsdsRacingStrip, a, b, c, d)
 	OSDS_KEEP(FOsdsCrossing, a, b, c, d, e, f, g, h, i, j, k, l)
 
 	OSDS_KEEP(FOsdsFactSet::FEntry, a, b)
@@ -298,9 +299,9 @@ struct FOsdsTilePacker
 
 	static void Roads(FStream& A, FOsdsRoadNetwork& V, const FIntPoint& Tile)
 	{
-		auto& [Ribbons, BridgeChanges, Crossings, Pads, TileSizeM, NumContractedEnds, NumVenueCuts, bOvalRules, bOneGround,
+		auto& [Ribbons, BridgeChanges, Crossings, Pads, TileSizeM, NumContractedEnds, NumVenueCuts, bOvalRules, bOneGround, RacingNextDoor,
 			OpenEndReachM, OvalFrame, OvalSurface, Bins, CrossingsOf] = V;
-		OsdsSavedTiles::All(A, Ribbons, BridgeChanges, Crossings, Pads, TileSizeM, NumContractedEnds, NumVenueCuts, bOvalRules, bOneGround, OpenEndReachM, Bins, CrossingsOf);
+		OsdsSavedTiles::All(A, Ribbons, BridgeChanges, Crossings, Pads, TileSizeM, NumContractedEnds, NumVenueCuts, bOvalRules, bOneGround, RacingNextDoor, OpenEndReachM, Bins, CrossingsOf);
 		// The oval's frame and surface come from the track lists, the same in every tile.
 		uint8 bOval = OvalFrame.IsValid() ? 1 : 0;
 		OsdsSavedTiles::S(A, bOval);

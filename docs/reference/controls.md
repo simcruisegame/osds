@@ -8,8 +8,8 @@ The game opens on the start screen. Choose a row with the arrow keys or the D-pa
 |---|---|
 | Drive, or Continue | Starts on a road somewhere, or where you left off |
 | Race | Race cars like yours at a real US track. You choose the laps, from 1 to the full distance; the minutes are beside them |
-| Ten-minute race | You and 11 others in stock cars at Bristol, Tennessee, no stages. 32 laps, or as many as you choose. Your own car and field stay saved |
-| Season | A set of races against the same cars, with a points table. It is kept on your PC only |
+| Coffee Break Race | You and 11 others in stock cars at Bristol, Tennessee, no stages. 32 laps, or as many as you choose. Your own car and field stay saved |
+| Season | A set of races against the same cars, with a points table. It is kept on your PC only. While you drive it is in the pause menu too: Drive > **Race season**, under Race |
 | Free drive | Pick any US place and drive there |
 | Race tracks | 22 ovals and 14 road courses |
 | Road trip | Drive to a town you pick, or a surprise town 15 to 60 km away by road. A card at the end shows the distance, time and average speed |
@@ -18,7 +18,7 @@ The game opens on the start screen. Choose a row with the arrow keys or the D-pa
 | Credits and legal | Who made it, privacy and safety |
 | Quit | Back to the desktop |
 
-Your first car is the 2001 Miata. Without internet, you can drive Ocean Drive in Miami Beach.
+Your first car is Green Bean. Without internet, you can drive Ocean Drive in Miami Beach.
 
 **On this page:** [Buttons and keys](#buttons-and-keys) · [Change the controls](#change-the-controls) · [Gearbox](#gearbox) · [Handbrake](#handbrake) · [Stability control](#stability-control-esc) · [Pause menu and GPS](#pause-menu-and-gps) · [Go somewhere else](#go-somewhere-else) · [Menus on a controller](#menus-on-a-controller) · [Tune your car](#tune-your-car) · [Seat and view](#seat-and-view) · [Settings](#settings) · [Advanced](#advanced)
 
@@ -33,7 +33,7 @@ Your first car is the 2001 Miata. Without internet, you can drive Ocean Drive in
 | Handbrake (the parking brake, rear wheels) | H (hold) | B (hold) |
 | Switch automatic / manual gearbox | T | Right-stick click |
 | Shift up / down (manual) | E / Q | RB / LB |
-| Clutch (only with "your clutch") | Shift (hold) | A (hold) |
+| Clutch (only in **Manual with clutch**; on a wheel, the clutch pedal) | Shift (hold) | A (hold) |
 | Restart a stalled engine (the screen says so when it stalls) | I (with your own clutch: hold Shift too, in gear) | D-pad left (with your own clutch: hold A too, in gear) |
 | Change camera: seat, hood, near chase, far chase, scenic | C | Y |
 | Look around (seat and hood views) | — | Right stick |
@@ -81,12 +81,12 @@ The first time you drive, a card shows the main controls. Press A (Enter) to dri
 - Shifts down when you floor it.
 - Never shifts up while you brake, and holds its gear through a corner.
 
-**Manual.** Press T (or click the right stick) to switch. You choose the clutch in Pause menu > Gearbox:
+**Three gearboxes.** Pause menu > Your car > **Gearbox** lists them: Automatic, Manual, and Manual with clutch. T (or a click of the right stick) switches between automatic and your manual:
 
 | Mode | How it works |
 |---|---|
-| Manual, automatic clutch (the default manual) | Tap E / RB to shift up, Q / LB to shift down. The game works the clutch and throttle for you and blips the throttle on a downshift (about 0.3 s). Tap twice to drop two gears. At a crawl it holds the clutch in, so the engine never stalls. |
-| Manual, your clutch | Hold Shift (A) while you shift. If the engine stalls in gear, hold the clutch and press I (D-pad left). With the automatic clutch, just press I (D-pad left): the game presses the clutch for the start. |
+| Manual (the default manual) | Tap E / RB to shift up, Q / LB to shift down. The game works the clutch and throttle for you and blips the throttle on a downshift (about 0.3 s). Tap twice to drop two gears. At a crawl it holds the clutch in, so the engine never stalls. |
+| Manual with clutch | You work the clutch: hold Shift (A), shift, let it go. On a wheel, use the clutch pedal. If the engine stalls in gear, hold the clutch and press I (D-pad left). With the automatic clutch, just press I (D-pad left): the game presses the clutch for the start. |
 
 - A shift that would over-rev the engine is refused.
 - Your choice is saved.
@@ -100,11 +100,11 @@ The first time you drive, a card shows the main controls. Press A (Enter) to dri
 
 ## Stability control (ESC)
 
-- These cars have it, as they do in real life: the Mini Cooper S and the Porsche 911.
+- These cars have it, as they do in real life: Biggie and Danke.
 - It is on by default.
 - When the car starts to slide, it brakes one wheel and eases the engine. The **ESC light flashes** on the HUD while it works.
 - To turn it off: Pause menu > Your car > Stability control. Then you catch slides yourself. Your choice is saved.
-- The 2001 Miata and the race cars do not have it.
+- The 2001 Roadster and the race cars do not have it.
 
 ## Pause menu and GPS
 
@@ -187,7 +187,7 @@ Every menu works with the controller alone. A white border shows where you are.
 
 Press F4 (D-pad right), or pick *Tune car...* on the Your car page. You can only change the setup when the car stands still. A setup saved while moving goes on when the car next stops.
 
-The menu has six pages; LB / RB (Q / E) change page. A row shows only if the real car has that part or adjustment (no diff lock on an open differential, no rear camber on a live axle, no stability control on a 2001 Miata).
+The menu has six pages; LB / RB (Q / E) change page. A row shows only if the real car has that part or adjustment (no diff lock on an open differential, no rear camber on a live axle, no stability control on Green Bean).
 
 | Page | Setting | What it changes | Range |
 |---|---|---|---|
@@ -243,7 +243,7 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 ## Settings
 
 - **Master, Engine and World volume** (Settings page): 0 to 100 % in steps of 10. Engine is your car's engine and turbo. World is the tyres, the road, the wind and the other cars. Left and right on the pad change a row; Y puts it back to 100 %. All three are saved.
-- **Speed units** (Settings page): mph (default) or km/h. The GPS uses miles and feet, or kilometres and metres. The HUD speed is rounded to a whole number and is 0 when you stand still. Engine speed shows to the nearest 50 rpm (idle is about 850 rpm in the Miata). In a turbo car (the 2001 Miata) a second bar under the rev bar is the boost gauge: amber with the boost in psi, grey with the manifold vacuum in inHg when you lift; the white tick is zero.
+- **Speed units** (Settings page): mph (default) or km/h. The GPS uses miles and feet, or kilometres and metres. The HUD speed is rounded to a whole number and is 0 when you stand still. Engine speed shows to the nearest 50 rpm (idle is about 850 rpm in the roadster). In a turbo car (Green Bean) a second bar under the rev bar is the boost gauge: amber with the boost in psi, grey with the manifold vacuum in inHg when you lift; the white tick is zero.
 - **Map** (Settings page): *With route* (default) shows the round map only during a route; *Always* shows it all the time. In the driver's seat it is smaller (75 %) and sits top left, so it never covers the gauges or mirrors. In other views it is bottom right.
 - **Track helpers** (Settings page): at a race track. *Off* (default); *Corners* shows the next corner at the top centre: its number in racing order, an arrow for how far it turns, the speed to carry through it, and how far to the brake point (amber within about 1.5 s of it, red BRAKE when you are past it and still too fast); *Corners and line* also draws the racing line on the road ahead, green where you can keep accelerating, amber where you should ease off and red where you should brake now, worked out for the car you drive. Corner numbers count the corners the car must slow for, so they may differ from the track's official turn numbers.
 - **Race** (Drive page): at a race track, race cars the same as yours, on the same physics, driven through their pedals and wheel only (no extra grip, no catch-up). Left and right choose the drivers' level: *Rookie*, *Amateur*, *Club*, *Pro* or *Ace*; A starts the race, or ends the race that is on. You start at the back of the grid behind the start/finish line; five red lights come on one a second and go out after a random wait: go then (moving before the lights go out costs 5 s). Stock cars, sports cars and every oval start rolling behind the pace car instead. Close behind another car you are in its tow: less drag, so you catch up on the straights, and less front grip from the air, so you run wider in fast corners; the card shows *DRAFT* while you have it. The other drivers use it too, and follow closer the higher their level. The card under the lap timer shows your place, the lap and the gaps to the cars ahead and behind; after the flag the results stay until you choose: race again, change the race or free drive.
@@ -279,7 +279,7 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 - Plug it in before or during the game. The HUD shows its name, and says when it is unplugged.
 - Wheels with a Windows GameInput driver (for example Logitech G920/G923, or Thrustmaster and Fanatec wheels with Xbox support) work at once.
 - Others (such as the PlayStation G29), and pedals, shifters or a handbrake with a USB plug of their own, go through DirectInput. Stop the car and choose Settings > **Steering wheel**: turn the wheel and press each pedal as the screen asks. What your wheel does not have is skipped after 8 seconds, and Esc stops the setup. If your wheel works already, only separate pedals, a handbrake and a shifter are asked for. A finished setup turns `osds.Wheel.DirectInput` on and is saved on this PC. A wheel that GameInput drives is left to GameInput; to set that one up here too, use `osds.Wheel.DirectInput 2` first.
-- The wheel turns the car's front wheels at the car's real steering ratio (Miata 15:1, and each other car has its own).
+- The wheel turns the car's front wheels at the car's real steering ratio (Green Bean 15:1, and each other car has its own).
 - Pedals work directly. Paddles or a sequential shifter change gear. An H shifter chooses the gear in manual mode (your clutch down, or the automatic clutch). A handbrake lever holds the rear wheels.
 - Force feedback comes from the front tyres: heavy as they grip, light as they slide. A light centring spring and damping sit under it.
 - Not yet tested on a real wheel.

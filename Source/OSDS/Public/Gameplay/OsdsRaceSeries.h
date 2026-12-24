@@ -111,12 +111,14 @@ struct OSDS_API FOsdsRaceLength
 	int32 Laps = 0;
 	/** Laps of the real race it is a share of (0 for a timed race). */
 	int32 FullLaps = 0;
-	/** A timed race (IMSA): its length (s) and the real race's hours. */
+	/** A timed race (sports cars): its length (s) and the real race's hours. */
 	double TimeLimitS = 0.0, FullHours = 0.0;
 	TArray<int32> StageEnds, FullStageEnds;
 	bool bStageEstimate = false;
-	/** The real race it comes from, and why that one: for the log and the tests, never shown to the player (ShownLength is). */
+	/** The race of the data it comes from (our own name for it), what its numbers come from, and why that one. */
 	FString EventName, Source, Why;
+	/** EventName is this kind of car's own race here, not another race or a usual distance: the menu says its name. */
+	bool bOwnEvent = false;
 	int32 EventYear = 0;
 	bool IsTimed() const { return TimeLimitS > 0.0; }
 };

@@ -8,7 +8,7 @@
 /**
  * How a race starts, by the kind of track and the kind of car, as the real series do it, and the rule of a
  * rolling start. Pure C++ (no world): UOsdsRaceSubsystem feeds it; the tests drive it directly
- * (OsdsRaceStartTests.cpp). The sources are in docs/research/race-rules.md.
+ * (OsdsRaceStartTests.cpp). The sources are beside each number in data/racing/series.json.
  */
 
 /** The kind of racing a car is built for: it picks the series whose rules the race runs to. */

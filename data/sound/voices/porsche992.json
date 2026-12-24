@@ -11,7 +11,7 @@
  "near_gain": 1.0,
  "far_gain": 0.95,
  "cabin_engine_distance_m": 1.6,
- "source": "Porsche 9A2 Evo 3.0 L twin-turbo flat six: firing order 1-6-2-4-3-5, cylinders 1-3 on the right bank and 4-6 on the left (Porsche numbering), so the banks alternate; each bank its own turbo and its own side of the exhaust; rear engine with short pipes. Direct injection. Pipe lengths and levels are estimates.",
+ "source": "3.0 L twin-turbo flat six: firing order 1-6-2-4-3-5, cylinders 1-3 on the right bank and 4-6 on the left (the maker's numbering), so the banks alternate; each bank its own turbo and its own side of the exhaust; rear engine with short pipes. Direct injection. Pipe lengths and levels are estimates.",
  "turbo": {
   "spool_rpm": 2000,
   "lag_s": 0.45,

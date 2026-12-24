@@ -403,10 +403,10 @@ The physics is OSDS's own vehicle model, not Unreal's Chaos Vehicle plugin. Chao
 - `Vehicle/OsdsVehicleMovementComponent` runs `FOsdsVehicleSim` in a Chaos sim callback on the physics thread at a fixed 360 Hz. Each step it casts a ray for each wheel, calculates the forces, and applies one force and one torque to the body.
 - `Vehicle/OsdsVehicleSim` calculates, in SI units: the contact of each wheel, springs and dampers (from damper dyno data), anti-roll bars, relaxed slip angles, combined-slip tyres (TMeasy, `Vehicle/OsdsTireModel`), the engine torque curve (with air density: about 15 % less power at 1600 m for an engine without a turbo), engine braking, the clutch, the gearbox (manual, or automatic that shifts by the output shaft speed), the differentials, the brakes with ABS, traction control, aero drag and rolling resistance. The wheel spin and driveline are integrated in substeps inside each step.
 - Each wheel knows its surface: asphalt, concrete (kerb, gutter, sidewalk), gravel (OSM unpaved roads) or grass, and whether it is on a kerb (`Vehicle/OsdsSurfaceKind`). Grip, road noise and rumble use it.
-- The car data is in `data/cars/*.json`, with the source of each number. `Vehicle/CarDefinitionLoader` reads it strictly. The player's car is the lowered 2001 Miata (`nb2001_lowered`); the other road cars in the picker are the Mini Cooper S (`mini15s`) and the Porsche 911 Carrera S (`porsche992`). The Corvette C8 (`meridian_z`) keeps its data and tests but has no model (issue 211).
+- The car data is in `data/cars/*.json`, with the source of each number. `Vehicle/CarDefinitionLoader` reads it strictly. The player's car is Green Bean, the lowered 2001 roadster (`nb2001_lowered`); the other road cars in the picker are Biggie (`mini15s`) and Danke (`porsche992`). The Mid-Engine V8 (`meridian_z`) keeps its data and tests but has no model (issue 211).
 - `Vehicle/OsdsTuning` changes a copy of the car data (springs, dampers, ride height, anti-roll bars, torque, final drive, steering ratio) inside a safe range, and saves it for each car.
 - `Vehicle/OsdsSteeringGeometry` gives the hand-wheel angle from the rack angle with the real ratio on centre and the real turns lock to lock.
-- New in 2.0.4: stability control (ESC) on the cars that have it in real life (Corvette, Model 3, F-150 Raptor, Grand Cherokee, Odyssey, CR-V). When the car starts to slide it brakes one wheel and eases the engine, and the ESC light flashes on the HUD. It is on by default; Pause menu > Your car > Stability control turns it off. The 2001 Miata and 1965 Mustang never had it. Details: [2.0.4 notes](release/notes/2.0.4.md).
+- New in 2.0.4: stability control (ESC) on the cars that have it in real life (Mid-Engine V8, Electric Sedan, large pickup, large SUV, Family Minivan, Compact SUV). When the car starts to slide it brakes one wheel and eases the engine, and the ESC light flashes on the HUD. It is on by default; Pause menu > Your car > Stability control turns it off. The 2001 Roadster and Sixties Convertible never had it. Details: [2.0.4 notes](release/notes/2.0.4.md).
 - New in 2.0.4: the manual gearbox has an automatic clutch by default. A tap on RB / LB (E / Q) shifts; the game works the clutch and blips the throttle on a downshift. The player's own clutch is still an option ([controls.md](controls.md#gearbox)).
 
 The benches (`OSDS.Vehicle.*`) hold each car to its published 0-60 mph, 70-0 mph, skidpad, top speed and passing times, check static loads and lift-off stability, prove convergence from 60 to 720 Hz, and repeat whole runs bit for bit. Car data and calibration: [cars.md](cars.md).
@@ -449,7 +449,7 @@ Tests: `OSDS.UI.PadHintsMatch` presses each hinted button; the pad walk (`-OsdsP
 
 `Audio/` makes all sound from code, with no sample files:
 
-- `OsdsInlineFourSynth`: two firing events for each crank turn follow the physics' engine speed; the exhaust spectrum moves with the engine load; intake and airflow noise; the limiter's fuel-cut stutter at 14 Hz; mild pops on overrun. A cross-plane V8 voice is used for the V8 cars. The intake level in the cabin follows the engine's distance from the driver's ear (the mid-engine C8 is louder in the cabin).
+- `OsdsInlineFourSynth`: two firing events for each crank turn follow the physics' engine speed; the exhaust spectrum moves with the engine load; intake and airflow noise; the limiter's fuel-cut stutter at 14 Hz; mild pops on overrun. A cross-plane V8 voice is used for the V8 cars. The intake level in the cabin follows the engine's distance from the driver's ear (the mid-engine car is louder in the cabin).
 - `OsdsRoadNoiseSynth`: tyre hiss (louder and brighter on concrete by 3 dB), gravel crunch, rough-road rumble, each tyre's scrub and squeal from its slip, a kerb thump, and wind by airspeed.
 - From the driver's seat, a 2.4 kHz low-pass filter makes the sound of the cabin.
 
@@ -539,9 +539,9 @@ The hero roads are the regression tests: Ocean Drive (Miami Beach), Tail of the 
 |---|---|---|
 | At some motorway interchanges a bridge deck meets the road below at the same level, instead of the real clearance over it (about 4.9 m over a freeway) | For example Northcrest Road over I-285, Doraville, Georgia | Real bridge clearance in 2.0.4 |
 | The ground stands 0.1 m to 1.4 m over the edge of a lane at about 300 short spots (304 points on the 20 recorded start places, from 1,638 before the 2.0.3 fixes) | Mostly at tile seams and junctions | The test `World.TerrainNeverOverRoad` reports them; more fixes in 2.0.4 |
-| On a hard launch the Mustang and the Corvette can sit at the fuel cut in 1st with the rear tyres slipping, because the automatic does not change up while the tyres spin | Any full-throttle start | A fix (the shift guard on the output shaft) is ready for 2.0.4 |
-| The Corvette's automatic can change from 1st directly to 3rd | Hard acceleration from a stop | Under study |
+| On a hard launch the Sixties Convertible and the Mid-Engine V8 can sit at the fuel cut in 1st with the rear tyres slipping, because the automatic does not change up while the tyres spin | Any full-throttle start | A fix (the shift guard on the output shaft) is ready for 2.0.4 |
+| The Mid-Engine V8's automatic can change from 1st directly to 3rd | Hard acceleration from a stop | Under study |
 | Junction lips: part of a driveway or ramp stands about 6-12 cm above the road it joins | For example Court Street, Welch, West Virginia; ramp merges in Doraville, Georgia | Under study |
-| In direct sun, dark jagged shadow marks can show on the Miata's dash behind the steering wheel | Driver's seat, Miata | 2.0.4 |
+| In direct sun, dark jagged shadow marks can show on the roadster's dash behind the steering wheel | Driver's seat, roadster | 2.0.4 |
 
 The full list, with the details, is in [CHANGELOG.md](../CHANGELOG.md).

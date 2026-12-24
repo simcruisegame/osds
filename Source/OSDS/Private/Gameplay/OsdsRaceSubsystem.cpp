@@ -424,7 +424,7 @@ bool UOsdsRaceSubsystem::StartRace(int32 InLevel, FString* OutWhyNot, const FStr
 		const double Score = M - (T.Id == OsdsTracks::Chosen() ? 1.0e7 : 0.0);
 		if (Score < BestScore) { Best = &T; BestScore = Score; }
 	});
-	if (!Best) return Fail(TEXT("Races run at the race tracks: pick one in Race tracks first"));
+	if (!Best) return Fail(TEXT("There is no race track here: the race menu takes you to one"));
 
 	AskedTrackId.Reset();
 	ClearCars();
@@ -496,7 +496,7 @@ bool UOsdsRaceSubsystem::StartRace(int32 InLevel, FString* OutWhyNot, const FStr
 	const FOsdsSeriesRules& Rules = OsdsRaceSeries::RulesFor(CarClass());
 	FString Stages;
 	for (const int32 S : Length.StageEnds) Stages += FString::Printf(TEXT(" %d"), S);
-	UE_LOG(LogOsdsRace, Display, TEXT("RACE %s: %s, %s against %d %s cars: %s of %s (%s)%s%s"), *TrackId, *Rules.Name,
+	UE_LOG(LogOsdsRace, Display, TEXT("RACE %s: %s, %s against %d cars with %s drivers: %s, %s (%s)%s%s"), *TrackId, *Rules.Name,
 		Length.IsTimed() ? *FString::Printf(TEXT("%.0f min"), Length.TimeLimitS / 60.0) : *FString::Printf(TEXT("%d laps"), RaceLaps),
 		FieldCars, FOsdsRaceSkill::Name(Level),
 		Length.Share > 0.0 ? *FString::Printf(TEXT("%.0f %%"), 100.0 * Length.Share) : TEXT("laps of one's own"), *Length.EventName, *Length.Why,
@@ -1101,7 +1101,7 @@ void UOsdsRaceSubsystem::TryPlaceGrid()
 	bRedStopped = false;
 	const FString RaceText = FString::Printf(TEXT("%s · %s"), *TrackName, Length.IsTimed() ? *FString::Printf(TEXT("%.0f min"), Length.TimeLimitS / 60.0)
 		: *FString::Printf(TEXT("%d %s"), RaceLaps, RaceLaps == 1 ? TEXT("lap") : TEXT("laps")));
-	const FString FieldText = FString::Printf(TEXT("%d %s %s · %s rules"), N, FOsdsRaceSkill::Name(Level), N == 1 ? TEXT("car") : TEXT("cars"), *Control.GetRules().Short);
+	const FString FieldText = FString::Printf(TEXT("%d %s, %s drivers · %s rules"), N, N == 1 ? TEXT("car") : TEXT("cars"), FOsdsRaceSkill::Name(Level), *Control.GetRules().Short);
 	if (bRolling)
 	{
 		Phase = EOsdsRacePhase::Pacing;

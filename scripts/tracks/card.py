@@ -1,7 +1,7 @@
 """Builds a "track card": what open data knows about one race track, as data/tracks/cards/<id>.json.
 
   uv run --no-project --with shapely python scripts/tracks/card.py <cache dir>                   all tracks of tracks.json
-  uv run --no-project --with shapely python scripts/tracks/card.py <cache dir> daytona cota      some of them
+  uv run --no-project --with shapely python scripts/tracks/card.py <cache dir> daytona austin      some of them
   uv run --no-project --with shapely python scripts/tracks/card.py <cache dir> --at 43.3,-71.4 --out card.json    any raceway
   uv run --no-project --with shapely python scripts/tracks/card.py <cache dir> --table           only the coverage table
 
@@ -137,7 +137,7 @@ def course_at(elements, at):
 def build(track, cache, refresh=False):
     """The card of one track: track needs id, centre, and a course or loop when it is known."""
     tid, at = track['id'], Place(*track['centre'])
-    key = {'charlotteroval': 'charlotte', 'indianapolisrc': 'indianapolis'}.get(tid, tid)
+    key = {'concordroad': 'charlotte', 'indianapolisrc': 'indianapolis'}.get(tid, tid)
     ring = track.get('course') or track.get('loop')
     if not ring and track.get('kind') != 'street':  # an unknown raceway: find its course first
         dy, dx = SEARCH_M / at.ky, SEARCH_M / at.kx

@@ -1,10 +1,10 @@
 {
  "version": 1,
- "note": "Races that start with one choice on the start screen. The race is the player's own length, so no event's name is used. 'cars' counts the cars against the player.",
+ "note": "Races that start with one choice on the start screen. The race is the player's own length, so its name is our own. 'cars' counts the cars against the player.",
  "races": [
   {
    "id": "bristol-ten",
-   "title": "Ten-minute race",
+   "title": "Coffee Break Race",
    "track": "bristol",
    "car": "nextgenstock",
    "cars_name": "stock cars",
@@ -12,7 +12,7 @@
    "laps": 32,
    "stages": false,
    "cite": {
-    "laps": "(estimate) 32 laps at 16 s, 1 s off the 14.912 s pole of April 2025 (nascar.com), is 8.5 min; the laps behind the pace car make it about ten",
+    "laps": "(estimate) 32 laps at 16 s, 1 s off the published 14.912 s pole of April 2025, is 8.5 min; the laps behind the pace car make it about ten",
     "stages": "(estimate) a race this short has no room for a stage break",
     "cars": "(estimate) the most race cars the game runs"
    }

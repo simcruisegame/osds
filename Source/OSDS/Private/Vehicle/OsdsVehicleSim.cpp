@@ -284,16 +284,19 @@ void FOsdsVehicleSim::SetRolling(double SpeedMps)
 	if (Speed <= 0.0 || TireRadiusM <= 0.0) return;
 	const double WheelOmega = Speed / TireRadiusM;
 	for (FOsdsWheelState& Wheel : State.Wheels) Wheel.AngularSpeedRadPerSecond = WheelOmega;
-	if (State.bManual || Car.ForwardGearRatios.Num() == 0) return;
-	// The automatic's gear for this speed: the lowest that keeps the engine under four fifths of its limit.
+	if (Car.ForwardGearRatios.Num() == 0) return;
+	// The gear for this speed, manual or automatic (a manual car put on the road at 45 mph stayed in neutral): the lowest that keeps the engine under four fifths of its limit.
 	int32 Gear = Car.ForwardGearRatios.Num() - 1;
 	for (int32 g = 0; g < Car.ForwardGearRatios.Num(); ++g)
 	{
 		if (WheelOmega * Car.ForwardGearRatios[g] * Car.FinalDriveRatio * 60.0 / Tau < 0.8 * Car.MaximumGearSpeedRpm) { Gear = g; break; }
 	}
 	State.Gear = Gear;
+	const double RoadRpm = WheelOmega * Car.ForwardGearRatios[Gear] * Car.FinalDriveRatio * 60.0 / Tau;
+	// Too slow for the engine to turn in first: a manual car stays in neutral, or it would stall.
+	if (State.bManual && RoadRpm < Car.IdleSpeedRpm) return;
 	State.SelectedGear = Gear + 1;
-	State.EngineRpm = FMath::Max(Car.IdleSpeedRpm, WheelOmega * Car.ForwardGearRatios[Gear] * Car.FinalDriveRatio * 60.0 / Tau);
+	State.EngineRpm = FMath::Max(Car.IdleSpeedRpm, RoadRpm);
 	State.EngineOmegaRadPerSecond = State.EngineRpm * Tau / 60.0;
 }
 

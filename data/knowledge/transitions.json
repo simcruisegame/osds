@@ -30,9 +30,9 @@
    "title": "docs/research/road-engineering.md sections 1.2, 3.2-3.12, 7.8 and templates T1, T9 (generator defaults derived from the manuals above)",
    "url": ""
   },
-  "fia-appendix-o": {
-   "title": "FIA International Sporting Code, Appendix O (circuit licensing): run-off area between the racing surface and the first line of protection",
-   "url": "https://www.fia.com/sites/default/files/appendix_o_2025_published_15.01.2025.pdf"
+  "circuit-licensing": {
+   "title": "International circuit licensing rules: run-off area between the racing surface and the first line of protection",
+   "url": ""
   },
   "aashto-gb": {
    "title": "AASHTO, A Policy on Geometric Design of Highways and Streets (Green Book), 7th ed. 2018, 3.3.5 cross slope: rollover between adjacent lanes 4 % at most, lane to shoulder 8 %",
@@ -727,7 +727,7 @@
    "ground": {
     "edge_width_m": {
      "value": 1.2,
-     "source": "[fia-appendix-o] run-off starts at the racing surface edge; paved shoulder width (estimate)"
+     "source": "[circuit-licensing] run-off starts at the racing surface edge; paved shoulder width (estimate)"
     },
     "edge_drop_m": {
      "value": 0.02,
@@ -747,7 +747,7 @@
     },
     "ditch_bottom_m": {
      "value": 12.0,
-     "source": "[fia-appendix-o] run-off area out to the first line of protection; width (estimate)"
+     "source": "[circuit-licensing] run-off area out to the first line of protection; width (estimate)"
     },
     "backslope_run": {
      "value": 4.0,

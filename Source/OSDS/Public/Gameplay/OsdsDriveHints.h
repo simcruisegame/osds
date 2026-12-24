@@ -132,6 +132,31 @@ namespace OsdsDriveHintText
 		default: return OsdsControls::Fill(TEXT("{key:ThrottleKey} to accelerate  ·  {key:FindPlace} to go somewhere else"));
 		}
 	}
+	/** The clutch as this device has it: "A", "Shift" or "the clutch pedal". */
+	inline FString ClutchName(EOsdsDriveDevice Device)
+	{
+		return Device == EOsdsDriveDevice::Wheel ? FString(TEXT("the clutch pedal")) : OsdsControls::Fill(Device == EOsdsDriveDevice::Pad ? TEXT("{pad:Clutch}") : TEXT("{key:Clutch}"));
+	}
+	/** The three ways to shift, in the order the Gearbox row and its list show them. */
+	enum EGearbox : int32 { Automatic, ManualAutoClutch, ManualOwnClutch, NumGearboxes };
+	inline int32 GearboxOf(bool bManual, bool bAutoClutch) { return !bManual ? Automatic : bAutoClutch ? ManualAutoClutch : ManualOwnClutch; }
+	inline const TCHAR* GearboxName(int32 Gearbox)
+	{
+		return Gearbox == Automatic ? TEXT("Automatic") : Gearbox == ManualAutoClutch ? TEXT("Manual") : TEXT("Manual with clutch");
+	}
+	/** One line under each choice, with this device's own buttons. */
+	inline FString GearboxNote(int32 Gearbox, EOsdsDriveDevice Device)
+	{
+		if (Gearbox == Automatic) return TEXT("The game shifts. You only go and brake");
+		const FString Shift = Device == EOsdsDriveDevice::Wheel ? FString(TEXT("the paddles")) : OsdsControls::Fill(Device == EOsdsDriveDevice::Pad ? TEXT("{pad:ShiftUp} and {pad:ShiftDown}") : TEXT("{key:ShiftUp} and {key:ShiftDown}"));
+		return Gearbox == ManualAutoClutch ? FString::Printf(TEXT("You shift with %s. The game works the clutch"), *Shift)
+			: FString::Printf(TEXT("Hold %s, then shift with %s"), *ClutchName(Device), *Shift);
+	}
+	/** The first drive's card: that there is a manual, and where the clutch is. */
+	inline FString ManualHelp(EOsdsDriveDevice Device)
+	{
+		return FString::Printf(TEXT("Want to shift yourself? Menu, Your car, Gearbox. With your own clutch, hold %s to shift."), *ClutchName(Device));
+	}
 	inline FString Manual(EOsdsDriveDevice Device, bool bAutoClutch)
 	{
 		switch (Device)

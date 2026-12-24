@@ -1,6 +1,6 @@
 {
  "layout": "i4",
- "source": "BMW B48 2.0 L turbo inline four, firing order 1-3-4-2, exhaust manifold in the head into a twin-scroll turbo (BMW); front engine, a long pipe to the rear muffler. Direct injection. Pipe lengths and levels are estimates.",
+ "source": "2.0 L turbo inline four, firing order 1-3-4-2, exhaust manifold in the head into a twin-scroll turbo (the maker); front engine, a long pipe to the rear muffler. Direct injection. Pipe lengths and levels are estimates.",
  "turbo": {
   "spool_rpm": 1300,
   "lag_s": 0.5,

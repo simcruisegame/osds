@@ -42,7 +42,7 @@ namespace
 		{ TEXT("Recover"), false, EGroup::Drive, TEXT("Back on the road (hold: restart)"), TEXT("Back on the road") },
 		{ TEXT("ShiftUp"), false, EGroup::Gears, TEXT("Gear up"), TEXT("Gear up") },
 		{ TEXT("ShiftDown"), false, EGroup::Gears, TEXT("Gear down"), TEXT("Gear down") },
-		{ TEXT("Clutch"), false, EGroup::Gears, TEXT("Clutch (hold)"), TEXT("Clutch") },
+		{ TEXT("Clutch"), false, EGroup::Gears, TEXT("Clutch (hold to shift yourself)"), TEXT("Clutch") },
 		{ TEXT("ToggleTransmission"), false, EGroup::Gears, TEXT("Automatic or manual"), TEXT("Auto / manual") },
 		{ TEXT("StartEngine"), false, EGroup::Gears, TEXT("Start a stalled engine"), TEXT("Start engine") },
 		{ TEXT("CycleCamera"), false, EGroup::View, TEXT("Camera"), TEXT("Camera") },

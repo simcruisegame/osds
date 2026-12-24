@@ -33,8 +33,8 @@ Every track has NAIP (USDA, public domain, 60 cm in most states since 2018, 30 c
 | State | Tracks | Finer set | Pixel | Licence | Status |
 |---|---|---|---|---|---|
 | IN | indianapolis, indianapolisrc | Indiana statewide orthophotos (gis.iu.edu/s/isdp) | 15 cm, 7.5 cm some counties | listed as public domain | confirm on the state's own page |
-| NC | charlotte, charlotteroval | NC Orthoimagery Program (NC OneMap), 4-year cycle | 15 cm | not stated in the service metadata | ask NC CGIA before use |
-| TX | texas, cota | Texas Imagery Service | 15 cm | restricted licence (Texas public bodies only) | not usable; a public statewide 15 cm set is being bought by TxGIO (TWDB board paper, June 2026) |
+| NC | charlotte, concordroad | NC Orthoimagery Program (NC OneMap), 4-year cycle | 15 cm | not stated in the service metadata | ask NC CGIA before use |
+| TX | texas, austin | Texas Imagery Service | 15 cm | restricted licence (Texas public bodies only) | not usable; a public statewide 15 cm set is being bought by TxGIO (TWDB board paper, June 2026) |
 | any | urban tracks | USGS High Resolution Orthoimagery (EarthExplorer) | 1 m or finer, 2000-2016 | public domain (USGS) | old; check per tile |
 | VA, FL, AL, TN, SC, AZ, NV, KS, MI, PA, DE, GA, IL, IA, NH, NY, CA, WI, CT, OH | the rest | not checked yet | | | next pass |
 

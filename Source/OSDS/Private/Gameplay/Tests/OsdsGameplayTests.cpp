@@ -914,6 +914,8 @@ bool FOsdsHudRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("neutral"), GearText(0, true), FString(TEXT("N")));
 	TestEqual(TEXT("automatic third"), GearText(3, false), FString(TEXT("D3")));
 	TestEqual(TEXT("manual third"), GearText(3, true), FString(TEXT("3")));
+	TestEqual(TEXT("an electric car goes forward in D, with no number"), GearText(1, false, true), FString(TEXT("D")));
+	TestEqual(TEXT("and back in R"), GearText(-1, false, true), FString(TEXT("R")));
 	float Alpha = 1.f;
 	for (int32 I = 0; I < 120; ++I) { Alpha = GlanceAlpha(Alpha, false, 1.f / 60.f); }
 	TestNearlyEqual(TEXT("glance fades while cruising"), Alpha, GlanceFaded, 0.02f);

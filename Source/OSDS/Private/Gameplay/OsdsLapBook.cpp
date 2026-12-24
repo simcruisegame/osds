@@ -12,6 +12,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#include "World/OsdsTracks.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsLapBook, Log, All);
 
@@ -243,10 +244,11 @@ bool FOsdsLapBook::FromJson(const FString& Json)
 	{
 		const TSharedPtr<FJsonObject> Track = T.Value.IsValid() ? T.Value->AsObject() : nullptr;
 		if (!Track.IsValid()) continue;
+		const FString TrackId = OsdsTracks::IdNow(FString(*T.Key));  // some tracks have a new id since 4.6
 		const TArray<TSharedPtr<FJsonValue>>* Start = nullptr;
 		if (Track->TryGetArrayField(TEXT("start"), Start) && Start->Num() == 3)
 		{
-			FOsdsLapSplit& S = StartByTrack.Add(T.Key);
+			FOsdsLapSplit& S = StartByTrack.Add(TrackId);
 			S.Lat = (*Start)[0]->AsNumber();
 			S.Lon = (*Start)[1]->AsNumber();
 			S.BearingDeg = (*Start)[2]->AsNumber();
@@ -265,7 +267,7 @@ bool FOsdsLapBook::FromJson(const FString& Json)
 				S.BearingDeg = V[2]->AsNumber();
 				Splits.Add(S);
 			}
-			SetSplits(T.Key, Splits);
+			SetSplits(TrackId, Splits);
 		}
 		const TSharedPtr<FJsonObject>* Cars = nullptr;
 		if (!Track->TryGetObjectField(TEXT("cars"), Cars)) continue;
@@ -282,7 +284,7 @@ bool FOsdsLapBook::FromJson(const FString& Json)
 				if (!L.IsValid() || !L->TryGetObject(Found) || !Found->IsValid()) continue;
 				const TSharedPtr<FJsonObject> Car = *Found;
 				FOsdsLapRecord R;
-				R.TrackId = T.Key;
+				R.TrackId = TrackId;
 				R.CarId = C.Key;
 				Car->TryGetNumberField(TEXT("lap_s"), R.LapS);
 				if (!(R.LapS > 0.0) || !FMath::IsFinite(R.LapS)) continue;

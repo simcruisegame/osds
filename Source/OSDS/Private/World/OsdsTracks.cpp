@@ -48,6 +48,18 @@ namespace
 		return FMath::IsFinite(OutLat) && FMath::IsFinite(OutLon) && FMath::Abs(OutLat) <= 82.0 && FMath::Abs(OutLon) <= 180.0;
 	}
 
+	// FNV-1a, 64 bit (OsdsTracks::NameHash).
+	constexpr uint64 NameHashStart = 0xcbf29ce484222325ull;
+	constexpr uint64 NameHashStep(uint64 Hash, TCHAR Ch) { return (Hash ^ static_cast<uint64>(Ch)) * 0x100000001b3ull; }
+
+	/** A list of hashes, each 16 hexadecimal digits. */
+	void ReadHashes(const TSharedPtr<FJsonObject>& O, const TCHAR* Field, TArray<uint64>& Out)
+	{
+		TArray<FString> Texts;
+		O->TryGetStringArrayField(Field, Texts);
+		for (const FString& Text : Texts) Out.Add(FCString::Strtoui64(*Text, nullptr, 16));
+	}
+
 	/** Resampling step of a loop in a tile frame (m). */
 	constexpr double LoopStepM = 5.0;               // (estimate)
 	constexpr double LoopSmoothM = 20.0;           // the resampled line's smoothing (estimate)
@@ -57,6 +69,21 @@ namespace
 	constexpr double BankTransitionM = 40.0;
 	/** ... and at least this share of the lap (a superspeedway's long ease-in; estimate). */
 	constexpr double BankTransitionLapFraction = 0.04;
+}
+
+uint64 OsdsTracks::NameHash(const FString& Name)
+{
+	uint64 Hash = NameHashStart;
+	bool bGap = false, bAny = false;
+	for (const TCHAR Ch : Name)
+	{
+		if (!FChar::IsAlnum(Ch)) { bGap = bAny; continue; }
+		if (bGap) Hash = NameHashStep(Hash, TEXT(' '));
+		Hash = NameHashStep(Hash, FChar::ToLower(Ch));
+		bGap = false;
+		bAny = true;
+	}
+	return Hash;
 }
 
 bool OsdsTracks::IsRacewayClass(const FString& Class)
@@ -113,8 +140,10 @@ TArray<FOsdsTrack> OsdsTracks::Parse(const FString& Json, FString* OutError)
 		if (!ReadLatLon(O, TEXT("start"), T.StartLon, T.StartLat)) continue;
 		O->TryGetStringField(TEXT("place"), T.Place);
 		O->TryGetStringField(TEXT("note"), T.Note);
-		O->TryGetStringArrayField(TEXT("never_shown_names"), T.HiddenNames);
-		O->TryGetStringArrayField(TEXT("never_shown_search"), T.HiddenSearch);
+		ReadHashes(O, TEXT("old_names"), T.OldNames);
+		ReadHashes(O, TEXT("old_words"), T.OldWords);
+		ReadHashes(O, TEXT("old_starts"), T.OldStarts);
+		ReadHashes(O, TEXT("old_ids"), T.OldIds);
 		O->TryGetStringField(TEXT("street"), T.Street);
 		const FString Kind = O->GetStringField(TEXT("kind"));
 		T.Kind = Kind == TEXT("oval") ? EOsdsTrackKind::Oval : Kind == TEXT("street") ? EOsdsTrackKind::Street : EOsdsTrackKind::Road;
@@ -265,7 +294,17 @@ const FOsdsTrack* OsdsTracks::Find(const FString& Id)
 {
 	auto Same = [&Id](const FOsdsTrack& T) { return T.Id.Equals(Id, ESearchCase::IgnoreCase); };
 	if (const FOsdsTrack* T = All().FindByPredicate(Same)) return T;
-	return Mapped().FindByPredicate(Same);
+	if (const FOsdsTrack* T = Mapped().FindByPredicate(Same)) return T;
+	const uint64 Hash = NameHash(Id);
+	return All().FindByPredicate([Hash](const FOsdsTrack& T) { return T.OldIds.Contains(Hash); });
+}
+
+FString OsdsTracks::IdNow(const FString& SavedId)
+{
+	// The curated tracks alone: the mapped ones never had another id, and their long list is not read for a save.
+	const uint64 Hash = NameHash(SavedId);
+	const FOsdsTrack* Track = All().FindByPredicate([Hash](const FOsdsTrack& T) { return T.OldIds.Contains(Hash); });
+	return Track ? Track->Id : SavedId;
 }
 
 const FOsdsTrack* OsdsTracks::Near(double LonDeg, double LatDeg)
@@ -362,66 +401,109 @@ TSet<FIntPoint> OsdsTracks::CourseTiles(const FOsdsTrack& Track, double MarginM)
 
 namespace
 {
-	/** A text as words: lower case, every other mark one space, a space at each end, so " road america " is found only whole.
-	 *  With bCommas a comma is a word of its own. */
-	FString TrackWords(const FString& Text, bool bCommas = false)
+	/** One word of a text (letters and digits, lower case, or a comma) and where it stands in the text. */
+	struct FTrackWord
 	{
-		FString Out = TEXT(" ");
-		for (const TCHAR Ch : Text)
+		FString Word;
+		int32 From = 0;
+		int32 To = 0;
+	};
+
+	TArray<FTrackWord> TrackWordList(const FString& Text)
+	{
+		TArray<FTrackWord> Out;
+		bool bIn = false;
+		for (int32 i = 0; i < Text.Len(); ++i)
 		{
-			if (FChar::IsAlnum(Ch)) Out.AppendChar(FChar::ToLower(Ch));
-			else if (bCommas && Ch == TEXT(',')) Out.Append(Out.EndsWith(TEXT(" ")) ? TEXT(", ") : TEXT(" , "));
-			else if (!Out.EndsWith(TEXT(" "))) Out.AppendChar(TEXT(' '));
+			const TCHAR Ch = Text[i];
+			if (FChar::IsAlnum(Ch))
+			{
+				if (!bIn) Out.Add({ FString(), i, i });
+				Out.Last().Word.AppendChar(FChar::ToLower(Ch));
+				Out.Last().To = i + 1;
+				bIn = true;
+				continue;
+			}
+			bIn = false;
+			if (Ch == TEXT(',')) Out.Add({ TEXT(","), i, i + 1 });
 		}
-		if (!Out.EndsWith(TEXT(" "))) Out.AppendChar(TEXT(' '));
 		return Out;
 	}
 
-	/** Every curated track's hidden names as words, the longest first. */
-	const TArray<TPair<FString, const FOsdsTrack*>>& HiddenTrackNames()
+	/** A text as words: lower case, every other mark one space, a space at each end, so a name is found only whole. */
+	FString TrackWords(const FString& Text)
 	{
-		static const TArray<TPair<FString, const FOsdsTrack*>> Names = []()
+		FString Out = TEXT(" ");
+		for (const FTrackWord& W : TrackWordList(Text)) if (W.Word != TEXT(",")) Out += W.Word + TEXT(" ");
+		return Out;
+	}
+
+	/** The curated tracks' old names by hash. */
+	struct FOldNames
+	{
+		TMap<uint64, const FOsdsTrack*> ByHash;
+	};
+	constexpr int32 MaxOldNameWords = 8;  // the longest name has seven
+
+	const FOldNames& OldTrackNames()
+	{
+		static const FOldNames Names = []()
 		{
-			TArray<TPair<FString, const FOsdsTrack*>> Out;
-			for (const FOsdsTrack& T : OsdsTracks::All()) for (const FString& Name : T.HiddenNames) Out.Emplace(TrackWords(Name), &T);
-			Out.StableSort([](const TPair<FString, const FOsdsTrack*>& A, const TPair<FString, const FOsdsTrack*>& B) { return A.Key.Len() > B.Key.Len(); });
+			FOldNames Out;
+			for (const FOsdsTrack& T : OsdsTracks::All()) for (const uint64 Hash : T.OldNames) Out.ByHash.Add(Hash, &T);
 			return Out;
 		}();
 		return Names;
+	}
+
+	/** The longest old name in a text (whole words, any case; the first of two as long), and where it stands. */
+	const FOsdsTrack* FindOldName(const FString& Text, int32& OutFrom, int32& OutTo)
+	{
+		if (Text.IsEmpty()) return nullptr;
+		const TArray<FTrackWord> Words = TrackWordList(Text);
+		const FOsdsTrack* Best = nullptr;
+		int32 BestAt = 0, BestNum = 0;
+		for (int32 At = 0; At < Words.Num(); ++At)
+		{
+			uint64 Hash = NameHashStart;
+			for (int32 n = 0; n < MaxOldNameWords && At + n < Words.Num() && Words[At + n].Word != TEXT(","); ++n)
+			{
+				if (n > 0) Hash = NameHashStep(Hash, TEXT(' '));
+				for (const TCHAR Ch : Words[At + n].Word) Hash = NameHashStep(Hash, Ch);
+				if (n + 1 <= BestNum) continue;
+				if (const FOsdsTrack* const* Track = OldTrackNames().ByHash.Find(Hash)) { Best = *Track; BestAt = At; BestNum = n + 1; }
+			}
+		}
+		if (!Best) return nullptr;
+		// The word after the name: a street of its own, not the track. After a comma it is another part ("..., St. Clair").
+		const int32 After = BestAt + BestNum;
+		const FString Next = Words.IsValidIndex(After) ? Words[After].Word : FString();
+		static const TSet<FString> StreetWords = { TEXT("drive"), TEXT("dr"), TEXT("boulevard"), TEXT("blvd"), TEXT("street"), TEXT("st"), TEXT("avenue"),
+			TEXT("ave"), TEXT("lane"), TEXT("ln"), TEXT("way"), TEXT("parkway"), TEXT("pkwy"), TEXT("highway"), TEXT("hwy"), TEXT("rd") };
+		if (StreetWords.Contains(Next) || (Next == TEXT("road") && !(Words.IsValidIndex(After + 1) && Words[After + 1].Word == TEXT("course")))) return nullptr;
+		OutFrom = Words[BestAt].From;
+		OutTo = Words[After - 1].To;
+		return Best;
 	}
 }
 
 const FOsdsTrack* OsdsTracks::Named(const FString& Text)
 {
-	if (Text.IsEmpty()) return nullptr;
-	const FString Words = TrackWords(Text, true);
-	for (const TPair<FString, const FOsdsTrack*>& Name : HiddenTrackNames())
-	{
-		const int32 At = Words.Find(Name.Key, ESearchCase::CaseSensitive);
-		if (At == INDEX_NONE) continue;
-		// The word after the name: a street of its own, not the track. After a comma it is another part ("..., St. Clair").
-		const FString Rest = Words.Mid(At + Name.Key.Len());
-		FString Next;
-		Rest.Split(TEXT(" "), &Next, nullptr);
-		static const TSet<FString> StreetWords = { TEXT("drive"), TEXT("dr"), TEXT("boulevard"), TEXT("blvd"), TEXT("street"), TEXT("st"), TEXT("avenue"),
-			TEXT("ave"), TEXT("lane"), TEXT("ln"), TEXT("way"), TEXT("parkway"), TEXT("pkwy"), TEXT("highway"), TEXT("hwy"), TEXT("rd") };
-		if (StreetWords.Contains(Next) || (Next == TEXT("road") && !Rest.StartsWith(TEXT("road course ")))) return nullptr;
-		return Name.Value;
-	}
-	return nullptr;
+	int32 From = 0, To = 0;
+	return FindOldName(Text, From, To);
+}
+
+FString OsdsTracks::WithCity(const FString& Text)
+{
+	int32 From = 0, To = 0;
+	const FOsdsTrack* Track = FindOldName(Text, From, To);
+	return Track ? Text.Left(From) + Track->Place + Text.Mid(To) : Text;
 }
 
 bool OsdsTracks::IsOldName(const FString& Text)
 {
-	const FString Words = TrackWords(Text);
-	for (const FOsdsTrack& T : All())
-	{
-		for (const TArray<FString>* Names : { &T.HiddenNames, &T.HiddenSearch })
-		{
-			for (const FString& Name : *Names) if (TrackWords(Name) == Words) return true;
-		}
-	}
-	return false;
+	const uint64 Hash = NameHash(Text);
+	return All().ContainsByPredicate([Hash](const FOsdsTrack& T) { return T.OldNames.Contains(Hash) || T.OldWords.Contains(Hash); });
 }
 
 FString OsdsTracks::Shown(const FString& MapName)
@@ -441,15 +523,13 @@ TArray<const FOsdsTrack*> OsdsTracks::Search(const FString& Query)
 	TArray<const FOsdsTrack*> Out;
 	const FString Q = TrackWords(Query);
 	if (Q.Len() < 5) return Out;  // three letters at least
-	// Whole matches first, then the start of a name ("Talladega", "Bristol"), then a name with more after it.
+	const uint64 Hash = NameHash(Query);
+	// Whole matches first, then the start of a name ("Bristol"; an old name's first words), then a name with more after it.
 	TArray<const FOsdsTrack*> Starts, Longer;
 	for (const FOsdsTrack& T : All())
 	{
-		TArray<FString> Keys = { T.Name, T.Place, T.Id };
-		Keys.Append(T.HiddenNames);
-		Keys.Append(T.HiddenSearch);
-		bool bWhole = false, bStart = false;
-		for (const FString& Key : Keys)
+		bool bWhole = T.OldNames.Contains(Hash) || T.OldWords.Contains(Hash), bStart = Q.Len() >= 6 && T.OldStarts.Contains(Hash);
+		for (const FString& Key : { T.Name, T.Place, T.Id })
 		{
 			const FString K = TrackWords(Key);
 			bWhole |= K == Q;

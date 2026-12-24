@@ -57,7 +57,7 @@ bool FOsdsRacingLineBrakeBandTest::RunTest(const FString&)
 {
 	// A car driven on its plan toward the biggest stop of COTA: the line ahead turns red near where the plan brakes, for a car
 	// with wings (its brakes hold three times as much at speed) as for one without.
-	const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([](const FOsdsTrack& X) { return X.Id == TEXT("cota"); });
+	const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([](const FOsdsTrack& X) { return X.Id == TEXT("austin"); });
 	TArray<FVector2d> Loop;
 	FVector2d Dir;
 	if (!TestNotNull(TEXT("COTA"), Track) || !TestTrue(TEXT("a course"), OsdsCourseM(*Track, Loop, Dir))) return false;

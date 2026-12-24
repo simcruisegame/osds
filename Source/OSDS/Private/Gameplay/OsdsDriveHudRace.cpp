@@ -167,7 +167,7 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 			{
 				const FString Down = OsdsRaceRules::LapsDownText(All[Pos - 1].LapsDown);
 				Note = Down.IsEmpty() ? FOsdsLapTimer::Format(All[Pos - 1].FinishS) : Down;
-				if (Race->GetPenaltyS() > 0.0) Note += FString::Printf(TEXT(" (with %.0f s penalty)"), Race->GetPenaltyS());
+				if (Race->GetPenaltyS() > 0.0) Note += FString::Printf(TEXT(" (with %s s penalty)"), *FOsdsRaceControl::SecondsText(Race->GetPenaltyS()));
 			}
 		}
 		else
@@ -209,15 +209,20 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 			if (Race->GetGapAheadS() >= 0.0 && Pos > 1) Gaps.Add(FString::Printf(TEXT("%s ahead %s"), *All[Pos - 2].Name, *GapText(Race->GetGapAheadS())));
 			if (Race->GetGapBehindS() >= 0.0 && Pos < Count) Gaps.Add(FString::Printf(TEXT("%s behind %s"), *All[Pos].Name, *GapText(Race->GetGapBehindS())));
 			if (Race->GetPlayerTow() > 0.25) Gaps.Add(TEXT("DRAFT"));
-			if (Race->GetPenaltyS() > 0.0) Gaps.Add(FString::Printf(TEXT("+%.0f s pen."), Race->GetPenaltyS()));
-			Note = FString::Join(Gaps, TEXT("   "));
+			if (Race->GetPenaltyS() > 0.0) Gaps.Add(FString::Printf(TEXT("+%s s penalty"), *FOsdsRaceControl::SecondsText(Race->GetPenaltyS())));
+			Note = FString::Join(Gaps, TEXT("  ·  "));
 			// No passing: the car to follow, steady, instead of gaps no one may close.
 			if (const FString Steady = Race->GetSteadyLine(); !Steady.IsEmpty())
 			{
 				Note = Steady;
-				if (Race->GetPenaltyS() > 0.0) Note += FString::Printf(TEXT("   +%.0f s pen."), Race->GetPenaltyS());
+				if (Race->GetPenaltyS() > 0.0) Note += FString::Printf(TEXT("  ·  +%s s penalty"), *FOsdsRaceControl::SecondsText(Race->GetPenaltyS()));
 			}
 		}
+	}
+	// With a manual gearbox the start says the gear, and says it plainly when there is none.
+	if (Hud.bManual && (Phase == EOsdsRacePhase::Countdown || Phase == EOsdsRacePhase::Pacing))
+	{
+		Small += Hud.Gear == 0 ? FString(TEXT(" · IN NEUTRAL")) : FString::Printf(TEXT(" · GEAR %s"), *OsdsHudRules::GearText(Hud.Gear, true));
 	}
 	// Measured as it is drawn (digits of one width): "P12/12" is drawn wider than its plain text and ran into the next.
 	const FVector2D BigSize = MeasureTabular(Big, EWeight::Black, 40.f);

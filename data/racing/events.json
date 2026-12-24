@@ -1,11 +1,11 @@
 {
  "version": 1,
- "note": "The real races at each OSDS track, by series: scheduled laps and distance (or hours for IMSA) and, for NASCAR Cup, where stages 1 and 2 end. The 2026 season unless last_held (the last time that series raced there). Read 2026-12-21; each entry names its source. OSDS is not affiliated with or endorsed by any series or track. The event names are kept as sources only: the game never shows them.",
+ "note": "The races at each OSDS track, by kind of car: our own names, with real race distances for that kind of car there (laps and miles, or hours) and, for stock cars, where the stages end. The 2026 season unless last_held (the last year such a race was run there). Each entry says what its numbers come from. OSDS is not affiliated with or endorsed by any series or track.",
  "tracks": {
   "daytona": [
    {
-    "series": "nascar_cup",
-    "event": "Daytona 500",
+    "series": "stock",
+    "event": "Flapjack 200",
     "year": 2026,
     "laps": 200,
     "miles": 500,
@@ -13,12 +13,12 @@
      65,
      130
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_Daytona_500",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Daytona_500"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "nascar_cup",
-    "event": "Coke Zero Sugar 400",
+    "series": "stock",
+    "event": "Flapjack 160",
     "year": 2026,
     "laps": 160,
     "miles": 400,
@@ -28,21 +28,21 @@
     ],
     "actual_laps": 166,
     "note": "ran 6 laps of overtime",
-    "source": "https://en.wikipedia.org/wiki/2026_Coke_Zero_Sugar_400",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Coke_Zero_Sugar_400"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "imsa",
-    "event": "Rolex 24 at Daytona",
+    "series": "sports",
+    "event": "Flapjack 24 Hours",
     "year": 2026,
     "hours": 24.0,
-    "source": "https://en.wikipedia.org/wiki/2026_IMSA_SportsCar_Championship"
+    "source": "The published length of the 2026 race for sports cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
   "talladega": [
    {
-    "series": "nascar_cup",
-    "event": "Jack Link's 500",
+    "series": "stock",
+    "event": "Porch Swing 188",
     "year": 2026,
     "laps": 188,
     "miles": 500.08,
@@ -51,12 +51,12 @@
      143
     ],
     "note": "stages changed from 60-120 to 98-143 in April 2026 to curb fuel saving",
-    "source": "https://en.wikipedia.org/wiki/2026_Jack_Link%27s_500",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Jack_Link%27s_500"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "nascar_cup",
-    "event": "YellaWood 500",
+    "series": "stock",
+    "event": "Late Porch Swing 188",
     "year": 2026,
     "laps": 188,
     "miles": 500.08,
@@ -66,14 +66,14 @@
     ],
     "actual_laps": 189,
     "note": "overtime finish; the original 2026 spec listed 60-120-188",
-    "source": "https://en.wikipedia.org/wiki/2026_YellaWood_500",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_YellaWood_500"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    }
   ],
   "richmond": [
    {
-    "series": "nascar_cup",
-    "event": "Cook Out 400",
+    "series": "stock",
+    "event": "Lunchbox 400",
     "year": 2026,
     "laps": 400,
     "miles": 300,
@@ -81,24 +81,23 @@
      70,
      230
     ],
-    "note": "only one Cup race at Richmond in 2026",
-    "source": "https://en.wikipedia.org/wiki/2026_Cook_Out_400_(Richmond)",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Cook_Out_400_(Richmond)"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "indycar",
-    "event": "SunTrust Indy Challenge",
+    "series": "openwheel",
+    "event": "Lunchbox 300",
     "year": 2009,
     "laps": 300,
     "miles": 225,
     "last_held": true,
-    "source": "https://en.wikipedia.org/wiki/2009_SunTrust_Indy_Challenge"
+    "source": "The published distance of the 2009 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
   "bristol": [
    {
-    "series": "nascar_cup",
-    "event": "Food City 500",
+    "series": "stock",
+    "event": "Soup Bowl 500",
     "year": 2026,
     "laps": 500,
     "miles": 266.5,
@@ -108,12 +107,12 @@
     ],
     "actual_laps": 505,
     "note": "overtime finish",
-    "source": "https://en.wikipedia.org/wiki/2026_Food_City_500",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Food_City_500"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "nascar_cup",
-    "event": "Bass Pro Shops Night Race",
+    "series": "stock",
+    "event": "Late Soup Bowl 500",
     "year": 2026,
     "laps": 500,
     "miles": 266.5,
@@ -121,14 +120,14 @@
      125,
      250
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_Bass_Pro_Shops_Night_Race",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Bass_Pro_Shops_Night_Race"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    }
   ],
   "martinsville": [
    {
-    "series": "nascar_cup",
-    "event": "Cook Out 400",
+    "series": "stock",
+    "event": "Shoebox 400",
     "year": 2026,
     "laps": 400,
     "miles": 210.4,
@@ -136,12 +135,12 @@
      80,
      180
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_Cook_Out_400_(Martinsville)",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Cook_Out_400_(Martinsville)"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "nascar_cup",
-    "event": "Xfinity 500",
+    "series": "stock",
+    "event": "Shoebox 500",
     "year": 2026,
     "laps": 500,
     "miles": 263,
@@ -149,14 +148,14 @@
      130,
      260
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_Xfinity_500",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Xfinity_500"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    }
   ],
   "charlotte": [
    {
-    "series": "nascar_cup",
-    "event": "Coca-Cola 600",
+    "series": "stock",
+    "event": "Night Owl 400",
     "year": 2026,
     "laps": 400,
     "miles": 600,
@@ -167,12 +166,12 @@
     ],
     "actual_laps": 373,
     "note": "4 stages; shortened by rain in 2026",
-    "source": "https://en.wikipedia.org/wiki/2026_Coca-Cola_600",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Coca-Cola_600"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "nascar_cup",
-    "event": "Bank of America 400",
+    "series": "stock",
+    "event": "Night Owl 267",
     "year": 2026,
     "laps": 267,
     "miles": 400.5,
@@ -180,25 +179,23 @@
      80,
      165
     ],
-    "note": "moved from the Roval to the 1.5 mi oval for 2026; stage 1 = 77 laps per Wikipedia (unusual, check)",
-    "source": "https://en.wikipedia.org/wiki/2026_Bank_of_America_400",
-    "stage_source": "(estimate) the stage ends of the other 267-lap 1.5-mile ovals in https://rbfiles.ndms.nascar.com/2024/12/2025-STAGE-LENGTHS-NCS_REVA.pdf; the 2026 race ended stage 1 on lap 77 under the August 2026 stage-break rule (Wikipedia race page)"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "(estimate) the stage ends of the other 267-lap 1.5-mile ovals"
    },
    {
-    "series": "indycar",
-    "event": "VisionAire 500K (IRL)",
+    "series": "openwheel",
+    "event": "Night Owl 208",
     "year": 1999,
     "laps": 208,
     "miles": 312,
     "last_held": true,
-    "note": "1999 race cancelled at lap 79 after spectator deaths, unofficial; 1998 ran full 208 laps",
-    "source": "https://en.wikipedia.org/wiki/VisionAire_500K"
+    "source": "The published distance of the 1999 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
   "darlington": [
    {
-    "series": "nascar_cup",
-    "event": "Goodyear 400",
+    "series": "stock",
+    "event": "Lopsided 293",
     "year": 2026,
     "laps": 293,
     "miles": 400.238,
@@ -206,12 +203,12 @@
      90,
      185
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_Goodyear_400",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Goodyear_400"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "nascar_cup",
-    "event": "Cook Out Southern 500",
+    "series": "stock",
+    "event": "Lopsided 367",
     "year": 2026,
     "laps": 367,
     "miles": 501.322,
@@ -219,14 +216,14 @@
      115,
      230
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_Cook_Out_Southern_500",
-    "stage_source": "https://rbfiles.ndms.nascar.com/2024/12/2025-STAGE-LENGTHS-NCS_REVA.pdf (Darlington II; the 2026 race ended stage 1 early, on lap 107, under the August 2026 stage-break rule)"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2025 season"
    }
   ],
   "indianapolis": [
    {
-    "series": "nascar_cup",
-    "event": "Brickyard 400",
+    "series": "stock",
+    "event": "Long Table 160",
     "year": 2026,
     "laps": 160,
     "miles": 400,
@@ -234,22 +231,22 @@
      50,
      100
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_Brickyard_400",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Brickyard_400"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "indycar",
-    "event": "110th Indianapolis 500",
+    "series": "openwheel",
+    "event": "Long Table 200",
     "year": 2026,
     "laps": 200,
     "miles": 500,
-    "source": "https://en.wikipedia.org/wiki/2026_Indianapolis_500"
+    "source": "The published distance of the 2026 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
   "phoenix": [
    {
-    "series": "nascar_cup",
-    "event": "Straight Talk Wireless 500",
+    "series": "stock",
+    "event": "Cactus Hat 312",
     "year": 2026,
     "laps": 312,
     "miles": 312,
@@ -257,12 +254,12 @@
      60,
      185
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_Straight_Talk_Wireless_500",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Straight_Talk_Wireless_500"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "nascar_cup",
-    "event": "Freeway Insurance 500",
+    "series": "stock",
+    "event": "Late Cactus Hat 312",
     "year": 2026,
     "laps": 312,
     "miles": 312,
@@ -270,22 +267,22 @@
      60,
      185
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_Freeway_Insurance_500",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Freeway_Insurance_500"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "indycar",
-    "event": "Good Ranchers 250",
+    "series": "openwheel",
+    "event": "Cactus Hat 250",
     "year": 2026,
     "laps": 250,
     "miles": 250,
-    "source": "https://en.wikipedia.org/wiki/2026_Good_Ranchers_250"
+    "source": "The published distance of the 2026 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
   "lasvegas": [
    {
-    "series": "nascar_cup",
-    "event": "Pennzoil 400",
+    "series": "stock",
+    "event": "Late Checkout 267",
     "year": 2026,
     "laps": 267,
     "miles": 400.5,
@@ -293,12 +290,12 @@
      80,
      165
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_Pennzoil_400",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Pennzoil_400"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "nascar_cup",
-    "event": "South Point 400",
+    "series": "stock",
+    "event": "Second Late Checkout 267",
     "year": 2026,
     "laps": 267,
     "miles": 400.5,
@@ -306,24 +303,23 @@
      80,
      165
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_South_Point_400",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_South_Point_400"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "indycar",
-    "event": "IZOD IndyCar World Championship",
+    "series": "openwheel",
+    "event": "Late Checkout 200",
     "year": 2011,
     "laps": 200,
     "miles": 308.8,
     "last_held": true,
-    "note": "abandoned after 12 laps (fatal crash), result void",
-    "source": "https://en.wikipedia.org/wiki/2011_IZOD_IndyCar_World_Championship"
+    "source": "The published distance of the 2011 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
   "texas": [
    {
-    "series": "nascar_cup",
-    "event": "Würth 400",
+    "series": "stock",
+    "event": "Big Buckle 267",
     "year": 2026,
     "laps": 267,
     "miles": 400.5,
@@ -331,23 +327,23 @@
      80,
      165
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_W%C3%BCrth_400",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_W%C3%BCrth_400"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "indycar",
-    "event": "PPG 375 (Texas Motor Speedway)",
+    "series": "openwheel",
+    "event": "Big Buckle 250",
     "year": 2023,
     "laps": 250,
     "miles": 375,
     "last_held": true,
-    "source": "https://en.wikipedia.org/wiki/2023_PPG_375"
+    "source": "The published distance of the 2023 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
   "kansas": [
    {
-    "series": "nascar_cup",
-    "event": "AdventHealth 400",
+    "series": "stock",
+    "event": "Tumbleweed 267",
     "year": 2026,
     "laps": 267,
     "miles": 400.5,
@@ -357,12 +353,12 @@
     ],
     "actual_laps": 274,
     "note": "overtime finish",
-    "source": "https://en.wikipedia.org/wiki/2026_AdventHealth_400",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_AdventHealth_400"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "nascar_cup",
-    "event": "Hollywood Casino 400",
+    "series": "stock",
+    "event": "Late Tumbleweed 267",
     "year": 2026,
     "laps": 267,
     "miles": 400.5,
@@ -370,23 +366,23 @@
      80,
      165
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_Hollywood_Casino_400",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Hollywood_Casino_400"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "indycar",
-    "event": "RoadRunner Turbo Indy 300",
+    "series": "openwheel",
+    "event": "Tumbleweed 200",
     "year": 2010,
     "laps": 200,
     "miles": 304,
     "last_held": true,
-    "source": "https://en.wikipedia.org/wiki/2010_RoadRunner_Turbo_Indy_300"
+    "source": "The published distance of the 2010 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
   "michigan": [
    {
-    "series": "nascar_cup",
-    "event": "FireKeepers Casino 400",
+    "series": "stock",
+    "event": "Thermos 200",
     "year": 2026,
     "laps": 200,
     "miles": 400,
@@ -394,23 +390,23 @@
      45,
      120
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_FireKeepers_Casino_400",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_FireKeepers_Casino_400"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "indycar",
-    "event": "Firestone Indy 400",
+    "series": "openwheel",
+    "event": "Late Thermos 200",
     "year": 2007,
     "laps": 200,
     "miles": 400,
     "last_held": true,
-    "source": "https://en.wikipedia.org/wiki/2007_Firestone_Indy_400"
+    "source": "The published distance of the 2007 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
-  "pocono": [
+  "longpond": [
    {
-    "series": "nascar_cup",
-    "event": "The Great American Getaway 400",
+    "series": "stock",
+    "event": "Coat Hanger 160",
     "year": 2026,
     "laps": 160,
     "miles": 400,
@@ -418,24 +414,24 @@
      30,
      95
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_The_Great_American_Getaway_400",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_The_Great_American_Getaway_400"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "indycar",
-    "event": "ABC Supply 500",
+    "series": "openwheel",
+    "event": "Coat Hanger 200",
     "year": 2019,
     "laps": 200,
     "miles": 500,
     "last_held": true,
     "note": "stopped for lightning after 128 laps",
-    "source": "https://en.wikipedia.org/wiki/2019_ABC_Supply_500"
+    "source": "The published distance of the 2019 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
   "dover": [
    {
-    "series": "nascar_cup",
-    "event": "Autotrader EchoPark Automotive 400",
+    "series": "stock",
+    "event": "Concrete Pillow 400",
     "year": 2025,
     "laps": 400,
     "miles": 400,
@@ -444,15 +440,14 @@
      250
     ],
     "last_held": true,
-    "note": "last Dover points race",
-    "source": "https://en.wikipedia.org/wiki/2025_Autotrader_EchoPark_Automotive_400",
-    "stage_source": "https://en.wikipedia.org/wiki/2025_Autotrader_EchoPark_Automotive_400"
+    "source": "The published distance of the 2025 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2025 race (encyclopedia page, read 2026-12-21)"
    }
   ],
   "nashville": [
    {
-    "series": "nascar_cup",
-    "event": "Cracker Barrel 400",
+    "series": "stock",
+    "event": "Front Porch 300",
     "year": 2026,
     "laps": 300,
     "miles": 400,
@@ -460,24 +455,24 @@
      90,
      185
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_Cracker_Barrel_400",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Cracker_Barrel_400"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "indycar",
-    "event": "Borchetta Bourbon Music City Grand Prix",
+    "series": "openwheel",
+    "event": "Late Front Porch 300",
     "year": 2026,
     "laps": 300,
     "miles": 399.9,
     "reduced_to_laps": 225,
     "note": "cut from 300 to 225 laps before the race for extreme heat",
-    "source": "https://en.wikipedia.org/wiki/2026_Borchetta_Bourbon_Music_City_Grand_Prix"
+    "source": "The published distance of the 2026 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
   "atlanta": [
    {
-    "series": "nascar_cup",
-    "event": "Autotrader 400",
+    "series": "stock",
+    "event": "Cobbler 260",
     "year": 2026,
     "laps": 260,
     "miles": 400.4,
@@ -487,12 +482,12 @@
     ],
     "actual_laps": 271,
     "note": "overtime finish",
-    "source": "https://en.wikipedia.org/wiki/2026_Autotrader_400",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Autotrader_400"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "nascar_cup",
-    "event": "Quaker State 400",
+    "series": "stock",
+    "event": "Late Cobbler 260",
     "year": 2026,
     "laps": 260,
     "miles": 400.4,
@@ -502,23 +497,23 @@
     ],
     "actual_laps": 263,
     "note": "overtime finish",
-    "source": "https://en.wikipedia.org/wiki/2026_Quaker_State_400",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Quaker_State_400"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "indycar",
-    "event": "zMax 500 (IRL Atlanta 500 Classic)",
+    "series": "openwheel",
+    "event": "Cobbler 200",
     "year": 2001,
     "laps": 200,
     "miles": 308,
     "last_held": true,
-    "source": "https://en.wikipedia.org/wiki/Atlanta_500_Classic"
+    "source": "The published distance of the 2001 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
   "homestead": [
    {
-    "series": "nascar_cup",
-    "event": "Season Finale 400",
+    "series": "stock",
+    "event": "Flip-Flop 267",
     "year": 2026,
     "laps": 267,
     "miles": 400.5,
@@ -526,23 +521,23 @@
      80,
      165
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_Season_Finale_400",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Season_Finale_400"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "indycar",
-    "event": "Cafes do Brasil Indy 300",
+    "series": "openwheel",
+    "event": "Flip-Flop 200",
     "year": 2010,
     "laps": 200,
     "miles": 297,
     "last_held": true,
-    "source": "https://en.wikipedia.org/wiki/2010_Caf%C3%A9s_do_Brasil_Indy_300"
+    "source": "The published distance of the 2010 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
-  "chicagoland": [
+  "joliet": [
    {
-    "series": "nascar_cup",
-    "event": "eero 400",
+    "series": "stock",
+    "event": "Deep Dish 267",
     "year": 2026,
     "laps": 267,
     "miles": 400.5,
@@ -550,24 +545,23 @@
      80,
      160
     ],
-    "note": "Cup returned to Chicagoland in 2026",
-    "source": "https://en.wikipedia.org/wiki/2026_eero_400",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_eero_400"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "indycar",
-    "event": "Peak Antifreeze & Motor Oil Indy 300",
+    "series": "openwheel",
+    "event": "Deep Dish 200",
     "year": 2010,
     "laps": 200,
     "miles": 304,
     "last_held": true,
-    "source": "https://en.wikipedia.org/wiki/2010_Peak_Antifreeze_&_Motor_Oil_Indy_300"
+    "source": "The published distance of the 2010 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
   "iowa": [
    {
-    "series": "nascar_cup",
-    "event": "Iowa Corn 350",
+    "series": "stock",
+    "event": "Barn Door 350",
     "year": 2026,
     "laps": 350,
     "miles": 306.25,
@@ -575,32 +569,32 @@
      70,
      210
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_Iowa_Corn_350",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Iowa_Corn_350"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "indycar",
-    "event": "Synk 275 (Race 1)",
+    "series": "openwheel",
+    "event": "Barn Door 275",
     "year": 2025,
     "laps": 275,
     "miles": 240.625,
     "last_held": true,
-    "source": "https://en.wikipedia.org/wiki/2025_Sukup_IndyCar_Race_Weekend"
+    "source": "The published distance of the 2025 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "indycar",
-    "event": "Farm to Finish 275 (Race 2)",
+    "series": "openwheel",
+    "event": "Late Barn Door 275",
     "year": 2025,
     "laps": 275,
     "miles": 240.625,
     "last_held": true,
-    "source": "https://en.wikipedia.org/wiki/2025_Sukup_IndyCar_Race_Weekend"
+    "source": "The published distance of the 2025 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
-  "gateway": [
+  "madison": [
    {
-    "series": "nascar_cup",
-    "event": "Enjoy Illinois 300",
+    "series": "stock",
+    "event": "Toll Booth 240",
     "year": 2026,
     "laps": 240,
     "miles": 300,
@@ -610,22 +604,22 @@
     ],
     "actual_laps": 247,
     "note": "double overtime finish",
-    "source": "https://en.wikipedia.org/wiki/2026_Enjoy_Illinois_300",
-    "stage_source": "https://rbfiles.ndms.nascar.com/2024/12/2025-STAGE-LENGTHS-NCS_REVA.pdf (World Wide Technology Raceway)"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2025 season"
    },
    {
-    "series": "indycar",
-    "event": "Bommarito Automotive Group 500",
+    "series": "openwheel",
+    "event": "Toll Booth 260",
     "year": 2026,
     "laps": 260,
     "miles": 325,
-    "source": "https://en.wikipedia.org/wiki/2026_Bommarito_Automotive_Group_500"
+    "source": "The published distance of the 2026 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
   "newhampshire": [
    {
-    "series": "nascar_cup",
-    "event": "Dollar Tree 301",
+    "series": "stock",
+    "event": "Woodpile 301",
     "year": 2026,
     "laps": 301,
     "miles": 318.458,
@@ -633,24 +627,24 @@
      70,
      185
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_Dollar_Tree_301",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Dollar_Tree_301"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "indycar",
-    "event": "MoveThatBlock.com Indy 225",
+    "series": "openwheel",
+    "event": "Woodpile 225",
     "year": 2011,
     "laps": 225,
     "miles": 238.05,
     "last_held": true,
     "note": "rain-shortened to 215 laps",
-    "source": "https://en.wikipedia.org/wiki/2011_MoveThatBlock.com_Indy_225"
+    "source": "The published distance of the 2011 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
   "watkinsglen": [
    {
-    "series": "nascar_cup",
-    "event": "Go Bowling at The Glen",
+    "series": "stock",
+    "event": "Picnic Table 100",
     "year": 2026,
     "laps": 100,
     "miles": 245,
@@ -658,31 +652,30 @@
      20,
      50
     ],
-    "note": "2.45 mi course; run in May in 2026",
-    "source": "https://en.wikipedia.org/wiki/2026_Go_Bowling_at_The_Glen",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Go_Bowling_at_The_Glen"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "imsa",
-    "event": "Sahlen's Six Hours of The Glen",
+    "series": "sports",
+    "event": "Picnic Table 6 Hours",
     "year": 2026,
     "hours": 6.0,
-    "source": "https://en.wikipedia.org/wiki/2026_IMSA_SportsCar_Championship"
+    "source": "The published length of the 2026 race for sports cars here (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "indycar",
-    "event": "IndyCar Grand Prix at The Glen",
+    "series": "openwheel",
+    "event": "Picnic Table 60",
     "year": 2017,
     "laps": 60,
     "miles": 202.2,
     "last_held": true,
-    "source": "https://en.wikipedia.org/wiki/2017_IndyCar_Grand_Prix_at_The_Glen"
+    "source": "The published distance of the 2017 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
   "sonoma": [
    {
-    "series": "nascar_cup",
-    "event": "Toyota/Save Mart 350",
+    "series": "stock",
+    "event": "Goat Path 110",
     "year": 2026,
     "laps": 110,
     "miles": 218.9,
@@ -690,23 +683,23 @@
      25,
      55
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_Toyota/Save_Mart_350",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_Toyota/Save_Mart_350"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "indycar",
-    "event": "GoPro Grand Prix of Sonoma",
+    "series": "openwheel",
+    "event": "Goat Path 85",
     "year": 2018,
     "laps": 85,
     "miles": 202.725,
     "last_held": true,
-    "source": "https://en.wikipedia.org/wiki/2018_GoPro_Grand_Prix_of_Sonoma"
+    "source": "The published distance of the 2018 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
-  "cota": [
+  "austin": [
    {
-    "series": "nascar_cup",
-    "event": "DuraMAX Texas Grand Prix",
+    "series": "stock",
+    "event": "Roller Skate 95",
     "year": 2026,
     "laps": 95,
     "miles": 228,
@@ -714,54 +707,54 @@
      20,
      45
     ],
-    "source": "https://en.wikipedia.org/wiki/2026_DuraMAX_Texas_Grand_Prix",
-    "stage_source": "https://en.wikipedia.org/wiki/2026_DuraMAX_Texas_Grand_Prix"
+    "source": "The published distance of the 2026 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2026 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "f1",
-    "event": "United States Grand Prix",
+    "series": "formula",
+    "event": "Roller Skate 56",
     "year": 2026,
     "laps": 56,
     "km": 308.432,
-    "source": "https://en.wikipedia.org/wiki/2026_United_States_Grand_Prix"
+    "source": "The published distance of the 2026 race for formula cars here (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "indycar",
-    "event": "IndyCar Classic",
+    "series": "openwheel",
+    "event": "Roller Skate 60",
     "year": 2019,
     "laps": 60,
     "miles": 204.6,
     "last_held": true,
-    "source": "https://en.wikipedia.org/wiki/2019_IndyCar_Classic"
+    "source": "The published distance of the 2019 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "imsa",
-    "event": "Advance Auto Parts SportsCar Showdown (Lone Star Le Mans)",
+    "series": "sports",
+    "event": "Roller Skate Sprint",
     "year": 2017,
     "hours": 2.667,
     "last_held": true,
-    "source": "https://en.wikipedia.org/wiki/2017_IMSA_SportsCar_Championship"
+    "source": "The published length of the 2017 race for sports cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
-  "roadamerica": [
+  "elkhartlake": [
    {
-    "series": "indycar",
-    "event": "XPEL Grand Prix at Road America",
+    "series": "openwheel",
+    "event": "Snow Shovel 55",
     "year": 2026,
     "laps": 55,
     "miles": 220.55,
-    "source": "https://en.wikipedia.org/wiki/2026_XPEL_Grand_Prix_at_Road_America"
+    "source": "The published distance of the 2026 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "imsa",
-    "event": "Motul SportsCar Endurance Grand Prix",
+    "series": "sports",
+    "event": "Snow Shovel 6 Hours",
     "year": 2026,
     "hours": 6.0,
-    "source": "https://en.wikipedia.org/wiki/2026_Motul_SportsCar_Endurance_Grand_Prix"
+    "source": "The published length of the 2026 race for sports cars here (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "nascar_cup",
-    "event": "Kwik Trip 250",
+    "series": "stock",
+    "event": "Snow Shovel 62",
     "year": 2022,
     "laps": 62,
     "miles": 250.48,
@@ -770,15 +763,14 @@
      30
     ],
     "last_held": true,
-    "note": "4.048 mi course; Cup raced here 1956 and 2021-2022 only",
-    "source": "https://en.wikipedia.org/wiki/2022_Kwik_Trip_250",
-    "stage_source": "https://en.wikipedia.org/wiki/2022_Kwik_Trip_250"
+    "source": "The published distance of the 2022 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2022 race (encyclopedia page, read 2026-12-21)"
    }
   ],
-  "charlotteroval": [
+  "concordroad": [
    {
-    "series": "nascar_cup",
-    "event": "Bank of America Roval 400",
+    "series": "stock",
+    "event": "Spaghetti 109",
     "year": 2025,
     "laps": 109,
     "miles": 252.9,
@@ -787,39 +779,37 @@
      50
     ],
     "last_held": true,
-    "note": "2.32 mi Roval",
-    "source": "https://en.wikipedia.org/wiki/2025_Bank_of_America_Roval_400",
-    "stage_source": "https://en.wikipedia.org/wiki/2025_Bank_of_America_Roval_400"
+    "source": "The published distance of the 2025 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2025 race (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "imsa",
-    "event": "MOTUL 100% Synthetic Grand Prix",
+    "series": "sports",
+    "event": "Spaghetti Dash",
     "year": 2020,
     "hours": 1.667,
     "last_held": true,
-    "note": "GTLM and GTD only",
-    "source": "https://en.wikipedia.org/wiki/2020_IMSA_SportsCar_Championship"
+    "source": "The published length of the 2020 race for sports cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
   "indianapolisrc": [
    {
-    "series": "indycar",
-    "event": "Sonsio Grand Prix",
+    "series": "openwheel",
+    "event": "Side Door 85",
     "year": 2026,
     "laps": 85,
     "miles": 207.315,
-    "source": "https://en.wikipedia.org/wiki/2026_Sonsio_Grand_Prix"
+    "source": "The published distance of the 2026 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "imsa",
-    "event": "TireRack.com Battle on the Bricks",
+    "series": "sports",
+    "event": "Side Door Sprint",
     "year": 2026,
     "hours": 2.667,
-    "source": "https://en.wikipedia.org/wiki/2026_IMSA_SportsCar_Championship"
+    "source": "The published length of the 2026 race for sports cars here (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "nascar_cup",
-    "event": "Verizon 200 at the Brickyard",
+    "series": "stock",
+    "event": "Side Door 82",
     "year": 2023,
     "laps": 82,
     "miles": 199.998,
@@ -828,102 +818,99 @@
      35
     ],
     "last_held": true,
-    "note": "last Cup race on the IMS road course",
-    "source": "https://en.wikipedia.org/wiki/2023_Verizon_200_at_the_Brickyard",
-    "stage_source": "https://en.wikipedia.org/wiki/2023_Verizon_200_at_the_Brickyard"
+    "source": "The published distance of the 2023 race for stock cars here (encyclopedia page, read 2026-12-21)",
+    "stage_source": "The published stage lengths of the 2023 race (encyclopedia page, read 2026-12-21)"
    }
   ],
-  "lagunaseca": [
+  "monterey": [
    {
-    "series": "indycar",
-    "event": "Mission Foods Grand Prix of Monterey",
+    "series": "openwheel",
+    "event": "Sand Dollar 95",
     "year": 2026,
     "laps": 95,
     "miles": 212.61,
-    "source": "https://en.wikipedia.org/wiki/2026_Mission_Grand_Prix_of_Monterey"
+    "source": "The published distance of the 2026 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "imsa",
-    "event": "StubHub Monterey SportsCar Championship",
+    "series": "sports",
+    "event": "Sand Dollar Sprint",
     "year": 2026,
     "hours": 2.667,
-    "source": "https://en.wikipedia.org/wiki/2026_IMSA_SportsCar_Championship"
+    "source": "The published length of the 2026 race for sports cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
-  "roadatlanta": [
+  "braselton": [
    {
-    "series": "imsa",
-    "event": "Motul Petit Le Mans",
+    "series": "sports",
+    "event": "Red Clay 10 Hours",
     "year": 2026,
     "hours": 10.0,
-    "source": "https://en.wikipedia.org/wiki/2026_IMSA_SportsCar_Championship"
+    "source": "The published length of the 2026 race for sports cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
   "sebring": [
    {
-    "series": "imsa",
-    "event": "Mobil 1 Twelve Hours of Sebring",
+    "series": "sports",
+    "event": "Marmalade 12 Hours",
     "year": 2026,
     "hours": 12.0,
-    "source": "https://en.wikipedia.org/wiki/2026_IMSA_SportsCar_Championship"
+    "source": "The published length of the 2026 race for sports cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
-  "limerock": [
+  "lakeville": [
    {
-    "series": "imsa",
-    "event": "FCP Euro Northeast Grand Prix",
+    "series": "sports",
+    "event": "Stone Wall Sprint",
     "year": 2023,
     "hours": 2.667,
     "last_held": true,
-    "note": "GTD Pro and GTD only; dropped from 2024",
-    "source": "https://en.wikipedia.org/wiki/2023_IMSA_SportsCar_Championship"
+    "source": "The published length of the 2023 race for sports cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
-  "vir": [
+  "alton": [
    {
-    "series": "imsa",
-    "event": "Michelin GT Challenge at VIR",
+    "series": "sports",
+    "event": "Hay Bale Sprint",
     "year": 2026,
     "hours": 2.667,
-    "note": "GTD Pro and GTD only",
-    "source": "https://en.wikipedia.org/wiki/2026_IMSA_SportsCar_Championship"
+    "source": "The published length of the 2026 race for sports cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
-  "midohio": [
+  "lexington": [
    {
-    "series": "indycar",
-    "event": "Honda Indy 200 at Mid-Ohio",
+    "series": "openwheel",
+    "event": "Rain Boots 90",
     "year": 2026,
     "laps": 90,
     "miles": 203.22,
-    "source": "https://en.wikipedia.org/wiki/2026_Honda_Indy_200"
+    "source": "The published distance of the 2026 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
-  "barber": [
+  "birmingham": [
    {
-    "series": "indycar",
-    "event": "Children's of Alabama Indy Grand Prix",
+    "series": "openwheel",
+    "event": "Lawn Chair 90",
     "year": 2026,
     "laps": 90,
     "miles": 214.2,
-    "source": "https://en.wikipedia.org/wiki/2026_Children's_of_Alabama_Indy_Grand_Prix"
+    "source": "The published distance of the 2026 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    }
   ],
   "longbeach": [
    {
-    "series": "indycar",
-    "event": "Acura Grand Prix of Long Beach",
+    "series": "openwheel",
+    "event": "Beach Towel 90",
     "year": 2026,
     "laps": 90,
     "miles": 177.12,
-    "source": "https://en.wikipedia.org/wiki/2026_Acura_Grand_Prix_of_Long_Beach"
+    "source": "The published distance of the 2026 race for open-wheel cars here (encyclopedia page, read 2026-12-21)"
    },
    {
-    "series": "imsa",
-    "event": "Acura Grand Prix of Long Beach",
+    "series": "sports",
+    "event": "Beach Towel Dash",
     "year": 2026,
     "hours": 1.667,
-    "source": "https://en.wikipedia.org/wiki/2026_IMSA_SportsCar_Championship"
+    "source": "The published length of the 2026 race for sports cars here (encyclopedia page, read 2026-12-21)"
    }
   ]
  }

@@ -1,11 +1,11 @@
 {
  "version": 1,
- "note": "Seasons: a set of races in one kind of car, with a points table kept on the player's PC (Saved/OSDS/season.json). OSDS's own seasons with plain names, not a real series' calendar or points. 'cars' counts the cars against the player; 'laps' are where each race starts, the player changes them.",
+ "note": "Seasons: a set of races in one kind of car, with a points table kept on the player's PC (Saved/OSDS/season.json). OSDS's own seasons with our own names, not a real series' calendar or points. 'cars' counts the cars against the player; 'laps' are where each race starts, the player changes them.",
  "points": [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
  "seasons": [
   {
    "id": "stock-ovals",
-   "title": "Stock car season",
+   "title": "The Gravy Cup",
    "car": "nextgenstock",
    "cars_name": "stock cars",
    "cars": 11,
@@ -20,17 +20,17 @@
   },
   {
    "id": "gt-roads",
-   "title": "Road course season",
+   "title": "The Scenic Route",
    "car": "gt1",
    "cars_name": "GT cars",
    "cars": 9,
    "races": [
-    { "track": "limerock", "laps": 11 },
-    { "track": "barber", "laps": 7 },
-    { "track": "midohio", "laps": 7 },
-    { "track": "lagunaseca", "laps": 7 },
+    { "track": "lakeville", "laps": 11 },
+    { "track": "birmingham", "laps": 7 },
+    { "track": "lexington", "laps": 7 },
+    { "track": "monterey", "laps": 7 },
     { "track": "watkinsglen", "laps": 6 },
-    { "track": "roadamerica", "laps": 5 }
+    { "track": "elkhartlake", "laps": 5 }
    ]
   }
  ],

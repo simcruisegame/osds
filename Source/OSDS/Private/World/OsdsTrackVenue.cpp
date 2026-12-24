@@ -508,7 +508,48 @@ namespace OsdsTrackVenue
 			const FOsdsRibbonStation& A = R.St[S.Value];
 			Best = FMath::Min(Best, DistToSegment(P, A.C, R.St[S.Value + 1].C) - A.HalfW);
 		}
+		for (const FOsdsRacingStrip& S : Roads.RacingNextDoor) if (!S.bPit) Best = FMath::Min(Best, S.EdgeM(P));
 		return Best;
+	}
+
+	TArray<FOsdsRacingStrip> RacingNextDoor(const FOsdsVenueTile& Venue)
+	{
+		TArray<FOsdsRacingStrip> Out;
+		if (!Venue.Track || Venue.SideM <= 0.0) return Out;
+		constexpr double PieceM = 4.0;
+		const FBox2d Here(FVector2d::ZeroVector, FVector2d(Venue.SideM, Venue.SideM)), Near = Here.ExpandBy(FOsdsRoadNetwork::RacingNextDoorM);
+		const double Width = 2.0 * Venue.HalfWidthM;
+		auto Add = [&](const TArray<FVector2d>& LonLat, double WidthM, bool bPit)
+		{
+			TArray<FVector2d> P;
+			for (const FVector2d& LL : LonLat) P.Add((OsdsGeo::LonLatToTile(LL.X, LL.Y) - FVector2d(Venue.Tile.X, Venue.Tile.Y)) * Venue.SideM);
+			for (int32 i = 0; i + 1 < P.Num(); ++i)
+			{
+				double T0 = 0.0, T1 = 1.0;
+				if (!OsdsTrackDetail::ClipToSquare(P[i] - Near.Min, P[i + 1] - Near.Min, Near.GetSize().X, T0, T1)) continue;
+				const FVector2d A = FMath::Lerp(P[i], P[i + 1], T0), B = FMath::Lerp(P[i], P[i + 1], T1);
+				const int32 N = FMath::Max(1, FMath::CeilToInt32(FVector2d::Distance(A, B) / PieceM));
+				for (int32 k = 0; k < N; ++k)
+				{
+					const FVector2d Q0 = FMath::Lerp(A, B, static_cast<double>(k) / N), Q1 = FMath::Lerp(A, B, (k + 1.0) / N);
+					// What lies in this tile is a ribbon here.
+					if (!Here.IsInsideOrOn(0.5 * (Q0 + Q1))) Out.Add({ Q0, Q1, 0.5 * WidthM, bPit });
+				}
+			}
+		};
+		Add(Venue.Track->CourseLonLat, Width, false);
+		if (!Venue.Card.IsValid()) return Out;
+		for (const TCHAR* Kind : { TEXT("layouts"), TEXT("pit_lane") })
+		{
+			const bool bPit = FCString::Strcmp(Kind, TEXT("pit_lane")) == 0;
+			for (const FOsdsCardFeature& F : Venue.Card->Of(Kind))
+			{
+				if (F.Shape != FOsdsCardFeature::EShape::Line) continue;
+				if (Venue.Card->Of(TEXT("tunnels")).ContainsByPredicate([&](const FOsdsCardFeature& O) { return O.Id == F.Id; })) continue;
+				Add(F.LonLat, bPit ? FMath::Min(OsdsTracks::PitWidthM, Width) : Width, bPit);
+			}
+		}
+		return Out;
 	}
 
 	TSharedPtr<const FOsdsTrackLine, ESPMode::ThreadSafe> LineFor(const FOsdsTrack& Track)
@@ -841,7 +882,7 @@ namespace OsdsTrackVenue
 			bool OnRoad(const FVector2d& P, double MarginM) const
 			{
 				FOsdsRoadHit Hit;
-				if (X.B.Roads.FindCarriageway(P, Hit, INDEX_NONE, MarginM)) return true;
+				if (X.B.Roads.FindCarriageway(P, Hit, INDEX_NONE, MarginM) || X.B.Roads.OnRacingNextDoor(P, MarginM)) return true;
 				double Lateral = 0.0;
 				return Overhangs.ContainsByPredicate([&](const OsdsTrackDetail::FSeamOverhang& E) { return E.Covers(P, MarginM, Lateral); });
 			}
@@ -1525,11 +1566,20 @@ namespace OsdsTrackVenue
 			}
 		}
 
-		/** Along, without the short remnants that Blocked leaves of a longer mapped line (Daytona's pit entry). */
-		template <typename F>
-		void AlongRuns(const TArray<FVector2d>& Line, bool bClosed, double SideM, double StepM, TFunctionRef<bool(const FVector2d&)> Blocked, F&& Fn)
+		/** Whether another of the mapped lines begins or ends at P: the wall goes on there. */
+		bool MeetsAnother(const TArray<FOsdsVenueShape>& Shapes, const FOsdsVenueShape& Own, const FVector2d& P)
 		{
-			constexpr double StubM = 6.0; // two lengths of a 10 ft barrier: less is no wall (estimate)
+			return Shapes.ContainsByPredicate([&](const FOsdsVenueShape& S)
+			{
+				return &S != &Own && S.P.Num() > 1 && (FVector2d::Distance(S.P[0], P) < 0.5 || FVector2d::Distance(S.P.Last(), P) < 0.5);
+			});
+		}
+
+		/** Along, without the short remnants that Blocked leaves of a longer mapped line (Daytona's pit entry). Meets: another line goes on at a point. */
+		template <typename F>
+		void AlongRuns(const TArray<FVector2d>& Line, bool bClosed, double SideM, double StepM, TFunctionRef<bool(const FVector2d&)> Blocked, TFunctionRef<bool(const FVector2d&)> Meets, F&& Fn)
+		{
+			constexpr double StubM = 8.0; // as the oval's own wall (OsdsTrackDetail WallLeastM): less is no wall, and one post alone no fence (estimate)
 			double Mapped = 0.0;
 			for (int32 i = 0; i + (bClosed ? 0 : 1) < Line.Num(); ++i) Mapped += FVector2d::Distance(Line[i], Line[(i + 1) % Line.Num()]);
 			TArray<TPair<FVector2d, FVector2d>> Pieces;
@@ -1538,7 +1588,7 @@ namespace OsdsTrackVenue
 			const bool bRound = bClosed && Pieces.Num() > 1 && FVector2d::Distance(Pieces.Last().Value, Pieces[0].Key) < 0.5;
 			auto GoesOn = [&](const FVector2d& P)
 			{
-				return P.X < 0.5 || P.Y < 0.5 || P.X > SideM - 0.5 || P.Y > SideM - 0.5 || (bRound && (P == Pieces[0].Key || P == Pieces.Last().Value));
+				return P.X < 0.5 || P.Y < 0.5 || P.X > SideM - 0.5 || P.Y > SideM - 0.5 || (bRound && (P == Pieces[0].Key || P == Pieces.Last().Value)) || Meets(P);
 			};
 			// A wall mapped that short is one.
 			const TArray<bool> Keep = OsdsTrackDetail::KeepLongRuns(Pieces, FMath::Min(StubM, 0.9 * Mapped), GoesOn);
@@ -1562,11 +1612,12 @@ namespace OsdsTrackVenue
 			for (const FOsdsVenueShape& S : V.Walls)
 			{
 				const FString& Kind = S.Feature->Barrier;
+				auto Meets = [&](const FVector2d& P) { return MeetsAnother(V.Walls, S, P); };
 				const bool bClosed = S.Feature->Shape == FOsdsCardFeature::EShape::Area;
-				if (Kind == TEXT("guard_rail")) AlongRuns(S.P, bClosed, X.Side, 8.0, Blocked, [&](const FVector2d& A, const FVector2d& B) { Rail(A, B); });
+				if (Kind == TEXT("guard_rail")) AlongRuns(S.P, bClosed, X.Side, 8.0, Blocked, Meets, [&](const FVector2d& A, const FVector2d& B) { Rail(A, B); });
 				else if (Kind == TEXT("tyres"))
 				{
-					Along(S.P, bClosed, X.Side, VM::TyreWallM, Blocked, [&](const FVector2d& A, const FVector2d& B)
+					AlongRuns(S.P, bClosed, X.Side, VM::TyreWallM, Blocked, Meets, [&](const FVector2d& A, const FVector2d& B)
 					{
 						const double L = FVector2d::Distance(A, B);
 						Instance(EOsdsVenueMesh::TyreWall, 0.5 * (A + B), FMath::Min(Ground(A), Ground(B)) - 0.03, (B - A) / L, L / VM::TyreWallM);
@@ -1580,7 +1631,7 @@ namespace OsdsTrackVenue
 					const bool bFeet = CVarWallFeet.GetValueOnAnyThread() != 0;
 					// Shorter pieces with it (10 ft, a barrier's own length): the wall then follows the ground more closely.
 					TArray<TPair<FVector2d, FVector2d>> Kept;
-					AlongRuns(S.P, bClosed, X.Side, bFeet ? 3.05 : 6.0, Blocked, [&](const FVector2d& A, const FVector2d& B) { Kept.Emplace(A, B); });
+					AlongRuns(S.P, bClosed, X.Side, bFeet ? 3.05 : 6.0, Blocked, Meets, [&](const FVector2d& A, const FVector2d& B) { Kept.Emplace(A, B); });
 					TArray<FVector2d> Feet;
 					if (bFeet) Feet = OsdsTrackDetail::WallFeet(Kept, [&](const FVector2d& P) { return Ground(P); },
 						[&](const FVector2d& P) { return P.X < 0.01 || P.Y < 0.01 || P.X > X.Side - 0.01 || P.Y > X.Side - 0.01; });
@@ -1625,7 +1676,7 @@ namespace OsdsTrackVenue
 					{
 						return OnRoad(P, 1.0) || RacingEdgeM(X.B.Roads, P, 11.5) < 11.0 || Plan->Walls().Contains(P) || InStand(P) || (X.IsWater && X.IsWater(P));
 					};
-					Along(Line, false, X.Side, 8.0, Blocked, [&](const FVector2d& A, const FVector2d& B) { Rail(A, B); });
+					AlongRuns(Line, false, X.Side, 8.0, Blocked, [](const FVector2d&) { return false; }, [&](const FVector2d& A, const FVector2d& B) { Rail(A, B); });
 				}
 			}
 		}
@@ -1635,7 +1686,8 @@ namespace OsdsTrackVenue
 			auto Blocked = [&](const FVector2d& P) { return OnRoad(P, 0.5) || RacingEdgeM(X.B.Roads, P, 4.0) < 3.0; };
 			for (const FOsdsVenueShape& S : V.Fences)
 			{
-				Along(S.P, S.Feature->Shape == FOsdsCardFeature::EShape::Area, X.Side, VM::LowFencePanelM, Blocked, [&](const FVector2d& A, const FVector2d& B)
+				auto Meets = [&](const FVector2d& P) { return MeetsAnother(V.Fences, S, P); };
+				AlongRuns(S.P, S.Feature->Shape == FOsdsCardFeature::EShape::Area, X.Side, VM::LowFencePanelM, Blocked, Meets, [&](const FVector2d& A, const FVector2d& B)
 				{
 					const double L = FVector2d::Distance(A, B), Za = Ground(A), Zb = Ground(B);
 					Instance(EOsdsVenueMesh::LowFence, 0.5 * (A + B), 0.5 * (Za + Zb), (B - A) / L, L / VM::LowFencePanelM, FMath::RadiansToDegrees(FMath::Atan2(Zb - Za, L)));

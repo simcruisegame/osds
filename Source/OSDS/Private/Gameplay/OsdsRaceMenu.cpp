@@ -4,6 +4,7 @@
 
 #include "Gameplay/OsdsControls.h"
 #include "Gameplay/OsdsLapTimer.h"
+#include "Gameplay/OsdsRaceControl.h"
 #include "Gameplay/OsdsRaceDriver.h"
 #include "Gameplay/OsdsRaceSeries.h"
 #include "World/OsdsTracks.h"
@@ -168,8 +169,8 @@ FString OsdsRaceMenu::Tip(const FResult& R)
 	{
 		// Named by the larger share: a cut corner that only brought a warning cost no time.
 		return R.LimitsS >= R.PenaltyS - R.LimitsS
-			? FString::Printf(TEXT("Tip: penalties cost you %.0f s. Keep two wheels on the track."), R.PenaltyS)
-			: FString::Printf(TEXT("Tip: penalties cost you %.0f s. Hold your place until the green, and under yellow."), R.PenaltyS);
+			? FString::Printf(TEXT("Tip: penalties cost you %s s. Keep two wheels on the track."), *FOsdsRaceControl::SecondsText(R.PenaltyS))
+			: FString::Printf(TEXT("Tip: penalties cost you %s s. Hold your place until the green, and under yellow."), *FOsdsRaceControl::SecondsText(R.PenaltyS));
 	}
 	if (R.LapsDown > 0) return R.Level > 1 ? TEXT("Tip: choose easier drivers in Change race, and build up from there.") : TEXT("Tip: do a few hot laps alone first, from the start box.");
 	if (R.Place == 1) return R.Level < 5 ? TEXT("Tip: you won. Choose better drivers in Change race.") : TEXT("Tip: you beat the best drivers. Try a longer race, or more cars.");

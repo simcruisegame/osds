@@ -12,8 +12,8 @@
 #include "World/OsdsTracks.h"
 
 /*
- * No series' or event's name reaches the player (the menu, the HUD, a race message): the words shown are plain race styles
- * and shares of the full laps or hours. The rulebooks and the events stay in data/racing as sources.
+ * No real series' or event's name is in the race data or reaches the player (the menu, the HUD, a race message): the races have
+ * our own names ("Flapjack 200"), the rules are called by the kind of car, and a source says which kind of racing it is from.
  */
 namespace
 {
@@ -38,7 +38,7 @@ namespace
 		return FString();
 	}
 
-	/** The real events' names, from the race data: "Daytona 500". */
+	/** Our own names of the races, from the race data. */
 	TArray<FString> EventNamesInTheData()
 	{
 		TArray<FString> Out;
@@ -108,13 +108,24 @@ bool FOsdsRaceNamesShownTest::RunTest(const FString& Parameters)
 {
 	if (!TestTrue(TEXT("data/racing loads"), OsdsRaceSeries::EnsureLoaded())) return false;
 	const TArray<FString> EventNames = EventNamesInTheData();
-	TestTrue(TEXT("the events' names are still in the data, as sources"), EventNames.Num() > 40);
+	TestTrue(TEXT("the races have names"), EventNames.Num() > 40);
+	for (const FOsdsTrack& Track : OsdsTracks::All())
+	{
+		TSet<FString> Here;
+		for (const FOsdsRaceEvent& E : OsdsRaceSeries::EventsAt(Track.Id))
+		{
+			bool bTwice = false;
+			Here.Add(E.Name, &bTwice);
+			TestTrue(FString::Printf(TEXT("%s: '%s' is a name of its own"), *Track.Id, *E.Name), !E.Name.IsEmpty() && !bTwice);
+			TestTrue(FString::Printf(TEXT("%s: '%s' says what its numbers come from"), *Track.Id, *E.Name), !E.Source.IsEmpty() && !E.Source.Contains(TEXT("http")));
+			for (const FString& Text : { E.Name, E.Source, E.StageSource }) TestTrue(FString::Printf(TEXT("no series word in '%s'"), *Text), SeriesWordIn(Text).IsEmpty());
+		}
+	}
 
 	auto Check = [&](const FString& Text)
 	{
 		const FString Word = SeriesWordIn(Text);
 		if (!Word.IsEmpty()) AddError(FString::Printf(TEXT("'%s' shows the series name %s"), *Text, *Word));
-		for (const FString& E : EventNames) if (Text.Contains(E)) AddError(FString::Printf(TEXT("'%s' shows the event name %s"), *Text, *E));
 	};
 	const EOsdsRaceCarClass Classes[] = { EOsdsRaceCarClass::StockCar, EOsdsRaceCarClass::OvalOpenWheel, EOsdsRaceCarClass::Formula, EOsdsRaceCarClass::SportsCar, EOsdsRaceCarClass::Road };
 	const TCHAR* Expected[] = { TEXT("Stock car"), TEXT("Open-wheel"), TEXT("Formula"), TEXT("Sports car"), TEXT("Club") };
@@ -126,6 +137,7 @@ bool FOsdsRaceNamesShownTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("%s keeps its rulebook sources"), *Rules.Id), Rules.Cite.Num() > 0);
 		Check(Rules.Name);
 		Check(Rules.SafetyCarName);
+		for (const TPair<FString, FString>& Cite : Rules.Cite) Check(Cite.Value);
 		for (const FOsdsTrack& Track : OsdsTracks::All())
 		{
 			for (const int32 Percent : { 0, 5, 10, 25, 50, 100 })
@@ -157,6 +169,9 @@ bool FOsdsRaceMessagesShortTest::RunTest(const FString& Parameters)
 		AddInfo(Shown);
 		TestTrue(FString::Printf(TEXT("'%s' is %d letters"), *Shown, Shown.Len()), Shown.Len() <= FOsdsRaceMessages::MaxLetters);
 	}
+	TestEqual(TEXT("whole seconds"), FOsdsRaceControl::SecondsText(5.0), FString(TEXT("5")));
+	TestEqual(TEXT("part of a second is not rounded away"), FOsdsRaceControl::SecondsText(13.5), FString(TEXT("13.5")));
+	TestEqual(TEXT("rounds to the next whole second"), FOsdsRaceControl::SecondsText(29.98), FString(TEXT("30")));
 	return Texts.Num() > 10;
 }
 
@@ -178,6 +193,16 @@ bool FOsdsRaceNamesLengthTest::RunTest(const FString& Parameters)
 	H.TimeLimitS = 0.25 * 12.0 * 3600.0;
 	TestEqual(TEXT("hours"), OsdsRaceSeries::ShownLength(H), FString(TEXT("25% of the full 12 hours")));
 	H.FullHours = 2.667;
+	FOsdsSeriesRules Rules;
+	Rules.Short = TEXT("Stock car");
+	FOsdsRaceLength Own;
+	Own.Share = 0.1;
+	Own.Laps = 20;
+	Own.FullLaps = 200;
+	Own.EventName = TEXT("Flapjack 200");
+	TestEqual(TEXT("another race's name is not said"), OsdsRaceSeries::MenuNote(Rules, Own), FString(TEXT("Stock car rules. 10% of the full 200 laps. Choose it to change it.")));
+	Own.bOwnEvent = true;
+	TestEqual(TEXT("this race's is"), OsdsRaceSeries::MenuNote(Rules, Own), FString(TEXT("Stock car rules. Flapjack 200: 10% of the full 200 laps. Choose it to change it.")));
 	TestEqual(TEXT("hours and minutes"), OsdsRaceSeries::ShownLength(H), FString(TEXT("25% of the full 2 hours 40 minutes")));
 	return true;
 }
@@ -186,8 +211,6 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceNamesSourceTest, "OSDS.Gameplay.RaceNa
 bool FOsdsRaceNamesSourceTest::RunTest(const FString& Parameters)
 {
 	if (!TestTrue(TEXT("data/racing loads"), OsdsRaceSeries::EnsureLoaded())) return false;
-	const TArray<FString> EventNames = EventNamesInTheData();
-	TestTrue(TEXT("the events' names are there to look for"), EventNames.Num() > 40);
 	// Every text in the race, HUD and menu code, read from the source (a packaged game has none: nothing to check there).
 	const FString Dir = FPaths::Combine(FPaths::GameSourceDir(), TEXT("OSDS/Private/Gameplay"));
 	TArray<FString> Files;
@@ -211,16 +234,13 @@ bool FOsdsRaceNamesSourceTest::RunTest(const FString& Parameters)
 		for (int32 n = 0; n < Lines.Num(); ++n)
 		{
 			const FString& Line = Lines[n];
-			// Ids in lower case ("nascar") are data keys. The log and the reason kept for it (FOsdsRaceLength::Why) may name a rulebook.
-			if (Line.Contains(TEXT("UE_LOG")) || Line.Contains(TEXT("Out.Why ="))) continue;
 			for (int32 At = Line.Find(Open, ESearchCase::CaseSensitive); At != INDEX_NONE; At = Line.Find(Open, ESearchCase::CaseSensitive, ESearchDir::FromStart, At + 1))
 			{
 				const int32 From = At + Open.Len();
 				const int32 To = Line.Find(TEXT("\")"), ESearchCase::CaseSensitive, ESearchDir::FromStart, From);
 				const FString Text = Line.Mid(From, To == INDEX_NONE ? MAX_int32 : To - From);
 				const FString Word = SeriesWordIn(Text);
-				if (!Word.IsEmpty() && !Text.Equals(Word.ToLower(), ESearchCase::CaseSensitive)) AddError(FString::Printf(TEXT("%s:%d: '%s' has the series name %s"), *File, n + 1, *Text, *Word));
-				for (const FString& E : EventNames) if (Text.Contains(E)) AddError(FString::Printf(TEXT("%s:%d: '%s' has the event name %s"), *File, n + 1, *Text, *E));
+				if (!Word.IsEmpty()) AddError(FString::Printf(TEXT("%s:%d: '%s' has the series name %s"), *File, n + 1, *Text, *Word));
 			}
 		}
 	}

@@ -39,7 +39,7 @@ class Data(unittest.TestCase):
     def test_courses_agree_with_the_published_length(self):  # the limits of OSDS.World.Tracks.Data
         for t in TRACKS:
             if t['kind'] != 'street':
-                limit = 0.05 if t['kind'] == 'oval' else 0.035 if t['id'] == 'barber' else 0.03
+                limit = 0.05 if t['kind'] == 'oval' else 0.035 if t['id'] == 'birmingham' else 0.03
                 self.assertLess(abs(course_m(t) / 1609.344 / t['length_mi'] - 1), limit, t['id'])
 
     def test_start_is_on_the_course_and_faces_along_it(self):
@@ -92,13 +92,21 @@ class Data(unittest.TestCase):
 
 class Names(unittest.TestCase):
     def test_a_track_is_called_by_its_city_and_state(self):
-        real = {t[0]: t[1] for t in curate.TRACKS} | {t['id']: t['name'] for t in curate.STREETS}
         for t in TRACKS:
-            made = curate.named(t, real[t['id']])
-            for key in ('name', 'place', 'never_shown_names', 'never_shown_search'):
+            made = curate.named(t)
+            for key in ('name', 'place', 'old_names', 'old_words', 'old_starts'):
                 self.assertEqual(t[key], made[key], t['id'])
             self.assertIn(t['name'], (t['place'], t['place'] + ' (oval)', t['place'] + ' (road course)'))
         self.assertEqual(len({t['name'] for t in TRACKS}), len(TRACKS))
+
+    def test_old_names_are_hashes_and_name_one_track_each(self):
+        self.assertEqual(curate.name_hash("Otto's  Speed-Way, 2"), curate.name_hash('otto s speed way 2'))
+        self.assertEqual(curate.name_hash('a'), 'af63dc4c8601ec8c')  # FNV-1a's published test value
+        whose = {}
+        for t in TRACKS:
+            for h in t['old_names'] + t['old_words'] + t.get('old_ids', []):
+                self.assertTrue(len(h) == 16 and int(h, 16), t['id'])
+                self.assertEqual(whose.setdefault(h, t['id']), t['id'])
 
 
 class Surfaces(unittest.TestCase):

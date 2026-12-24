@@ -151,6 +151,12 @@ double FOsdsRaceControl::PenaltyTimeS(EOsdsPenalty P) const
 	}
 }
 
+FString FOsdsRaceControl::SecondsText(double S)
+{
+	const double Tenths = FMath::RoundToDouble(S * 10.0);
+	return FMath::Fmod(Tenths, 10.0) == 0.0 ? FString::Printf(TEXT("%.0f"), Tenths / 10.0) : FString::Printf(TEXT("%.1f"), Tenths / 10.0);
+}
+
 FString FOsdsRaceControl::PenaltyText(EOsdsPenalty P, double AddS)
 {
 	switch (P)
@@ -158,7 +164,7 @@ FString FOsdsRaceControl::PenaltyText(EOsdsPenalty P, double AddS)
 	case EOsdsPenalty::Time5: return TEXT("5 s added");
 	// A drive-through or a stop and go, served as time (no pit lane).
 	case EOsdsPenalty::DriveThrough:
-	case EOsdsPenalty::StopGo: return FString::Printf(TEXT("black flag, %.0f s added"), AddS);
+	case EOsdsPenalty::StopGo: return FString::Printf(TEXT("black flag, %s s added"), *SecondsText(AddS));
 	case EOsdsPenalty::Tail: return TEXT("restart at the back");
 	case EOsdsPenalty::GiveBack: return TEXT("give the place back");
 	default: return TEXT("warning");

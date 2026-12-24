@@ -5,7 +5,7 @@ from --from to --to metres round the course (from the course point nearest the s
 --offsets metres left/right of the course centre line, looking along the course. The realism stage
 puts the camera 1.65 m above the ground there and hides the car.
 
-usage: python lab/look/bake_poses.py lagunaseca --from 250 --to 450 --step 10 > poses.txt
+usage: python lab/look/bake_poses.py monterey --from 250 --to 450 --step 10 > poses.txt
 """
 import argparse
 import json

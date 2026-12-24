@@ -1365,6 +1365,7 @@ namespace OsdsTileBuilder
 
 		// ---------------------------------------------------------------- roads
 		B.Roads.Build(Data, Side, NeighbourEnds);
+		if (B.Venue.IsValid()) B.Roads.RacingNextDoor = OsdsTrackVenue::RacingNextDoor(*B.Venue);
 		{
 			// The ground on a tile's seam keeps the height both tiles share (no tile sees every road
 			// near its edge), so a road that runs along or near a seam cannot press it down: the road

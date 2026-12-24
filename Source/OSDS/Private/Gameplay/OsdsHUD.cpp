@@ -56,10 +56,11 @@ namespace OsdsHudRules
 		}
 	}
 
-	FString GearText(int32 Gear, bool bManual)
+	FString GearText(int32 Gear, bool bManual, bool bOneSpeed)
 	{
 		if (Gear < 0) { return TEXT("R"); }
 		if (Gear == 0) { return TEXT("N"); }
+		if (bOneSpeed) { return TEXT("D"); }
 		return bManual ? FString::FromInt(Gear) : FString::Printf(TEXT("D%d"), Gear);
 	}
 
@@ -198,6 +199,7 @@ void AOsdsHUD::SampleVehicle(float DeltaTimeS)
 	Mph = Readout.Mph;
 	Gear = Telemetry.Gear;
 	bManual = Telemetry.bManualTransmission;
+	bOneSpeed = Telemetry.bElectric;
 	Rpm = Telemetry.EngineSpeedRpm;
 	UpshiftRpm = Setup.UpshiftRpm;
 	RedlineRpm = Setup.RedlineRpm;
@@ -510,7 +512,7 @@ void AOsdsHUD::DrawGlance(float Scale, float DeltaTimeS)
 	const float NumberRight = X + 116.f * Scale;
 	DrawTextAt(FString::FromInt(Readout.Speed), true, 32.f * Scale, NumberRight, Y + 8.f * Scale, WithAlpha(Paper, Alpha), true);
 	DrawTextAt(FString(OsdsSpeedUnits::Label(Readout.Units)).ToUpper(), false, 10.f * Scale, NumberRight + 8.f * Scale, Y + 17.f * Scale, WithAlpha(Lime, Alpha));
-	DrawTextAt(OsdsHudRules::GearText(Gear, bManual), true, 13.f * Scale, NumberRight + 8.f * Scale, Y + 34.f * Scale, WithAlpha(Paper, Alpha));
+	DrawTextAt(OsdsHudRules::GearText(Gear, bManual, bOneSpeed), true, 13.f * Scale, NumberRight + 8.f * Scale, Y + 34.f * Scale, WithAlpha(Paper, Alpha));
 	DrawTextAt(FString::Printf(TEXT("%d rpm"), Readout.Rpm), false, 10.f * Scale, X + 16.f * Scale, Y + H - 34.f * Scale, WithAlpha(Dim, Alpha));
 	if (bAbs)
 	{
@@ -535,7 +537,7 @@ void AOsdsHUD::DrawFull(float Scale)
 	const float NumberRight = 150.f * Scale;
 	DrawTextAt(FString::FromInt(Readout.Speed), true, 36.f * Scale, NumberRight, Y + 12.f * Scale, Paper, true);
 	DrawTextAt(FString(OsdsSpeedUnits::Label(Readout.Units)).ToUpper(), false, 11.f * Scale, NumberRight + 10.f * Scale, Y + 22.f * Scale, Lime);
-	DrawTextAt(OsdsHudRules::GearText(Gear, bManual), true, 15.f * Scale, NumberRight + 10.f * Scale, Y + 42.f * Scale, Paper);
+	DrawTextAt(OsdsHudRules::GearText(Gear, bManual, bOneSpeed), true, 15.f * Scale, NumberRight + 10.f * Scale, Y + 42.f * Scale, Paper);
 
 	const float BarX = 250.f * Scale;
 	DrawTextAt(FString::Printf(TEXT("%d rpm"), Readout.Rpm), false, 11.f * Scale, BarX, Y + 22.f * Scale, Paper);
@@ -564,7 +566,9 @@ void AOsdsHUD::DrawFull(float Scale)
 
 void AOsdsHUD::DrawMessage(float Scale)
 {
-	if (Message.IsEmpty())
+	// Under a menu it only shows through the backdrop, behind the menu's own words.
+	const AOsdsPlayerController* Controller = Cast<AOsdsPlayerController>(PlayerOwner);
+	if (Message.IsEmpty() || (Controller && Controller->IsOverlayOpen()))
 	{
 		return;
 	}

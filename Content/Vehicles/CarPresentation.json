@@ -51,7 +51,7 @@
     },
   "nb2001": {
    "model": "data/art/traffic/miata_nb-5d103c56/scene.gltf",
-   "dials_note": "The NB cluster's five dials (Godot vehicle frame, metres: x right, y up, z rearward): hubs and scales fitted to the model's own dial faces in a 1600x900 cockpit capture (each needle's pivot, and the angle of 0, 20, 80 and 140 mph and of 0, 4 and 8 thousand r/min), each turned to the driver's eye. The model keeps its faces (\"face\": false): a needle mesh turns over each. The model's own white needles are part of the dash mesh and stay at rest under them. The model sits on each car's mount height (0.545 m for the lowered Miata, 0.51 m for the stock NBs), so the stock cars' hubs are 3.5 cm lower. Left to right: fuel, tachometer (red from 7000), coolant (top), speedometer (0-150 mph, US), oil pressure.",
+   "dials_note": "The roadster cluster's five dials (Godot vehicle frame, metres: x right, y up, z rearward): hubs and scales fitted to the model's own dial faces in a 1600x900 cockpit capture (each needle's pivot, and the angle of 0, 20, 80 and 140 mph and of 0, 4 and 8 thousand r/min), each turned to the driver's eye. The model keeps its faces (\"face\": false): a needle mesh turns over each. The model's own white needles are part of the dash mesh and stay at rest under them. The model sits on each car's mount height (0.545 m for the lowered roadster, 0.51 m for the stock ones), so the stock cars' hubs are 3.5 cm lower. Left to right: fuel, tachometer (red from 7000), coolant (top), speedometer (0-150 mph, US), oil pressure.",
    "dials": [
     { "quantity": "speed_mph", "centre_m": [-0.3106, 0.7844, -0.2901], "normal": [-0.0446, 0.2323, 0.9716], "radius_m": 0.036, "offset_m": 0.004, "face": false, "hide_model_needle": "white", "min": 0, "max": 150, "start_deg": -118, "sweep_deg": 225, "major_step": 20, "minor_per_major": 1, "caption": "MPH" },
     { "quantity": "rpm", "centre_m": [-0.4002, 0.7858, -0.2904], "normal": [0.0651, 0.2303, 0.9709], "radius_m": 0.036, "offset_m": 0.004, "face": false, "hide_model_needle": "white", "min": 0, "max": 8000, "start_deg": -129, "sweep_deg": 258, "major_step": 1000, "minor_per_major": 1, "label_divisor": 1000, "red_from": 7000, "caption": "x1000 r/min" },
@@ -61,7 +61,7 @@
    ],
    "credit": "\"Mazda MX-5 (NB) convertible HQ interior\" by Nieve5677 (https://sketchfab.com/niev), CC BY 4.0",
    "steering_ratio": 15.0,
-   "steering_ratio_source": "15:1 overall, power rack, 2.6 turns lock to lock (GoAuto, 2001 MX-5 review; the NB power rack is the same 1999-2005).",
+   "steering_ratio_source": "15:1 overall, power rack, 2.6 turns lock to lock (GoAuto, 2001 MX-5 review; the power rack is the same 1999-2005).",
    "paint": {
     "name": "Emerald Mica (DU)",
     "base": "#1f4a36",
@@ -70,7 +70,7 @@
     "flake": 0.55,
     "clear_coat_roughness": 0.035,
     "orange_peel": 0.3,
-    "source": "1999 NB Emerald Mica, a mica green; matched by eye to the green 1999 cars in the taste references (Kevauto front/rear 4.28.18, DestinationFearFan 1999 Mazda MX-5 Miata), which read lighter and less blue than the Godot build's #0f3b2a."
+    "source": "1999 emerald mica, a mica green; matched by eye to the green 1999 cars in the taste references (Kevauto front/rear 4.28.18, DestinationFearFan), which read lighter and less blue than the Godot build's #0f3b2a."
    },
    "roles": {
     "carpaint": "paint",
@@ -95,7 +95,7 @@
    "badges": [
     "mazda",
     {
-     "note": "MX-5 lettering on the tail panel, left of the plate",
+     "note": "model lettering on the tail panel, left of the plate",
      "box": [
       [
        -2.08,
@@ -110,7 +110,7 @@
      ]
     },
     {
-     "note": "mazda wordmark on the tail panel, right of the plate",
+     "note": "maker's wordmark on the tail panel, right of the plate",
      "box": [
       [
        -2.08,
@@ -139,7 +139,7 @@
     ],
     "flip_v": true,
     "radio_mhz": 91.3,
-    "source": "display_baseColor.png paints 5:12 between x 650-990 and y 15-112 of 1024 x 128; the dash shows it upside down (seven-segment 5 reads as 2), as 2:15. The NB clock is a 12-hour green LCD. The same mesh maps the texture's wrapped copy (V -0.91..0) onto the radio's LCD, which the stock radio uses for the tuned station: WLRN, Miami's public radio, at 91.3 FM."
+    "source": "display_baseColor.png paints 5:12 between x 650-990 and y 15-112 of 1024 x 128; the dash shows it upside down (seven-segment 5 reads as 2), as 2:15. The clock is a 12-hour green LCD. The same mesh maps the texture's wrapped copy (V -0.91..0) onto the radio's LCD, which the stock radio uses for the tuned station: WLRN, Miami's public radio, at 91.3 FM."
    },
    "roles_source": "'white' is the cluster's numerals and ticks and the console's labels (meshes only on the dash, x -9..47, y -83..-49 cm in the model): backlit like the real panel, 25 nits, which daylight in the cabin drowns and night shows.",
    "steering_wheel": {
@@ -154,12 +154,12 @@
      0.559
     ],
     "radius": 0.185,
-    "source": "Centre and column from the model (the rig's own ring search, which found the 0.162 m horn ring); radius 0.185 m: the NB's 370 mm wheel, measured on the model's rim (estimate)."
+    "source": "Centre and column from the model (the rig's own ring search, which found the 0.162 m horn ring); radius 0.185 m: the roadster's 370 mm wheel, measured on the model's rim (estimate)."
    }
   },
   "nb1999": {
    "model": "data/art/traffic/miata_nb-5d103c56/scene.gltf",
-   "dials_note": "The NB cluster's five dials (Godot vehicle frame, metres: x right, y up, z rearward): hubs and scales fitted to the model's own dial faces in a 1600x900 cockpit capture (each needle's pivot, and the angle of 0, 20, 80 and 140 mph and of 0, 4 and 8 thousand r/min), each turned to the driver's eye. The model keeps its faces (\"face\": false): a needle mesh turns over each. The model's own white needles are part of the dash mesh and stay at rest under them. The model sits on each car's mount height (0.545 m for the lowered Miata, 0.51 m for the stock NBs), so the stock cars' hubs are 3.5 cm lower. Left to right: fuel, tachometer (red from 7000), coolant (top), speedometer (0-150 mph, US), oil pressure.",
+   "dials_note": "The roadster cluster's five dials (Godot vehicle frame, metres: x right, y up, z rearward): hubs and scales fitted to the model's own dial faces in a 1600x900 cockpit capture (each needle's pivot, and the angle of 0, 20, 80 and 140 mph and of 0, 4 and 8 thousand r/min), each turned to the driver's eye. The model keeps its faces (\"face\": false): a needle mesh turns over each. The model's own white needles are part of the dash mesh and stay at rest under them. The model sits on each car's mount height (0.545 m for the lowered roadster, 0.51 m for the stock ones), so the stock cars' hubs are 3.5 cm lower. Left to right: fuel, tachometer (red from 7000), coolant (top), speedometer (0-150 mph, US), oil pressure.",
    "dials": [
     { "quantity": "speed_mph", "centre_m": [-0.3106, 0.7844, -0.2901], "normal": [-0.0446, 0.2323, 0.9716], "radius_m": 0.036, "offset_m": 0.004, "face": false, "hide_model_needle": "white", "min": 0, "max": 150, "start_deg": -118, "sweep_deg": 225, "major_step": 20, "minor_per_major": 1, "caption": "MPH" },
     { "quantity": "rpm", "centre_m": [-0.4002, 0.7858, -0.2904], "normal": [0.0651, 0.2303, 0.9709], "radius_m": 0.036, "offset_m": 0.004, "face": false, "hide_model_needle": "white", "min": 0, "max": 8000, "start_deg": -129, "sweep_deg": 258, "major_step": 1000, "minor_per_major": 1, "label_divisor": 1000, "red_from": 7000, "caption": "x1000 r/min" },
@@ -169,7 +169,7 @@
    ],
    "credit": "\"Mazda MX-5 (NB) convertible HQ interior\" by Nieve5677 (https://sketchfab.com/niev), CC BY 4.0",
    "steering_ratio": 15.0,
-   "steering_ratio_source": "15:1 overall, power rack, 2.6 turns lock to lock (GoAuto, 2001 MX-5 review; the NB power rack is the same 1999-2005).",
+   "steering_ratio_source": "15:1 overall, power rack, 2.6 turns lock to lock (GoAuto, 2001 MX-5 review; the power rack is the same 1999-2005).",
    "paint": {
     "name": "Emerald Mica (DU)",
     "base": "#1f4a36",
@@ -178,7 +178,7 @@
     "flake": 0.55,
     "clear_coat_roughness": 0.035,
     "orange_peel": 0.3,
-    "source": "1999 NB Emerald Mica, a mica green; matched by eye to the green 1999 cars in the taste references (Kevauto front/rear 4.28.18, DestinationFearFan 1999 Mazda MX-5 Miata), which read lighter and less blue than the Godot build's #0f3b2a."
+    "source": "1999 emerald mica, a mica green; matched by eye to the green 1999 cars in the taste references (Kevauto front/rear 4.28.18, DestinationFearFan), which read lighter and less blue than the Godot build's #0f3b2a."
    },
    "roles": {
     "carpaint": "paint",
@@ -203,7 +203,7 @@
    "badges": [
     "mazda",
     {
-     "note": "MX-5 lettering on the tail panel, left of the plate",
+     "note": "model lettering on the tail panel, left of the plate",
      "box": [
       [
        -2.08,
@@ -218,7 +218,7 @@
      ]
     },
     {
-     "note": "mazda wordmark on the tail panel, right of the plate",
+     "note": "maker's wordmark on the tail panel, right of the plate",
      "box": [
       [
        -2.08,
@@ -247,7 +247,7 @@
     ],
     "flip_v": true,
     "radio_mhz": 91.3,
-    "source": "display_baseColor.png paints 5:12 between x 650-990 and y 15-112 of 1024 x 128; the dash shows it upside down (seven-segment 5 reads as 2), as 2:15. The NB clock is a 12-hour green LCD. The same mesh maps the texture's wrapped copy (V -0.91..0) onto the radio's LCD, which the stock radio uses for the tuned station: WLRN, Miami's public radio, at 91.3 FM."
+    "source": "display_baseColor.png paints 5:12 between x 650-990 and y 15-112 of 1024 x 128; the dash shows it upside down (seven-segment 5 reads as 2), as 2:15. The clock is a 12-hour green LCD. The same mesh maps the texture's wrapped copy (V -0.91..0) onto the radio's LCD, which the stock radio uses for the tuned station: WLRN, Miami's public radio, at 91.3 FM."
    },
    "roles_source": "'white' is the cluster's numerals and ticks and the console's labels (meshes only on the dash, x -9..47, y -83..-49 cm in the model): backlit like the real panel, 25 nits, which daylight in the cabin drowns and night shows.",
    "steering_wheel": {
@@ -262,12 +262,12 @@
      0.559
     ],
     "radius": 0.185,
-    "source": "Centre and column from the model (the rig's own ring search, which found the 0.162 m horn ring); radius 0.185 m: the NB's 370 mm wheel, measured on the model's rim (estimate)."
+    "source": "Centre and column from the model (the rig's own ring search, which found the 0.162 m horn ring); radius 0.185 m: the roadster's 370 mm wheel, measured on the model's rim (estimate)."
    }
   },
   "mustang65": {
    "model": "data/art/traffic/mustang65-05f2a294/scene.gltf",
-   "dials_note": "The 1965 Mustang's standard cluster: a straight (ribbon) speedometer 0-120 mph across the middle, the fuel gauge in the left pod and the coolant temperature in the right. The model's cluster face is a blank flat oblong, so each gets a drawn face. Centres ray-cast onto the model's face from the driver's eye at the pods and band seen in a 1600x900 cockpit capture (Godot vehicle frame, before the 0.9187 lateral fit).",
+   "dials_note": "The 1965 car's standard cluster: a straight (ribbon) speedometer 0-120 mph across the middle, the fuel gauge in the left pod and the coolant temperature in the right. The model's cluster face is a blank flat oblong, so each gets a drawn face. Centres ray-cast onto the model's face from the driver's eye at the pods and band seen in a 1600x900 cockpit capture (Godot vehicle frame, before the 0.9187 lateral fit).",
    "dials": [
     { "quantity": "fuel", "centre_m": [-0.5009, 0.8112, -0.4974], "normal": [0, 0, 1], "radius_m": 0.026, "offset_m": 0.003, "min": 0, "max": 1, "start_deg": -60, "sweep_deg": 120, "major_step": 0.5, "start_label": "E", "end_label": "F", "caption": "FUEL" },
     { "quantity": "speed_mph", "centre_m": [-0.3947, 0.8115, -0.4974], "normal": [0, 0, 1], "radius_m": 0.013, "length_m": 0.13, "offset_m": 0.003, "min": 0, "max": 120, "major_step": 20, "minor_per_major": 1, "caption": "MPH" },
@@ -288,11 +288,11 @@
     ],
     "near_gain": 1.0,
     "far_gain": 0.62,
-    "source": "Ford 289 V8: firing order 1-5-4-2-6-3-7-8, cylinders 1-4 on the right (passenger) bank and 5-8 on the left (Ford service manual numbering); dual exhausts, the driver's-side pipe nearer. Bank gains 1.0 / 0.62 are an estimate (no recording synchronised with rpm)."
+    "source": "289 cubic inch V8: firing order 1-5-4-2-6-3-7-8, cylinders 1-4 on the right (passenger) bank and 5-8 on the left (maker's service manual numbering); dual exhausts, the driver's-side pipe nearer. Bank gains 1.0 / 0.62 are an estimate (no recording synchronised with rpm)."
    },
    "credit": "\"1965 Ford Mustang Convertible\" by Kristian LaGrange (https://sketchfab.com/kristian123), CC BY 4.0",
    "steering_ratio": 21.7,
-   "steering_ratio_source": "21.7:1 manual, 3.73 turns lock to lock (Ford specifications, as in chassis).",
+   "steering_ratio_source": "21.7:1 manual, 3.73 turns lock to lock (the maker's specifications, as in chassis).",
    "paint": {
     "name": "Atlas paint (author texture)",
     "base": "#8c1a1a",
@@ -312,7 +312,7 @@
    "badges": [
     "ford",
     {
-     "note": "FORD letters on the bonnet lip",
+     "note": "maker's letters on the bonnet lip",
      "box": [
       [
        1.98,
@@ -395,10 +395,10 @@
     },
   "model3": {
    "model": "data/art/traffic/model3-3a602469/scene.gltf",
-   "engine_sound": {"layout": "electric", "motor": {"pole_pairs": 3, "slots": 54, "pinion_teeth": 23, "max_rpm": 17000, "gain": 1.0}, "source": "Tesla rear drive unit: a 6-pole (3 pole pairs), 54-slot interior permanent magnet motor (secondary sources); 9.04:1 reduction. The pinion's tooth count and all levels are estimates."},
+   "engine_sound": {"layout": "electric", "motor": {"pole_pairs": 3, "slots": 54, "pinion_teeth": 23, "max_rpm": 17000, "gain": 1.0}, "source": "Rear drive unit: a 6-pole (3 pole pairs), 54-slot interior permanent magnet motor (secondary sources); 9.04:1 reduction. The pinion's tooth count and all levels are estimates."},
    "credit": "\"Tesla M3 model\" by wintrez (https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705), CC BY 4.0",
    "steering_ratio": 10.3,
-   "steering_ratio_source": "About 10:1 overall (two turns lock to lock), Tesla Model 3; estimate from reviews, unverified.",
+   "steering_ratio_source": "About 10:1 overall (two turns lock to lock); estimate from reviews, unverified.",
    "roles": {
     "carpaint": "paint",
     "OrangeLights": "lamp_amber",
@@ -411,10 +411,10 @@
   },
   "odyssey18": {
    "model": "data/art/traffic/odyssey-175ce6fb/scene.gltf",
-   "engine_sound": {"layout": "v6_60", "bank_of_event": [0, 1, 0, 1, 0, 1], "near_gain": 0.95, "far_gain": 0.85, "tone": {"body_hz": 190, "rasp_hz": 2100, "rasp_gain": 0.5, "cabin_filter": 0.22, "cylinder_spread": 0.04}, "source": "Honda J35Y6 60-degree V6, firing order 1-4-2-5-3-6, cylinders 1-3 and 4-6 on opposite banks (they alternate); one quiet exhaust. Tone is an estimate."},
+   "engine_sound": {"layout": "v6_60", "bank_of_event": [0, 1, 0, 1, 0, 1], "near_gain": 0.95, "far_gain": 0.85, "tone": {"body_hz": 190, "rasp_hz": 2100, "rasp_gain": 0.5, "cabin_filter": 0.22, "cylinder_spread": 0.04}, "source": "3.5 L 60-degree V6, firing order 1-4-2-5-3-6, cylinders 1-3 and 4-6 on opposite banks (they alternate); one quiet exhaust. Tone is an estimate."},
    "credit": "\"Honda Odessey\" by MattDoesBlender (https://sketchfab.com/3d-models/honda-odessey-175ce6fbbb11469ab068965ce4854554), CC BY 4.0",
    "steering_ratio": 16.0,
-   "steering_ratio_source": "About 16:1 (Odyssey, 2018); estimate, unverified.",
+   "steering_ratio_source": "About 16:1 (this kind of van, 2018); estimate, unverified.",
    "roles": {
     "Body": "paint",
     "kaca_Material": "glass",
@@ -425,10 +425,10 @@
   },
   "crv25": {
    "model": "data/art/traffic/crv25-91c66738/scene.gltf",
-   "engine_sound": {"layout": "i4", "tone": {"body_hz": 210, "rasp_hz": 2000, "rasp_gain": 0.4, "cabin_filter": 0.2}, "turbo": {"spool_rpm": 1700, "lag_s": 0.45, "whine_hz": 6500, "whine_gain": 0.6, "whoosh_gain": 0.6, "blow_off": "recirc", "count": 1}, "source": "Honda L15B7 1.5 L turbo inline four (179 lb-ft from 1700 rpm); quiet SUV exhaust. Levels are estimates."},
+   "engine_sound": {"layout": "i4", "tone": {"body_hz": 210, "rasp_hz": 2000, "rasp_gain": 0.4, "cabin_filter": 0.2}, "turbo": {"spool_rpm": 1700, "lag_s": 0.45, "whine_hz": 6500, "whine_gain": 0.6, "whoosh_gain": 0.6, "blow_off": "recirc", "count": 1}, "source": "1.5 L turbo inline four (179 lb-ft from 1700 rpm); quiet SUV exhaust. Levels are estimates."},
    "credit": "\"2025 Honda CR-V 1.5 VTEC Turbo CVT\" by Palma123 JAAT (https://sketchfab.com/3d-models/2025-honda-cr-v-15-vtec-turbo-cvt-91c6673859444597bf006a0ef8570005), CC BY 4.0",
    "steering_ratio": 14.3,
-   "steering_ratio_source": "About 14.3:1 variable-ratio rack (CR-V, 2023); estimate, unverified.",
+   "steering_ratio_source": "About 14.3:1 variable-ratio rack (this kind of SUV, 2023); estimate, unverified.",
    "roles": {
     "paintBlue": "paint",
     "GlassClear": "glass",
@@ -438,11 +438,11 @@
    "badges": [
     "honda",
     {
-     "note": "CR-V and hybrid lettering, front and rear (every part with the license material: its texture is the lettering)",
+     "note": "model lettering, front and rear (every part with the license material: its texture is the lettering)",
      "material": "license"
     },
-    {"note": "CR-V letters on the tailgate, one side", "material": "chromeGrille", "box": [[-2.32, -0.68, 0.77], [-2.12, -0.40, 0.92]]},
-    {"note": "CR-V letters on the tailgate, other side", "material": "chromeGrille", "box": [[-2.32, 0.40, 0.77], [-2.12, 0.68, 0.92]]},
+    {"note": "maker's letters on the tailgate, one side", "material": "chromeGrille", "box": [[-2.32, -0.68, 0.77], [-2.12, -0.40, 0.92]]},
+    {"note": "maker's letters on the tailgate, other side", "material": "chromeGrille", "box": [[-2.32, 0.40, 0.77], [-2.12, 0.68, 0.92]]},
     {"note": "small blue letters under the tailgate lettering", "material": "blue.001", "box": [[-2.32, -0.68, 0.77], [-2.12, 0.68, 0.92]]},
     {"note": "front grille emblem, chrome part", "material": "chromeGrille", "box": [[2.20, -0.105, 0.675], [2.40, 0.105, 0.87]]},
     {"note": "front grille emblem, black backing", "material": "blackBlinn", "box": [[2.20, -0.105, 0.675], [2.40, 0.105, 0.87]]}
@@ -461,13 +461,13 @@
       "paint": {"name": "Harbour teal metallic", "base": "#1f6d80", "metallic": 0.45, "base_roughness": 0.34, "flake": 0.5, "clear_coat_roughness": 0.03, "orange_peel": 0.2, "source": "own colour"},
       "tints": {"wheel_alloy": "#8f9296"},
       "roles": {"lamp_cover_glass": "authored", "reverse_light": "lamp_front", "plate_light": "authored", "dark_void": "authored", "mesh_black": "authored", "cab_speaker": "interior_plastic", "underbody_dark": "underbody", "gloss_black_roof": "trim_gloss", "cab_shift_plan": "authored", "cab_mark_white": "authored", "cab_red_button": "authored", "cab_lamp_clear": "authored", "cab_aluminium": "authored", "steer_aluminium": "authored"},
-      "engine_sound": {"layout": "i4", "tone": {"body_hz": 200, "rasp_hz": 2200, "rasp_gain": 1.2}, "turbo": {"spool_rpm": 1300, "lag_s": 0.5, "whine_hz": 6000, "whine_gain": 0.8, "whoosh_gain": 0.9, "blow_off": "recirc", "count": 1}, "source": "BMW B48 2.0 L turbo inline four (Mini US: 207 lb-ft from 1250 rpm, so boost from about 1300); stock recirculating valve. Tone and turbo levels are estimates, checked against the CC0 Mini Cooper S contact recording (Freesound 669623, docs/engine-sound.md)."}
+      "engine_sound": {"layout": "i4", "tone": {"body_hz": 200, "rasp_hz": 2200, "rasp_gain": 1.2}, "turbo": {"spool_rpm": 1300, "lag_s": 0.5, "whine_hz": 6000, "whine_gain": 0.8, "whoosh_gain": 0.9, "blow_off": "recirc", "count": 1}, "source": "2.0 L turbo inline four (the maker: 207 lb-ft from 1250 rpm, so boost from about 1300); stock recirculating valve. Tone and turbo levels are estimates, checked against a CC0 contact recording of such a car (Freesound 669623, docs/engine-sound.md)."}
     },
   "camaro87": {
    "model": "data/art/traffic/camaro85-c6d20cc3/scene.gltf",
    "credit": "\"1985 Chevrolet Camaro IROC-Z\" by Tony (https://sketchfab.com/tonyferello), CC BY 4.0",
    "steering_ratio": 14.0,
-   "steering_ratio_source": "14:1 power steering, 2.5 turns lock to lock (camarotech.com; secondary).",
+   "steering_ratio_source": "14:1 power steering, 2.5 turns lock to lock (an owners' site; secondary).",
    "engine_sound": {
     "layout": "v8_crossplane",
     "tone": {"body_hz": 160, "rasp_hz": 1600, "rasp_gain": 0.6, "exterior_filter": 0.42, "cylinder_spread": 0.15, "lope": 0.03},
@@ -493,7 +493,7 @@
     "flake": 0.0,
     "clear_coat_roughness": 0.05,
     "orange_peel": 0.4,
-    "source": "1987 Camaro Bright Red (code 81), a solid red; base/clear of the period with more orange peel than today's."
+    "source": "1987 bright red, a solid red; base/clear of the period with more orange peel than today's."
    },
    "roles": {
     "PAINT": "paint",

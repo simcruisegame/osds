@@ -176,7 +176,7 @@ bool FOsdsRaceCareTightLanesTest::RunTest(const FString& Parameters)
 {
 	// Where the track turns tighter than a car can (Sonoma's mapped centre bends to about 6 m, so the lane 3 m inside to 3 m) both
 	// lanes swing out together by up to a metre. The cars keep their lanes there, and stay clear of each other.
-	for (const TCHAR* Id : { TEXT("sonoma"), TEXT("charlotteroval"), TEXT("vir") })
+	for (const TCHAR* Id : { TEXT("sonoma"), TEXT("concordroad"), TEXT("alton") })
 	{
 		const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([Id](const FOsdsTrack& X) { return X.Id == Id; });
 		TArray<FVector2d> Loop;

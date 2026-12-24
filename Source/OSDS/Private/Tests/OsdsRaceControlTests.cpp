@@ -89,7 +89,7 @@ bool FOsdsRaceSeriesLengthTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("five presets"), OsdsRaceSeries::Presets().Num(), 5);
 	TestEqual(TEXT("10 % by default"), OsdsRaceSeries::DefaultPreset(), 10);
 	const FOsdsSeriesRules& Nascar = OsdsRaceSeries::RulesFor(EOsdsRaceCarClass::StockCar);
-	TestEqual(TEXT("a stock car races to NASCAR's rules"), Nascar.Id, FString(TEXT("nascar")));
+	TestEqual(TEXT("a stock car races to the stock car rules"), Nascar.Id, FString(TEXT("stock")));
 	const TArray<FOsdsRaceEvent>& Bristol = OsdsRaceSeries::EventsAt(TEXT("bristol"));
 	const TArray<FString>& Ref = OsdsRaceSeries::ReferenceOrder();
 	const double BristolKm = 0.533 * 1.609344;
@@ -112,7 +112,7 @@ bool FOsdsRaceSeriesLengthTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("COTA: 56 laps of 5.513 km"), OsdsRaceSeries::FiaLaps(305.0, 5.513), 56);
 	TestEqual(TEXT("Monaco: 78 laps of 3.337 km"), OsdsRaceSeries::FiaLaps(260.0, 3.337), 78);
 	const FOsdsSeriesRules& Fia = OsdsRaceSeries::RulesFor(EOsdsRaceCarClass::Formula);
-	TestEqual(TEXT("a formula car at COTA, 10 %: past 30.5 km"), OsdsRaceSeries::Length(Fia, OsdsRaceSeries::EventsAt(TEXT("cota")), Ref, false, 5.513, 10, 0).Laps, 6);
+	TestEqual(TEXT("a formula car at Austin, Texas, 10 %: past 30.5 km"), OsdsRaceSeries::Length(Fia, OsdsRaceSeries::EventsAt(TEXT("austin")), Ref, false, 5.513, 10, 0).Laps, 6);
 
 	// IMSA races to a time: 10 % of the Twelve Hours of Sebring is 72 minutes.
 	const FOsdsSeriesRules& Imsa = OsdsRaceSeries::RulesFor(EOsdsRaceCarClass::SportsCar);
@@ -175,7 +175,7 @@ bool FOsdsRaceControlOvertimeTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("still 20 laps"), F.Rc.GetRaceLaps(), 20);
 	}
 	{
-		// INDYCAR has no overtime: the same late caution finishes the race under yellow (INDYCAR 7.1.3.3).
+		// INDYCAR has no overtime: the same late caution finishes the race under yellow (open-wheel rules 7.1.3.3).
 		FRcField F;
 		F.Make({ { 17, 500.0 }, { 17, 450.0 }, { 17, 300.0 } });
 		F.Start(OsdsRaceSeries::RulesFor(EOsdsRaceCarClass::OvalOpenWheel), Laps(20), true);
@@ -234,7 +234,7 @@ bool FOsdsRaceControlFreePassTest::RunTest(const FString& Parameters)
 	const TArray<FOsdsRcSlot>& Line = F.Rc.GetLineup();
 	TestEqual(TEXT("and restarts at the tail"), Line.Num() ? Line.Last().Car : -1, 2);
 	TestEqual(TEXT("the leader on the inside of the front row"), Line.Num() ? Line[0].Car : -1, 0);
-	TestTrue(TEXT("NASCAR restarts double file"), Line.ContainsByPredicate([](const FOsdsRcSlot& S) { return S.Lane == 1 && S.BehindM == 0.0; }));
+	TestTrue(TEXT("stock cars restart double file"), Line.ContainsByPredicate([](const FOsdsRcSlot& S) { return S.Lane == 1 && S.BehindM == 0.0; }));
 	// The car that caused the caution is not given the pass, though it is lapped too.
 	TestEqual(TEXT("one free pass only"), F.Count(FOsdsRcEvent::EKind::LapCredit), 1);
 	return true;
@@ -347,7 +347,7 @@ bool FOsdsRaceControlRedTest::RunTest(const FString& Parameters)
 	for (FOsdsRcCar& C : F.Cars) C.SpeedMps = 0.0;
 	F.Step(3.0);
 	TestTrue(TEXT("stopped in line"), F.Rc.GetStep() == EOsdsNeutralStep::Held);
-	TestEqual(TEXT("in the physical order at the red (INDYCAR 7.7.2.1)"), F.Rc.GetLineup().Num() == 3 ? F.Rc.GetLineup()[1].Car : -1, 1);
+	TestEqual(TEXT("in the physical order at the red (open-wheel rules 7.7.2.1)"), F.Rc.GetLineup().Num() == 3 ? F.Rc.GetLineup()[1].Car : -1, 1);
 	F.Step(FOsdsRaceControl::RedHoldS + 0.5);
 	TestTrue(TEXT("resumes behind the pace car"), F.Rc.GetNeutral() == EOsdsNeutral::Caution);
 	F.Lap();
@@ -393,7 +393,7 @@ bool FOsdsRaceControlPassTest::RunTest(const FString& Parameters)
 		F.Step(0.1);
 		F.Cars[1].S = 510.0;
 		F.Step(0.1);
-		TestEqual(TEXT("jumping the start: 5 s (FIA B5.11)"), F.Rc.PenaltyFor(1), 5.0);
+		TestEqual(TEXT("jumping the start: 5 s (formula rules B5.11)"), F.Rc.PenaltyFor(1), 5.0);
 	}
 	return true;
 }
@@ -650,7 +650,7 @@ bool FOsdsRaceControlLocalYellowTest::RunTest(const FString& Parameters)
 	F.Step(0.1);
 	TestTrue(TEXT("a pass under the yellow: a drive-through, served as time"), F.Rc.PenaltyFor(2) > 0.0);
 	for (int32 i = 0; i < 90; ++i) F.Step(0.1);
-	TestTrue(TEXT("still stopped: a full course yellow (INDYCAR 7.2.2.2)"), F.Rc.GetNeutral() == EOsdsNeutral::Caution && !F.Rc.IsSafetyCar());
+	TestTrue(TEXT("still stopped: a full course yellow (open-wheel rules 7.2.2.2)"), F.Rc.GetNeutral() == EOsdsNeutral::Caution && !F.Rc.IsSafetyCar());
 	return true;
 }
 

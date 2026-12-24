@@ -60,12 +60,12 @@ $Defs = @{
     'seven-mile'  = @('-OsdsStart=24.706,-81.154')
     'high-five'   = @('-OsdsStart=32.925,-96.764')
     # The start/finish line of the track (data\tracks\tracks.json); the robot laps its racing surface.
-    'lagunaseca'  = @('-OsdsTrack=lagunaseca')
+    'monterey'  = @('-OsdsTrack=monterey')
 }
 # The watchdog's drives are fixed, so that two runs compare.
-$Fixed = @{ 'lagunaseca' = @{ Kmh = 110; Seconds = 150 }; 'ocean-drive' = @{ Kmh = 60; Seconds = 90 } }
+$Fixed = @{ 'monterey' = @{ Kmh = 110; Seconds = 150 }; 'ocean-drive' = @{ Kmh = 60; Seconds = 90 } }
 if ($Watchdog) {
-    $Roads = @('lagunaseca', 'ocean-drive')
+    $Roads = @('monterey', 'ocean-drive')
     if (-not $PSBoundParameters.ContainsKey('Car')) { $Car = 'nb2001_lowered' }
 }
 $Failures = @()
