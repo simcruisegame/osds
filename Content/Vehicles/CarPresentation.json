@@ -1,618 +1,54 @@
 {
  "_comment": "How each car looks in the Unreal client (Source/OSDS/*/Presentation). Physics stays in data/cars/<id>.json. Boxes and points use the Unreal vehicle frame: X forward, Y right, Z up, metres, origin midway between the axles at the physics body origin. Colours are \"#rrggbb\" sRGB. Roles: see OsdsCarMaterialRoles.h. Every value that copies a real car names its source.",
  "cars": {
+    "driftcar": { "screen": {"material": "cab_screen_dial", "texture_px": [1024, 576], "flip_v": false, "speed_box_px": [404, 250, 620, 390], "tach_centre_px": [512, 330], "tach_band_px": [229, 261], "tach_start_deg": -120, "tach_deg_per_1000": 26.667, "tach_painted_end_deg": -120, "backlight_nits": 300},
+      "credit": "Slide Dish by the OSDS contributors, our own model (MIT)",
+      "fit_note": "Our own model: body, kit, cage and cabin built by scripts. Wheels are the nodes wheel_fl..wheel_rr, brakes wheel_*_brake, hand brake lever handbrake_lever.",
+      "fit_track": false,
+      "auto_badges": false,
+      "badges": [],
+      "steering_ratio": 10.0,
+      "steering_ratio_source": "(estimate) quick drift steering kit; about two turns lock to lock.",
+      "steering_wheel": {"centre": [0.205, -0.36, 0.79], "axis": [-0.9511, 0, 0.309], "radius": 0.175, "node": "steering_wheel"},
+      "dials": [
+        {"quantity": "boost_psi", "centre_m": [-0.175, 0.8444, -0.508], "normal": [0.0, 0.243, 0.97], "radius_m": 0.032, "offset_m": 0.003, "face": false, "min": 0, "max": 40, "start_deg": -135, "sweep_deg": 270},
+        {"quantity": "coolant", "centre_m": [-0.545, 0.8444, -0.508], "normal": [0.0, 0.243, 0.97], "radius_m": 0.032, "offset_m": 0.003, "face": false, "min": 0, "max": 1, "start_deg": -135, "sweep_deg": 270},
+        {"quantity": "oil_temp_c", "centre_m": [-0.545, 0.7639, -0.4879], "normal": [0.0, 0.243, 0.97], "radius_m": 0.032, "offset_m": 0.003, "face": false, "min": 40, "max": 160, "start_deg": -135, "sweep_deg": 270},
+        {"quantity": "oil_pressure", "centre_m": [-0.175, 0.7639, -0.4879], "normal": [0.0, 0.243, 0.97], "radius_m": 0.032, "offset_m": 0.003, "face": false, "min": 0, "max": 1, "start_deg": -135, "sweep_deg": 270}
+      ],
+      "paint": {"name": "Coral and violet", "base": "#f2603c", "metallic": 0.0, "base_roughness": 0.35, "flake": 0.0, "clear_coat_roughness": 0.08, "orange_peel": 0.2, "source": "An original plain colour; race cars of this kind carry a vinyl wrap, which is smoother than paint but less glossy (estimate)."},
+      "roles": {"car_paint": "paint", "tyre_rubber": "tyre", "tyre_side_wall": "tyre", "cab_dial_face": "gauge", "cab_switch_print": "authored", "cab_belt_cloth": "cloth", "cab_seat_cloth": "cloth", "cab_foam": "cloth", "steer_mark": "authored", "steer_metal": "authored", "cab_cage_paint": "authored", "cab_shell_paint": "authored", "cab_sheet_paint": "authored", "frame_paint": "authored", "spring_paint": "authored", "dark_void": "authored", "exhaust_metal": "bare_metal", "underbody_dark": "underbody", "cab_screen_dial": "gauge", "cab_carbon": "authored", "carbon_aero_plastic": "authored", "wing_paint": "authored", "bar_paint": "authored", "nut_paint": "authored", "decal_banner": "authored", "decal_plate": "authored", "wheel_alloy_mint": "authored", "wheel_lip_polished": "chrome", "exhaust_blued": "authored", "cab_white_button": "authored", "cab_seat_pad": "cloth", "tow_strap": "cloth", "lamp_cover_glass": "authored", "lamp_cover_smoke": "authored", "reverse_light": "lamp_front", "tyre_groove": "tyre"},
+      "model": "data/art/cars/driftcar/driftcar.glb"
+    },
+    "ecross24": {
+      "screen": {"material": "cab_screen_dial", "speed_only": true, "texture_px": [1024, 384], "flip_v": false, "speed_box_px": [386, 76, 638, 222], "speed_unit_box_px": [452, 226, 572, 278], "backlight_nits": 150},
+      "model": "data/art/cars/ecross24/ecross24.glb",
+      "credit": "Forge Stallion by the OSDS contributors, our own model (MIT)",
+      "fit_track": false,
+      "auto_badges": false,
+      "badges": [],
+      "steering_ratio": 14.6,
+      "steering_ratio_source": "14.6:1, the specification sheet of a car of this class.",
+      "steering_wheel": {"centre": [0.385, -0.37, 0.942], "axis": [-0.9272, 0.0, 0.3746], "radius": 0.2005, "parts": [{"materials": ["steer_aluminium", "steer_gloss_black", "steer_interior_hard", "steer_interior_soft", "steer_leather_trim", "steer_mark_white", "steer_thread_accent"], "box": [[0.245, -0.594, 0.701], [0.525, -0.146, 1.149]]}]},
+      "dials": [],
+      "paint": {"name": "Night black metallic", "base": "#101114", "metallic": 0.35, "base_roughness": 0.3, "flake": 0.35, "clear_coat_roughness": 0.02, "orange_peel": 0.15, "source": "own colour"},
+      "tints": {"wheel_alloy": "#3a3c40"},
+      "roles": {"lamp_cover_glass": "authored", "reverse_light": "lamp_front", "plate_light": "authored", "dark_void": "authored", "mesh_black": "authored", "cab_speaker": "interior_plastic", "underbody_dark": "underbody", "gloss_black_roof": "trim_gloss", "cab_mark_white": "authored", "cab_red_button": "authored", "cab_lamp_clear": "authored", "cab_aluminium": "authored", "steer_aluminium": "authored", "wheel_alloy_bright": "authored"}
+    },
   "nb2001_lowered": {
-   "model": "data/art/traffic/miata_nb-5d103c56/scene.gltf",
-   "dials_note": "The NB cluster's five dials (Godot vehicle frame, metres: x right, y up, z rearward): hubs and scales fitted to the model's own dial faces in a 1600x900 cockpit capture (each needle's pivot, and the angle of 0, 20, 80 and 140 mph and of 0, 4 and 8 thousand r/min), each turned to the driver's eye. The model keeps its faces (\"face\": false): a needle mesh turns over each. The model's own white needles are part of the dash mesh and stay at rest under them. The model sits on each car's mount height (0.545 m for the lowered Miata, 0.51 m for the stock NBs), so the stock cars' hubs are 3.5 cm lower. Left to right: fuel, tachometer (red from 7000), coolant (top), speedometer (0-150 mph, US), oil pressure.",
-   "dials": [
-    { "quantity": "speed_mph", "centre_m": [-0.3106, 0.8194, -0.2901], "normal": [-0.0446, 0.2323, 0.9716], "radius_m": 0.036, "offset_m": 0.004, "face": false, "hide_model_needle": "white", "min": 0, "max": 150, "start_deg": -118, "sweep_deg": 225, "major_step": 20, "minor_per_major": 1, "caption": "MPH" },
-    { "quantity": "rpm", "centre_m": [-0.4002, 0.8208, -0.2904], "normal": [0.0651, 0.2303, 0.9709], "radius_m": 0.036, "offset_m": 0.004, "face": false, "hide_model_needle": "white", "min": 0, "max": 8000, "start_deg": -129, "sweep_deg": 258, "major_step": 1000, "minor_per_major": 1, "label_divisor": 1000, "red_from": 7000, "caption": "x1000 r/min" },
-    { "quantity": "coolant", "centre_m": [-0.3533, 0.8483, -0.2916], "normal": [0.0078, 0.1982, 0.9801], "radius_m": 0.015, "offset_m": 0.004, "face": false, "hide_model_needle": "white", "min": 0, "max": 1, "start_deg": -50, "sweep_deg": 100, "major_step": 0.5, "start_label": "C", "end_label": "H" },
-    { "quantity": "fuel", "centre_m": [-0.4548, 0.8058, -0.2877], "normal": [0.1309, 0.2468, 0.9602], "radius_m": 0.015, "offset_m": 0.004, "face": false, "hide_model_needle": "white", "min": 0, "max": 1, "start_deg": -50, "sweep_deg": 100, "major_step": 0.5, "start_label": "E", "end_label": "F" },
-    { "quantity": "oil_pressure", "centre_m": [-0.2559, 0.8037, -0.2873], "normal": [-0.1109, 0.2499, 0.9619], "radius_m": 0.015, "offset_m": 0.004, "face": false, "hide_model_needle": "white", "min": 0, "max": 1, "start_deg": -50, "sweep_deg": 100, "major_step": 0.5, "start_label": "L", "end_label": "H" }
-   ],
-   "credit": "\"Mazda MX-5 (NB) convertible HQ interior\" by Nieve5677 (https://sketchfab.com/niev), CC BY 4.0",
-   "steering_ratio": 15.0,
-   "steering_ratio_source": "15:1 overall, power rack, 2.6 turns lock to lock (GoAuto, 2001 MX-5 review; the NB power rack is the same 1999-2005).",
-   "paint": {
-    "name": "Very dark green metallic",
-    "base": "#12301f",
-    "metallic": 0.45,
-    "base_roughness": 0.38,
-    "flake": 0.5,
-    "clear_coat_roughness": 0.035,
-    "orange_peel": 0.3,
-    "source": "owner's reference photos"
-   },
-   "roles": {
-    "carpaint": "paint",
-    "material_20": "wheel_alloy",
-    "tire": "tyre",
-    "brakedisk": "brake_disc",
-    "windowglass": "glass",
-    "clearglass": "lamp_front",
-    "redglass": "lamp_rear",
-    "orangeglass": "lamp_amber",
-    "mirror": "mirror_glass",
-    "display": "gauge",
-    "LicPlate_black": "hidden",
-    "LicPlate_blue": "hidden",
-    "LicPlate_yellow": "hidden",
-    "LicPlate_white": "hidden",
-    "white": "gauge",
-    "interior_fourth": "cloth"
-   },
-   "tints": {
-    "interior_plastic": "#2e2f30",
-    "cloth": "#101011"
-   },
-   "badges": [
-    "mazda",
-    {
-     "note": "MX-5 lettering on the tail panel, left of the plate",
-     "box": [
-      [
-       -2.08,
-       -0.52,
-       0.5
-      ],
-      [
-       -1.78,
-       -0.24,
-       0.72
-      ]
-     ]
+      "model": "data/art/cars/nb2001_lowered/nb2001_lowered.glb",
+      "credit": "Green Bean by the OSDS contributors, our own model (MIT)",
+      "fit_note": "Own open two-seater. Wheels are the nodes wheel_fl..wheel_rr, brakes wheel_*_brake. Hoop, folded top, wing, seats and wheels are in the model.",
+      "fit_track": false,
+      "auto_badges": false,
+      "badges": [],
+      "steering_ratio": 15.0,
+      "steering_wheel": {"centre": [0.085, -0.347, 0.756], "axis": [-0.9063, 0.0, 0.4226], "radius": 0.18, "node": "steering_wheel"},
+      "dials": [{"quantity": "rpm", "centre_m": [-0.351, 0.7903, -0.2991], "normal": [0.0, 0.2698, 0.9629], "radius_m": 0.047, "offset_m": 0.003, "face": false, "min": 0, "max": 8000, "start_deg": -129, "sweep_deg": 258, "major_step": 1000, "minor_per_major": 5, "label_divisor": 1000, "red_from": 7000}, {"quantity": "speed_mph", "centre_m": [-0.257, 0.7846, -0.2975], "normal": [0.0, 0.2698, 0.9629], "radius_m": 0.041, "offset_m": 0.003, "face": false, "min": 0, "max": 160, "start_deg": -129, "sweep_deg": 258, "major_step": 20, "minor_per_major": 4}, {"quantity": "fuel", "centre_m": [-0.435, 0.8057, -0.3034], "normal": [0.0, 0.2698, 0.9629], "radius_m": 0.0195, "offset_m": 0.003, "face": false, "min": 0, "max": 1, "start_deg": -55, "sweep_deg": 110, "major_step": 0.5, "minor_per_major": 2}, {"quantity": "coolant", "centre_m": [-0.435, 0.7634, -0.2915], "normal": [0.0, 0.2698, 0.9629], "radius_m": 0.0195, "offset_m": 0.003, "face": false, "min": 0, "max": 1, "start_deg": -55, "sweep_deg": 110, "major_step": 0.5, "minor_per_major": 2}, {"quantity": "oil_pressure", "centre_m": [-0.5896, 0.9242, -0.2636], "normal": [0.2998, 0.1098, 0.9476], "radius_m": 0.026, "offset_m": 0.003, "face": false, "min": 0, "max": 1, "start_deg": -120, "sweep_deg": 240, "major_step": 0.25, "minor_per_major": 2}],
+      "paint": {"name": "Very dark green metallic", "base": "#12301f", "metallic": 0.45, "base_roughness": 0.38, "flake": 0.5, "clear_coat_roughness": 0.035, "orange_peel": 0.3},
+      "roles": {"lamp_cover_glass": "authored", "lamp_reflector": "authored", "lens_back": "authored", "reverse_light": "lamp_front", "dark_void": "authored", "black_gap": "authored", "underbody_dark": "underbody", "gauge_faces": "authored", "radio_front": "authored", "climate_marks": "authored", "grille_wire": "authored", "cooler_core": "authored", "cab_bucket_cloth": "cloth", "hood_fabric": "cloth", "cab_aluminium": "authored", "cab_aluminium_dark": "authored", "cab_sill_steel": "authored", "cab_speaker_net": "interior_plastic", "wheel_lip_polished": "authored", "wheel_alloy": "authored", "wheel_cap": "authored", "cab_seat_cloth": "cloth", "part_cab_seat_cloth": "cloth", "part_cab_aluminium_dark": "authored"},
+      "steering_ratio_source": "15:1 overall, power rack, the figure of a car of this class."
     },
-    {
-     "note": "mazda wordmark on the tail panel, right of the plate",
-     "box": [
-      [
-       -2.08,
-       0.24,
-       0.5
-      ],
-      [
-       -1.78,
-       0.52,
-       0.72
-      ]
-     ]
-    },
-    {
-     "note": "Blue square on the steering wheel horn pad",
-     "material": "blue",
-     "box": [[0.04, -0.39, 0.73], [0.14, -0.32, 0.81]]
-    },
-    {
-     "note": "door glass, left (windows down with the top)",
-     "material": "windowglass",
-     "box": [
-      [
-       -0.7,
-       -0.85,
-       0.75
-      ],
-      [
-       0.35,
-       -0.5,
-       1.3
-      ]
-     ]
-    },
-    {
-     "note": "door glass, right (windows down with the top)",
-     "material": "windowglass",
-     "box": [
-      [
-       -0.7,
-       0.5,
-       0.75
-      ],
-      [
-       0.35,
-       0.85,
-       1.3
-      ]
-     ]
-    },
-    {
-     "note": "soft top header (black): the owner's top is folded behind the seats and the windscreen header is a thin strip in his photo, with no visor frame; the model's closed-top header bar (about 14 cm tall by 18 cm deep) and sun visors drew a thick dark band across the driver's view. Parts wholly inside this box (the model's header bar, 10 cm ahead to 4 cm behind the screen top). The rear-view mirror's black housing sits against it and goes too (the glass stays).",
-     "material": "black",
-     "box": [
-      [
-       -0.12,
-       -0.62,
-       1.05
-      ],
-      [
-       0.17,
-       0.62,
-       1.45
-      ]
-     ]
-    },
-    {
-     "note": "soft top (black): the owner drives top down; parts wholly behind the windscreen header and above the door line, seats kept",
-     "material": "black",
-     "box": [
-      [
-       -1.3,
-       -0.9,
-       0.75
-      ],
-      [
-       0.1,
-       0.9,
-       1.35
-      ]
-     ]
-    },
-    {
-     "note": "soft top (interior_second): the owner drives top down; parts wholly behind the windscreen header and above the door line, seats kept",
-     "material": "interior_second",
-     "box": [
-      [
-       -1.3,
-       -0.9,
-       0.75
-      ],
-      [
-       0.1,
-       0.9,
-       1.35
-      ]
-     ]
-    },
-    {
-     "note": "soft top (interior_third): the owner drives top down; parts wholly behind the windscreen header and above the door line, seats kept",
-     "material": "interior_third",
-     "box": [
-      [
-       -1.3,
-       -0.9,
-       0.75
-      ],
-      [
-       0.1,
-       0.9,
-       1.35
-      ]
-     ]
-    },
-    {
-     "note": "soft top (interior_fifth): the owner drives top down; parts wholly behind the windscreen header and above the door line, seats kept",
-     "material": "interior_fifth",
-     "box": [
-      [
-       -1.3,
-       -0.9,
-       0.75
-      ],
-      [
-       0.1,
-       0.9,
-       1.35
-      ]
-     ]
-    },
-    {
-     "note": "soft top (windowglass): the owner drives top down; parts wholly behind the windscreen header and above the door line, seats kept",
-     "material": "windowglass",
-     "box": [
-      [
-       -1.3,
-       -0.9,
-       0.75
-      ],
-      [
-       0.1,
-       0.9,
-       1.35
-      ]
-     ]
-    },
-    {
-     "note": "soft top (chrome): the owner drives top down; parts wholly behind the windscreen header and above the door line, seats kept",
-     "material": "chrome",
-     "box": [
-      [
-       -1.3,
-       -0.9,
-       0.75
-      ],
-      [
-       0.1,
-       0.9,
-       1.35
-      ]
-     ]
-    },
-    {
-     "note": "soft top (carpaint): the owner drives top down; parts wholly behind the windscreen header and above the door line, seats kept",
-     "material": "carpaint",
-     "box": [
-      [
-       -1.3,
-       -0.9,
-       0.75
-      ],
-      [
-       0.1,
-       0.9,
-       1.35
-      ]
-     ]
-    }
-   ],
-   "clock": {
-    "material": "display",
-    "box": [
-     0.586,
-     0.1,
-     0.962,
-     0.9
-    ],
-    "clear": [
-     0.3,
-     0.5
-    ],
-    "flip_v": true,
-    "radio_mhz": 91.3,
-    "source": "display_baseColor.png paints 5:12 between x 650-990 and y 15-112 of 1024 x 128; the dash shows it upside down (seven-segment 5 reads as 2), as 2:15. The NB clock is a 12-hour green LCD. The same mesh maps the texture's wrapped copy (V -0.91..0) onto the radio's LCD, which the stock radio uses for the tuned station: WLRN, Miami's public radio, at 91.3 FM."
-   },
-   "roles_source": "'white' is the cluster's numerals and ticks and the console's labels (meshes only on the dash, x -9..47, y -83..-49 cm in the model): backlit like the real panel, 25 nits, which daylight in the cabin drowns and night shows.",
-   "steering_wheel": {
-    "centre": [
-     0.11,
-     -0.351,
-     0.713
-    ],
-    "axis": [
-     -0.829,
-     0.035,
-     0.559
-    ],
-    "radius": 0.185,
-    "parts": [ { "materials": ["interior_second"], "box": [[0.0, -0.54, 0.59], [0.31, -0.17, 0.955]] } ],
-    "source": "Centre and column from the model (the rig's own ring search, which found the 0.162 m horn ring); radius 0.185 m: the NB's 370 mm wheel, measured on the model's rim (estimate). parts: the wheel's one mesh island (rim, spokes, hub, column boss), box measured on the fitted model."
-   },
-   "addons": [
-    {
-     "name": "roll bar, left leg",
-     "tube": {
-      "from": [
-       -0.74,
-       -0.5,
-       0.62
-      ],
-      "to": [
-       -0.74,
-       -0.5,
-       1.0899999999999999
-      ],
-      "radius": 0.019
-     },
-     "colour": "#0b0b0b",
-     "metallic": 0.0,
-     "roughness": 0.42
-    },
-    {
-     "name": "roll bar, right leg",
-     "tube": {
-      "from": [
-       -0.74,
-       0.5,
-       0.62
-      ],
-      "to": [
-       -0.74,
-       0.5,
-       1.0899999999999999
-      ],
-      "radius": 0.019
-     },
-     "colour": "#0b0b0b",
-     "metallic": 0.0,
-     "roughness": 0.42
-    },
-    {
-     "name": "roll bar, left bend",
-     "tube": {
-      "from": [
-       -0.74,
-       -0.5,
-       1.0899999999999999
-      ],
-      "to": [
-       -0.74,
-       -0.43,
-       1.16
-      ],
-      "radius": 0.019
-     },
-     "colour": "#0b0b0b",
-     "metallic": 0.0,
-     "roughness": 0.42
-    },
-    {
-     "name": "roll bar, right bend",
-     "tube": {
-      "from": [
-       -0.74,
-       0.5,
-       1.0899999999999999
-      ],
-      "to": [
-       -0.74,
-       0.43,
-       1.16
-      ],
-      "radius": 0.019
-     },
-     "colour": "#0b0b0b",
-     "metallic": 0.0,
-     "roughness": 0.42
-    },
-    {
-     "name": "roll bar, top",
-     "tube": {
-      "from": [
-       -0.74,
-       -0.43,
-       1.16
-      ],
-      "to": [
-       -0.74,
-       0.43,
-       1.16
-      ],
-      "radius": 0.019
-     },
-     "colour": "#0b0b0b",
-     "metallic": 0.0,
-     "roughness": 0.42
-    },
-    {
-     "name": "roll bar, diagonal",
-     "tube": {
-      "from": [
-       -0.74,
-       -0.45,
-       1.14
-      ],
-      "to": [
-       -0.74,
-       0.48,
-       0.72
-      ],
-      "radius": 0.016
-     },
-     "colour": "#0b0b0b",
-     "metallic": 0.0,
-     "roughness": 0.42
-    },
-    {
-     "name": "roll bar, left stay",
-     "tube": {
-      "from": [
-       -0.74,
-       -0.44,
-       1.1199999999999999
-      ],
-      "to": [
-       -1.08,
-       -0.44,
-       0.86
-      ],
-      "radius": 0.016
-     },
-     "colour": "#0b0b0b",
-     "metallic": 0.0,
-     "roughness": 0.42
-    },
-    {
-     "name": "roll bar, right stay",
-     "tube": {
-      "from": [
-       -0.74,
-       0.44,
-       1.1199999999999999
-      ],
-      "to": [
-       -1.08,
-       0.44,
-       0.86
-      ],
-      "radius": 0.016
-     },
-     "colour": "#0b0b0b",
-     "metallic": 0.0,
-     "roughness": 0.42
-    },
-    {
-     "name": "folded soft top",
-     "box": {
-      "centre": [
-       -0.98,
-       0.0,
-       0.9
-      ],
-      "size": [
-       0.3,
-       1.22,
-       0.09
-      ],
-      "pitch_deg": 0.0
-     },
-     "colour": "#0b0b0b",
-     "metallic": 0.0,
-     "roughness": 0.42
-    },
-    {
-     "name": "wing, left upright",
-     "box": {
-      "centre": [
-       -1.81,
-       -0.43,
-       0.92
-      ],
-      "size": [
-       0.07,
-       0.012,
-       0.08
-      ],
-      "pitch_deg": 0.0
-     },
-     "colour": "#0b0b0b",
-     "metallic": 0.0,
-     "roughness": 0.42
-    },
-    {
-     "name": "wing, right upright",
-     "box": {
-      "centre": [
-       -1.81,
-       0.43,
-       0.92
-      ],
-      "size": [
-       0.07,
-       0.012,
-       0.08
-      ],
-      "pitch_deg": 0.0
-     },
-     "colour": "#0b0b0b",
-     "metallic": 0.0,
-     "roughness": 0.42
-    },
-    {
-     "name": "wing, left mount",
-     "box": {
-      "centre": [
-       -1.81,
-       -0.43,
-       0.885
-      ],
-      "size": [
-       0.09,
-       0.03,
-       0.015
-      ],
-      "pitch_deg": 0.0
-     },
-     "colour": "#9a9da0",
-     "metallic": 0.6,
-     "roughness": 0.3
-    },
-    {
-     "name": "wing, right mount",
-     "box": {
-      "centre": [
-       -1.81,
-       0.43,
-       0.885
-      ],
-      "size": [
-       0.09,
-       0.03,
-       0.015
-      ],
-      "pitch_deg": 0.0
-     },
-     "colour": "#9a9da0",
-     "metallic": 0.6,
-     "roughness": 0.3
-    },
-    {
-     "name": "wing, plane",
-     "box": {
-      "centre": [
-       -1.84,
-       0.0,
-       0.96
-      ],
-      "size": [
-       0.26,
-       1.36,
-       0.018
-      ],
-      "pitch_deg": 7.0
-     },
-     "colour": "#060606",
-     "metallic": 0.0,
-     "roughness": 0.08
-    },
-    {
-     "name": "wing, trailing lip",
-     "box": {
-      "centre": [
-       -1.965,
-       0.0,
-       0.98
-      ],
-      "size": [
-       0.025,
-       1.36,
-       0.03
-      ],
-      "pitch_deg": 0.0
-     },
-     "colour": "#060606",
-     "metallic": 0.0,
-     "roughness": 0.08
-    },
-    {
-     "name": "wing, left tip",
-     "box": {
-      "centre": [
-       -1.86,
-       -0.685,
-       0.955
-      ],
-      "size": [
-       0.17,
-       0.006,
-       0.065
-      ],
-      "pitch_deg": 0.0
-     },
-     "colour": "#9a9da0",
-     "metallic": 0.6,
-     "roughness": 0.3
-    },
-    {
-     "name": "wing, right tip",
-     "box": {
-      "centre": [
-       -1.86,
-       0.685,
-       0.955
-      ],
-      "size": [
-       0.17,
-       0.006,
-       0.065
-      ],
-      "pitch_deg": 0.0
-     },
-     "colour": "#9a9da0",
-     "metallic": 0.6,
-     "roughness": 0.3
-    }
-   ],
-   "addons_source": "owner's reference photos",
-   "wheel_design": {
-    "style": "mesh",
-    "rim_diameter_in": 15,
-    "rim_width_in": 8,
-    "lip_in": 1.3,
-    "dish_in": 1.6,
-    "spokes": 12,
-    "source": "owner's reference photos"
-   },
-   "seats_source": "owner's reference photos"
-  },
   "nb2001": {
    "model": "data/art/traffic/miata_nb-5d103c56/scene.gltf",
    "dials_note": "The NB cluster's five dials (Godot vehicle frame, metres: x right, y up, z rearward): hubs and scales fitted to the model's own dial faces in a 1600x900 cockpit capture (each needle's pivot, and the angle of 0, 20, 80 and 140 mph and of 0, 4 and 8 thousand r/min), each turned to the driver's eye. The model keeps its faces (\"face\": false): a needle mesh turns over each. The model's own white needles are part of the dash mesh and stay at rest under them. The model sits on each car's mount height (0.545 m for the lowered Miata, 0.51 m for the stock NBs), so the stock cars' hubs are 3.5 cm lower. Left to right: fuel, tachometer (red from 7000), coolant (top), speedometer (0-150 mph, US), oil pressure.",
@@ -944,82 +380,19 @@
    ]
   },
   "porsche992": {
-   "model": "data/art/traffic/porsche992-318cfb72/scene.gltf",
-   "fit_note": "Fitted from the model's own geometry (python, ticket #47): the front is the model's -X end (manifest flip true); wheelbase 2.322 model units = 2.45 m, scale 1.055. All four wheels are one 'Rims' node, so the rig cuts them by the ground contacts and tyre surfaces (Rubber_Rough = tyre). The driver sits on the left. The steering wheel uses measured rim geometry and declared wheel islands. Digital instruments, headlamp emitters, full badge review and driver-eye fit still need cockpit and exterior review.",
-   "dials_note": "The central analogue tachometer of the 992.1. The hub and face normal come from the centre cap of the model's 07_-_Default34341 mesh in the fitted Godot frame, before the lateral scale. The sweep is estimated from Porsche's 2019 Newsroom photo of the 992 Carrera 4S cluster. The right inner display carries an original speed readout.",
-   "dials": [
-    {"quantity": "rpm", "centre_m": [-0.36532, 0.82653, -0.42737], "normal": [0, 0.125, 0.99216], "radius_m": 0.057, "offset_m": 0.002, "min": 0, "max": 8000, "start_deg": -131, "sweep_deg": 260, "major_step": 1000, "minor_per_major": 1, "label_divisor": 1000, "red_from": 7500, "caption": "x1000 r/min"}
-   ],
-   "screen": {"material": "07_-_Default343412#gauge", "speed_only": true, "texture_px": [256, 256], "flip_v": true, "speed_box_px": [46, 82, 210, 148], "speed_unit_box_px": [74, 154, 182, 187], "backlight_nits": 150},
-   "role_areas": [
-    {"note": "right inner dash display, measured on the fitted mesh", "material": "07_-_Default343412", "role": "gauge", "box": [[0.406, -0.303, 0.773], [0.448, -0.208, 0.870]]},
-    {"note": "cabin trim on the dash and console (the Chrome_Clean22 parts inside the cabin; the exhaust tips at the tail are outside the box)", "material": "Chrome_Clean22", "role": "trim_gloss", "box": [[-1.5, -1.0, 0.0], [1.6, 1.0, 1.4]]},
-    {"note": "left tail-lamp inner emitter and its attached diffuser, beneath the clear lens", "material": "Glass_Clear", "role": "lamp_rear", "box": [[-2.151, -0.750, 0.735], [-1.868, -0.475, 0.791]]},
-    {"note": "right tail-lamp inner emitter and its attached diffuser, beneath the clear lens", "material": "Glass_Clear", "role": "lamp_rear", "box": [[-2.151, 0.475, 0.735], [-1.868, 0.750, 0.791]]},
-    {"note": "left door mirror glass", "material": "07_-_Default222", "role": "mirror_glass", "box": [[0.190, -1.040, 0.875], [0.350, -0.790, 1.020]]},
-    {"note": "interior rear-view mirror glass", "material": "07_-_Default222", "role": "mirror_glass", "box": [[0.220, -0.136, 1.080], [0.260, 0.136, 1.160]]},
-    {"note": "right door mirror glass", "material": "07_-_Default222", "role": "mirror_glass", "box": [[0.190, 0.790, 0.875], [0.350, 1.040, 1.020]]}
-   ],
-   "credit": "\"Porsche 911 992 Carrera S\" by Nieve5677 (https://sketchfab.com/niev), CC BY 4.0",
-   "steering_ratio": 15.0,
-   "steering_ratio_source": "15.0:1 on centre, variable to about 12.25:1 off centre (Porsche 992 Carrera S, as recorded in lab/cars/porsche992-research.md).",
-   "steering_wheel": {
-    "centre": [0.221, -0.371, 0.773],
-    "axis": [-0.960, 0, 0.282],
-    "radius": 0.195,
-    "parts": [
-     {"materials": ["Leather_Uph3_Black", "07_-_Default3243", "Chrome_Clean22#trim_gloss"], "box": [[0.145, -0.572, 0.582], [0.340, -0.170, 0.964]]}
-    ],
-    "source": "Wheel islands and rim measured from the fitted glTF in Unreal vehicle metres. The box follows the rim, hub, spokes and trim and excludes the fixed column and stalks."
-   },
-   "paint": {
-    "name": "Carmine Red",
-    "base": "#a1141c",
-    "metallic": 0.0,
-    "base_roughness": 0.3,
-    "flake": 0.0,
-    "clear_coat_roughness": 0.03,
-    "orange_peel": 0.2,
-    "source": "Porsche Carmine Red (84A), a solid red like the model's Carpaint_Simple_Ruby; the hex is matched by eye to a photograph (estimate)."
-   },
-   "roles": {
-    "Carpaint_Simple_Ruby": "paint",
-    "black": "trim_gloss",
-    "black22": "trim_gloss",
-    "Glass_Clear": "glass",
-    "Rubber_Rough": "tyre",
-    "Iron_Clean_Distorted": "brake_disc",
-    "material": "brake_caliper",
-    "Rims__0": "hidden",
-    "Chrome_Clean": "chrome",
-    "Chrome_Clean2": "chrome",
-    "Chrome_Clean22": "chrome",
-    "Leather_Uph3_Red": "leather",
-    "Leather_Uph3_Black": "leather",
-    "07_-_Default3243": "interior_plastic",
-    "07_-_Default": "lamp_rear",
-    "04_-_Default": "plate",
-    "05_-_Default": "interior_plastic",
-    "07_-_Default222": "interior_plastic",
-    "07_-_Default34342": "gauge",
-    "07_-_Default34341": "gauge",
-    "07_-_Default343412": "gauge",
-    "07_-_D1": "gauge",
-    "07_-_Default3434": "gauge"
-   },
-   "interior_note": "The model's cabin has no colours of its own (every material is plain white), so the game painted it light grey and white (the Owner's drive, 2026-11-29). The tints give the standard 992 Carrera S interior: black leather (wheel, seats, door cards, headlining and pillars; the model's red leather parts too), black grained plastic (dash, the 07_-_Default222 dash-top face of the Sport Chrono clock and the cowl strip; 05_-_Default, the steering-wheel hub around the removed crest; all formerly white). The 07_-_Default rear strip is the full-width tail-lamp bar (it was white; now a red lamp lens that lights with the tail lamps), and the cabin part of Chrome_Clean22 (trim on the dash and console) is gloss black trim by a role area, as the standard interior (estimate); the same material at the tail stays chrome (the exhaust tips), and dark glass faces for the two side displays of the cluster, which show black backgrounds around their gauges in the real car. The black values are estimates (albedo about 0.02-0.04).",
-   "tints": {
-    "leather": "#222223",
-    "interior_plastic": "#1d1d1e",
-    "gauge": "#111113"
-   },
-   "badges": [
-    "porsche",
-    {"note": "crest on the front lid (the 05_-_Default part at the nose)", "material": "05_-_Default", "box": [[1.95, -0.1, 0.5], [2.15, 0.1, 0.7]]},
-    {"note": "PORSCHE lettering on the rear light bar and the tail script above it (chrome parts wholly inside)", "material": "Chrome_Clean2", "box": [[-2.35, -0.36, 0.6], [-2.05, 0.36, 0.85]]},
-    {"note": "crest plate on the steering-wheel hub", "material": "05_-_Default", "box": [[0.184, -0.394, 0.725], [0.211, -0.347, 0.784]]}
-   ]
-  },
+      "model": "data/art/cars/porsche992/porsche992.glb",
+      "credit": "Danke by the OSDS contributors, our own model (MIT)",
+      "fit_track": false,
+      "auto_badges": false,
+      "badges": [],
+      "steering_ratio": 15.0,
+      "steering_ratio_source": "15.0:1, the game's driving data for this class of car.",
+      "steering_wheel": {"centre": [0.33, -0.37, 0.766], "axis": [-0.9397, 0.0, 0.342], "radius": 0.1965, "parts": [{"materials": ["steer_aluminium", "steer_gloss_black", "steer_interior_hard", "steer_interior_soft", "steer_leather_trim", "steer_mark_white", "steer_thread_accent"], "box": [[0.19, -0.59, 0.525], [0.47, -0.15, 0.965]]}]},
+      "dials": [{"quantity": "speed_mph", "centre_m": [-0.453, 0.7839, -0.5061], "normal": [0.0, 0.3229, 0.9464], "radius_m": 0.054, "offset_m": 0.003, "face": false, "min": 0, "max": 200, "start_deg": -125, "sweep_deg": 250, "major_step": 40, "minor_per_major": 1}, {"quantity": "rpm", "centre_m": [-0.287, 0.7839, -0.5061], "normal": [0.0, 0.3229, 0.9464], "radius_m": 0.054, "offset_m": 0.003, "face": false, "min": 0, "max": 9000, "start_deg": -125, "sweep_deg": 250, "major_step": 1000, "minor_per_major": 1, "label_divisor": 1000, "red_from": 7500}],
+      "paint": {"name": "Amber bronze metallic", "base": "#94602c", "metallic": 0.5, "base_roughness": 0.34, "flake": 0.55, "clear_coat_roughness": 0.03, "orange_peel": 0.2, "source": "own colour"},
+      "tints": {"wheel_alloy": "#6d7076"},
+      "roles": {"lamp_cover_glass": "authored", "reverse_light": "lamp_front", "plate_light": "authored", "dark_void": "authored", "mesh_black": "authored", "cab_speaker": "interior_plastic", "underbody_dark": "underbody", "cab_mark_white": "authored", "cab_red_button": "authored", "cab_lamp_clear": "authored", "cab_aluminium": "authored", "steer_aluminium": "authored"}
+    },
   "model3": {
    "model": "data/art/traffic/model3-3a602469/scene.gltf",
    "engine_sound": {"layout": "electric", "motor": {"pole_pairs": 3, "slots": 54, "pinion_teeth": 23, "max_rpm": 17000, "gain": 1.0}, "source": "Tesla rear drive unit: a 6-pole (3 pole pairs), 54-slot interior permanent magnet motor (secondary sources); 9.04:1 reduction. The pinion's tooth count and all levels are estimates."},
@@ -1076,44 +449,20 @@
    ]
   },
   "mini15s": {
-   "model": "data/art/traffic/minif56-carla/scene.gltf",
-   "engine_sound": {"layout": "i4", "tone": {"body_hz": 200, "rasp_hz": 2200, "rasp_gain": 1.2}, "turbo": {"spool_rpm": 1300, "lag_s": 0.5, "whine_hz": 6000, "whine_gain": 0.8, "whoosh_gain": 0.9, "blow_off": "recirc", "count": 1}, "source": "BMW B48 2.0 L turbo inline four (Mini US: 207 lb-ft from 1250 rpm, so boost from about 1300); stock recirculating valve. Tone and turbo levels are estimates, checked against the CC0 Mini Cooper S contact recording (Freesound 669623, docs/engine-sound.md)."},
-   "credit": "\"Mini Cooper\" by the CARLA Team (carla-simulator/carla-content), CC BY 4.0",
-   "steering_ratio": 14.2,
-   "steering_ratio_source": "14.2:1 Servotronic electric rack (MINI media information, F56).",
-   "paint": {
-    "name": "Chili Red",
-    "base": "#a8121a",
-    "metallic": 0.05,
-    "base_roughness": 0.3,
-    "flake": 0.0,
-    "clear_coat_roughness": 0.03,
-    "orange_peel": 0.25,
-    "source": "MINI Chili Red, a solid red; matched by eye to the CARLA model's own bodywork colour."
-   },
-   "roles": {
-    "MI_MiniCooper_Bodywork": "paint",
-    "MI_MiniCooper_Details01": "authored",
-    "MI_MiniCooper_Details02": "authored",
-    "MI_MiniCooper_CentreScreen": "gauge",
-    "MI_MiniCooper_DriverDial": "gauge",
-    "MI_LicensePlate": "hidden",
-    "MI_MiniCooper_Glass_Parked": "glass"
-   },
-   "role_areas": [
-    {"note": "left door mirror glass", "material": "MI_MiniCooper_Details02", "role": "mirror_glass", "box": [[0.388, -0.915, 0.918], [0.418, -0.740, 1.069]]},
-    {"note": "interior rear-view mirror glass", "material": "MI_MiniCooper_Details01", "role": "mirror_glass", "box": [[0.3228, -0.0953, 1.1735], [0.3248, 0.0953, 1.2340]]},
-    {"note": "right door mirror glass", "material": "MI_MiniCooper_Details02", "role": "mirror_glass", "box": [[0.385, 0.740, 0.914], [0.415, 0.914, 1.065]]}
-   ],
-   "steering_wheel": { "parts": [ { "materials": ["MI_MiniCooper_Details01"], "box": [[0.31, -0.49, 0.685], [0.445, -0.17, 1.0]] } ], "source": "The CARLA mesh's wheel islands (rim, three spokes, hub and caps), measured on the fitted model; the model draws the wheel and the cabin with one material, so the box holds the column stalks and shroud out." },
-   "badges": [
-    "mini",
-    {"note": "winged logo on the bonnet's front edge", "material": "MI_MiniCooper_Details02", "box": [[1.55, -0.15, 0.68], [1.98, 0.15, 1.0]]},
-    {"note": "winged logo on the tailgate (the tailgate release)", "material": "MI_MiniCooper_Details02", "box": [[-1.98, -0.15, 0.72], [-1.6, 0.15, 1.05]]},
-    {"note": "COOPER S lettering on the tailgate, right of the release", "material": "MI_MiniCooper_Details02", "box": [[-1.98, 0.12, 0.6], [-1.55, 0.6, 0.95]]},
-    {"note": "red S on the grille's left edge", "material": "MI_MiniCooper_Details02", "box": [[1.7, -0.6, 0.56], [2.05, -0.28, 0.78]]}
-   ]
-  },
+      "model": "data/art/cars/mini15s/mini15s.glb",
+      "credit": "Biggie by the OSDS contributors, our own model (MIT)",
+      "fit_track": false,
+      "auto_badges": false,
+      "badges": [],
+      "steering_ratio": 14.2,
+      "steering_ratio_source": "14.2:1, the game's driving data for this class of car.",
+      "steering_wheel": {"centre": [0.415, -0.33, 0.851], "axis": [-0.9135, 0.0, 0.4067], "radius": 0.1985, "parts": [{"materials": ["steer_aluminium", "steer_gloss_black", "steer_interior_hard", "steer_interior_soft", "steer_leather_trim", "steer_mark_white", "steer_thread_accent"], "box": [[0.275, -0.552, 0.616], [0.555, -0.108, 1.06]]}]},
+      "dials": [{"quantity": "speed_mph", "centre_m": [-0.411, 0.8817, -0.6531], "normal": [0.0, 0.3029, 0.953], "radius_m": 0.051, "offset_m": 0.003, "face": false, "min": 0, "max": 160, "start_deg": -125, "sweep_deg": 250, "major_step": 20, "minor_per_major": 1}, {"quantity": "rpm", "centre_m": [-0.249, 0.8817, -0.6531], "normal": [0.0, 0.3029, 0.953], "radius_m": 0.051, "offset_m": 0.003, "face": false, "min": 0, "max": 8000, "start_deg": -125, "sweep_deg": 250, "major_step": 1000, "minor_per_major": 1, "label_divisor": 1000, "red_from": 6500}],
+      "paint": {"name": "Harbour teal metallic", "base": "#1f6d80", "metallic": 0.45, "base_roughness": 0.34, "flake": 0.5, "clear_coat_roughness": 0.03, "orange_peel": 0.2, "source": "own colour"},
+      "tints": {"wheel_alloy": "#8f9296"},
+      "roles": {"lamp_cover_glass": "authored", "reverse_light": "lamp_front", "plate_light": "authored", "dark_void": "authored", "mesh_black": "authored", "cab_speaker": "interior_plastic", "underbody_dark": "underbody", "gloss_black_roof": "trim_gloss", "cab_shift_plan": "authored", "cab_mark_white": "authored", "cab_red_button": "authored", "cab_lamp_clear": "authored", "cab_aluminium": "authored", "steer_aluminium": "authored"},
+      "engine_sound": {"layout": "i4", "tone": {"body_hz": 200, "rasp_hz": 2200, "rasp_gain": 1.2}, "turbo": {"spool_rpm": 1300, "lag_s": 0.5, "whine_hz": 6000, "whine_gain": 0.8, "whoosh_gain": 0.9, "blow_off": "recirc", "count": 1}, "source": "BMW B48 2.0 L turbo inline four (Mini US: 207 lb-ft from 1250 rpm, so boost from about 1300); stock recirculating valve. Tone and turbo levels are estimates, checked against the CC0 Mini Cooper S contact recording (Freesound 669623, docs/engine-sound.md)."}
+    },
   "camaro87": {
    "model": "data/art/traffic/camaro85-c6d20cc3/scene.gltf",
    "credit": "\"1985 Chevrolet Camaro IROC-Z\" by Tony (https://sketchfab.com/tonyferello), CC BY 4.0",
@@ -1174,542 +523,74 @@
    ]
   },
   "stockcar": {
-   "model": "data/art/traffic/stockcar-1154e18c/scene.gltf",
-   "credit": "\"Custom Gen 4 Stock Car\" by SpeedX06 (https://sketchfab.com/SpeedX06), CC BY 4.0; changed: scaled, wheelbase set to 110 in, tyre lettering removed, body coloured, steering wheel lowered or replaced, cabin refitted for OSDS",
-   "fit_note": "Prepared in Blender (2026-12-13): scale 0.585 gives the 60.5 in tread and 27.5 in tyres; the body, cage and frame are stretched 0.278 m between the axles to the real 110 in wheelbase. Wheels are named wheel_fl..wheel_rr. The body colour and the lamp stickers are in the body map, so the paint role keeps the map. Not yet looked at in the game. Cabin (4.1): race wheel, display or gauges, cage and belts by authoring/cars/race_cabins.py.",
-   "steering_ratio": 12.0,
-   "steering_ratio_source": "(estimate) quick-ratio steering box of a stock car; no published figure found.",
-   "engine_sound": {
-    "layout": "v8_crossplane",
-    "tone": {
-     "body_hz": 190,
-     "rasp_hz": 2100,
-     "rasp_gain": 0.9,
-     "exterior_filter": 0.7,
-     "cylinder_spread": 0.12,
-     "lope": 0.06
+      "credit": "Otto by the OSDS contributors, our own model (MIT)",
+      "fit_note": "Our own model: body, cage and cabin built by scripts. Wheels are the nodes wheel_fl..wheel_rr, brakes wheel_*_brake.",
+      "fit_track": false,
+      "auto_badges": false,
+      "badges": [],
+      "steering_ratio": 12.0,
+      "steering_ratio_source": "(estimate) quick-ratio steering box of a stock car; no published figure found.",
+      "steering_wheel": {"centre": [0.355, -0.39, 0.8], "axis": [-0.9397, 0, 0.342], "radius": 0.206, "node": "steering_wheel"},
+      "dials": [
+        {"quantity": "rpm", "centre_m": [-0.39, 0.8554, -0.545], "normal": [0.0, 0.243, 0.97], "radius_m": 0.058, "offset_m": 0.003, "face": false, "min": 0, "max": 10000, "start_deg": -135, "sweep_deg": 270},
+        {"quantity": "speed_mph", "centre_m": [-0.283, 0.8845, -0.5523], "normal": [0.0, 0.243, 0.97], "radius_m": 0.031, "offset_m": 0.003, "face": false, "min": 0, "max": 240, "start_deg": -135, "sweep_deg": 270},
+        {"quantity": "oil_pressure", "centre_m": [-0.495, 0.8845, -0.5523], "normal": [0.0, 0.243, 0.97], "radius_m": 0.031, "offset_m": 0.003, "face": false, "min": 0, "max": 1, "start_deg": -135, "sweep_deg": 270},
+        {"quantity": "volts", "centre_m": [-0.495, 0.8088, -0.5333], "normal": [0.0, 0.243, 0.97], "radius_m": 0.031, "offset_m": 0.003, "face": false, "min": 8, "max": 18, "start_deg": -135, "sweep_deg": 270},
+        {"quantity": "oil_temp_c", "centre_m": [-0.283, 0.8088, -0.5333], "normal": [0.0, 0.243, 0.97], "radius_m": 0.031, "offset_m": 0.003, "face": false, "min": 37.78, "max": 148.89, "start_deg": -135, "sweep_deg": 270},
+        {"quantity": "coolant", "centre_m": [-0.205, 0.8845, -0.5523], "normal": [0.0, 0.243, 0.97], "radius_m": 0.031, "offset_m": 0.003, "face": false, "min": 0, "max": 1, "start_deg": -135, "sweep_deg": 270},
+        {"quantity": "fuel_psi", "centre_m": [-0.205, 0.8088, -0.5333], "normal": [0.0, 0.243, 0.97], "radius_m": 0.031, "offset_m": 0.003, "face": false, "min": 0, "max": 15, "start_deg": -135, "sweep_deg": 270}
+      ],
+      "paint": {"name": "Blue and white", "base": "#1f4fb4", "metallic": 0.0, "base_roughness": 0.35, "flake": 0.0, "clear_coat_roughness": 0.08, "orange_peel": 0.2, "source": "An original plain colour; race cars of this kind carry a vinyl wrap, which is smoother than paint but less glossy (estimate)."},
+      "roles": {"car_paint": "paint", "tyre_rubber": "tyre", "tyre_side_wall": "tyre", "cab_dial_face": "gauge", "cab_switch_print": "authored", "cab_belt_cloth": "cloth", "cab_net_cloth": "cloth", "cab_seat_cloth": "cloth", "cab_foam": "cloth", "steer_mark": "authored", "steer_metal": "authored", "cab_cage_paint": "authored", "cab_shell_paint": "authored", "cab_sheet_paint": "authored", "frame_paint": "authored", "spring_paint": "authored", "wheel_alloy_dark": "authored", "dark_void": "authored", "exhaust_metal": "bare_metal", "underbody_dark": "underbody"},
+      "model": "data/art/cars/stockcar/stockcar.glb",
+      "engine_sound": {"layout": "v8_crossplane", "tone": {"body_hz": 190, "rasp_hz": 2100, "rasp_gain": 0.9, "exterior_filter": 0.7, "cylinder_spread": 0.12, "lope": 0.06}, "bank_of_event": [0, 1, 1, 0, 1, 0, 0, 1], "near_gain": 1.0, "far_gain": 0.8, "source": "358 cu in pushrod V8 with a cross-plane crank, firing order 1-8-4-3-6-5-7-2 (small-block pattern), open side exhaust with no silencer. Tone numbers are estimates."}
     },
-    "bank_of_event": [
-     0,
-     1,
-     1,
-     0,
-     1,
-     0,
-     0,
-     1
-    ],
-    "near_gain": 1.0,
-    "far_gain": 0.8,
-    "source": "358 cu in pushrod V8 with a cross-plane crank, firing order 1-8-4-3-6-5-7-2 (small-block pattern), open side exhaust with no silencer. Tone numbers are estimates."
-   },
-   "steering_wheel": {
-    "node": "steering",
-    "source": "The model's own steering wheel nodes (steering_wheel_hi and steering_2)."
-   },
-   "paint": {
-    "name": "Blue",
-    "base": "#183c8c",
-    "metallic": 0.0,
-    "base_roughness": 0.35,
-    "flake": 0.0,
-    "clear_coat_roughness": 0.08,
-    "orange_peel": 0.2,
-    "source": "An original plain colour; race cars of this kind carry a vinyl wrap, which is smoother than paint but less glossy (estimate)."
-   },
-   "roles": {
-    "sc_body": "paint",
-    "sc_glass": "glass",
-    "sc_tire_front": "tyre",
-    "sc_tire_rear": "tyre",
-    "sc_rim_front": "wheel_alloy",
-    "sc_rim_rear": "wheel_alloy",
-    "sc_metal1": "bare_metal",
-    "sc_metal2": "bare_metal",
-    "sc_metal3": "underbody",
-    "sc_leather": "leather",
-    "sc_leather_b": "leather",
-    "sc_extra": "cloth",
-    "cab_wheel": "interior_plastic",
-    "cab_grip": "rubber",
-    "cab_button_a": "interior_plastic",
-    "cab_button_b": "interior_plastic",
-    "cab_column": "bare_metal",
-    "cab_belt": "cloth",
-    "cab_buckle": "bare_metal",
-    "cab_cage": "bare_metal",
-    "cab_dash": "interior_plastic",
-    "cab_panel": "interior_plastic",
-    "cab_net": "cloth"
-   },
-   "badges": [],
-   "dials": [
-    {
-     "quantity": "rpm",
-     "centre_m": [
-      -0.375,
-      0.878,
-      -0.525
-     ],
-     "normal": [
-      0,
-      0,
-      1
-     ],
-     "radius_m": 0.055,
-     "offset_m": 0.003,
-     "min": 0,
-     "max": 10000,
-     "start_deg": -135,
-     "sweep_deg": 270,
-     "major_step": 1000,
-     "minor_per_major": 1,
-     "label_divisor": 1000,
-     "red_from": 9000,
-     "caption": "x1000 RPM"
-    },
-    {
-     "quantity": "oil_pressure",
-     "centre_m": [
-      -0.25,
-      0.878,
-      -0.525
-     ],
-     "normal": [
-      0,
-      0,
-      1
-     ],
-     "radius_m": 0.032,
-     "offset_m": 0.003,
-     "min": 0,
-     "max": 1,
-     "start_deg": -60,
-     "sweep_deg": 120,
-     "major_step": 0.5,
-     "start_label": "0",
-     "end_label": "100",
-     "caption": "OIL"
-    },
-    {
-     "quantity": "coolant",
-     "centre_m": [
-      -0.17,
-      0.878,
-      -0.525
-     ],
-     "normal": [
-      0,
-      0,
-      1
-     ],
-     "radius_m": 0.032,
-     "offset_m": 0.003,
-     "min": 0,
-     "max": 1,
-     "start_deg": -60,
-     "sweep_deg": 120,
-     "major_step": 0.5,
-     "start_label": "C",
-     "end_label": "H",
-     "caption": "WATER"
-    },
-    {
-     "quantity": "fuel",
-     "centre_m": [
-      -0.09,
-      0.878,
-      -0.525
-     ],
-     "normal": [
-      0,
-      0,
-      1
-     ],
-     "radius_m": 0.032,
-     "offset_m": 0.003,
-     "min": 0,
-     "max": 1,
-     "start_deg": -60,
-     "sweep_deg": 120,
-     "major_step": 0.5,
-     "start_label": "E",
-     "end_label": "F",
-     "caption": "FUEL"
-    }
-   ],
-   "dials_note": "A large tachometer and round gauges on a flat panel, the Gen 4 stock car layout (no speedometer on the real car; the game HUD shows speed). Positions are estimates."
-  },
   "nextgenstock": {
-    "model": "data/art/traffic/nextgenstock-1154e18c/scene.gltf",
-    "credit": "\"Custom Gen 4 Stock Car\" by SpeedX06 (https://sketchfab.com/SpeedX06), CC BY 4.0; changed: reshaped to the size of the current US stock car class with 18 in wheels, splitter, side skirts and diffuser, scaled, wheelbase set to 110 in, tyre lettering removed, body coloured, steering wheel lowered or replaced, cabin refitted for OSDS",
-    "fit_note": "lab/cars/nextgen_stock.py reshapes the stock car's model to 193.4 x 78.6 x 50.4 in; the 110 in wheelbase and the cabin stay.",
-    "steering_ratio": 12.0,
-    "steering_ratio_source": "(estimate) quick-ratio steering box of a stock car; no published figure found.",
-    "engine_sound": {
-      "layout": "v8_crossplane",
-      "tone": {
-        "body_hz": 190,
-        "rasp_hz": 2100,
-        "rasp_gain": 0.9,
-        "exterior_filter": 0.7,
-        "cylinder_spread": 0.12,
-        "lope": 0.06
-      },
-      "bank_of_event": [0, 1, 1, 0, 1, 0, 0, 1],
-      "near_gain": 1.0,
-      "far_gain": 0.8,
-      "source": "358 cu in pushrod V8 with a cross-plane crank, firing order 1-8-4-3-6-5-7-2 (small-block pattern), open side exhaust with no silencer. Tone numbers are estimates."
+      "credit": "Racecar by the OSDS contributors, our own model (MIT)",
+      "fit_note": "Our own model: body, cage and cabin built by scripts. Wheels are the nodes wheel_fl..wheel_rr, brakes wheel_*_brake.",
+      "fit_track": false,
+      "auto_badges": false,
+      "badges": [],
+      "steering_ratio": 12.0,
+      "steering_ratio_source": "(estimate) quick-ratio steering box of a stock car; no published figure found.",
+      "steering_wheel": {"centre": [0.345, -0.39, 0.8], "axis": [-0.9511, 0, 0.309], "radius": 0.2, "node": "steering_wheel"},
+      "dials": [],
+      "paint": {"name": "Red and black", "base": "#c0302c", "metallic": 0.0, "base_roughness": 0.35, "flake": 0.0, "clear_coat_roughness": 0.08, "orange_peel": 0.2, "source": "An original plain colour; race cars of this kind carry a vinyl wrap, which is smoother than paint but less glossy (estimate)."},
+      "roles": {"car_paint": "paint", "tyre_rubber": "tyre", "tyre_side_wall": "tyre", "cab_switch_print": "authored", "cab_belt_cloth": "cloth", "cab_net_cloth": "cloth", "cab_seat_cloth": "cloth", "cab_foam": "cloth", "steer_mark": "authored", "steer_metal": "authored", "cab_cage_paint": "authored", "cab_shell_paint": "authored", "cab_sheet_paint": "authored", "spring_paint": "authored", "wheel_alloy_dark": "authored", "dark_void": "authored", "exhaust_metal": "bare_metal", "underbody_dark": "underbody", "nut_paint": "authored", "rain_light_red": "lamp_rear"},
+      "screen": {"material": "cab_screen_dial", "texture_px": [1024, 576], "flip_v": false, "speed_box_px": [400, 125, 624, 275], "speed_unit_box_px": [452, 300, 572, 350], "tach_bar_px": [60, 414, 920, 448], "tach_bar_rpm": 10000, "gear_box_px": [915, 92, 963, 159], "backlight_nits": 300},
+      "model": "data/art/cars/nextgenstock/nextgenstock.glb",
+      "engine_sound": {"layout": "v8_crossplane", "tone": {"body_hz": 190, "rasp_hz": 2100, "rasp_gain": 0.9, "exterior_filter": 0.7, "cylinder_spread": 0.12, "lope": 0.06}, "bank_of_event": [0, 1, 1, 0, 1, 0, 0, 1], "near_gain": 1.0, "far_gain": 0.8, "source": "358 cu in pushrod V8 with a cross-plane crank, firing order 1-8-4-3-6-5-7-2 (small-block pattern), open side exhaust with no silencer. Tone numbers are estimates."}
     },
-    "steering_wheel": {
-      "node": "steering",
-      "source": "The model's own steering wheel nodes (steering_wheel_hi and steering_2)."
-    },
-    "paint": {
-      "name": "Red",
-      "base": "#a01818",
-      "metallic": 0.0,
-      "base_roughness": 0.35,
-      "flake": 0.0,
-      "clear_coat_roughness": 0.08,
-      "orange_peel": 0.2,
-      "source": "An original plain colour; race cars of this kind carry a vinyl wrap, which is smoother than paint but less glossy (estimate)."
-    },
-    "roles": {
-      "sc_body": "paint",
-      "sc_glass": "glass",
-      "sc_tire_front": "tyre",
-      "sc_tire_rear": "tyre",
-      "sc_rim_front": "wheel_alloy",
-      "sc_rim_rear": "wheel_alloy",
-      "sc_metal1": "bare_metal",
-      "sc_metal2": "bare_metal",
-      "sc_metal3": "underbody",
-      "sc_leather": "leather",
-      "sc_leather_b": "leather",
-      "sc_extra": "cloth",
-      "cab_wheel": "interior_plastic",
-      "cab_grip": "rubber",
-      "cab_button_a": "interior_plastic",
-      "cab_button_b": "interior_plastic",
-      "cab_column": "bare_metal",
-      "cab_belt": "cloth",
-      "cab_buckle": "bare_metal",
-      "cab_cage": "bare_metal",
-      "cab_dash": "interior_plastic",
-      "cab_panel": "interior_plastic",
-      "cab_net": "cloth",
-      "ng_aero": "underbody"
-    },
-    "badges": [],
-    "dials": [
-      {
-        "quantity": "rpm",
-        "centre_m": [-0.375, 0.878, -0.525],
-        "normal": [0, 0, 1],
-        "radius_m": 0.055,
-        "offset_m": 0.003,
-        "min": 0,
-        "max": 10000,
-        "start_deg": -135,
-        "sweep_deg": 270,
-        "major_step": 1000,
-        "minor_per_major": 1,
-        "label_divisor": 1000,
-        "red_from": 9000,
-        "caption": "x1000 RPM"
-      },
-      {
-        "quantity": "oil_pressure",
-        "centre_m": [-0.25, 0.878, -0.525],
-        "normal": [0, 0, 1],
-        "radius_m": 0.032,
-        "offset_m": 0.003,
-        "min": 0,
-        "max": 1,
-        "start_deg": -60,
-        "sweep_deg": 120,
-        "major_step": 0.5,
-        "start_label": "0",
-        "end_label": "100",
-        "caption": "OIL"
-      },
-      {
-        "quantity": "coolant",
-        "centre_m": [-0.17, 0.878, -0.525],
-        "normal": [0, 0, 1],
-        "radius_m": 0.032,
-        "offset_m": 0.003,
-        "min": 0,
-        "max": 1,
-        "start_deg": -60,
-        "sweep_deg": 120,
-        "major_step": 0.5,
-        "start_label": "C",
-        "end_label": "H",
-        "caption": "WATER"
-      },
-      {
-        "quantity": "fuel",
-        "centre_m": [-0.09, 0.878, -0.525],
-        "normal": [0, 0, 1],
-        "radius_m": 0.032,
-        "offset_m": 0.003,
-        "min": 0,
-        "max": 1,
-        "start_deg": -60,
-        "sweep_deg": 120,
-        "major_step": 0.5,
-        "start_label": "E",
-        "end_label": "F",
-        "caption": "FUEL"
-      }
-    ],
-    "dials_note": "A large tachometer and round gauges on a flat panel, the Gen 4 stock car layout (no speedometer on the real car; the game HUD shows speed). Positions are estimates."
-  },
   "ovalcar": {
-   "model": "data/art/traffic/ovalcar-d1584638/scene.gltf",
-   "credit": "\"Fictional American Formula Oval\" by CarlosCG31 (https://sketchfab.com/CarlosCG31), CC BY 4.0; changed: scaled, wheels joined, tyre lettering removed, steering wheel lowered or replaced, cabin refitted for OSDS",
-   "fit_note": "Prepared in Blender (2026-12-13): scale 0.944 gives a 120 in wheelbase; tyre, rim and disc joined per corner as wheel_fl..wheel_rr. The driver sits on the centre line. Not yet looked at in the game. Cabin (4.1): race wheel, display or gauges, cage and belts by authoring/cars/race_cabins.py.",
-   "steering_ratio": 9.0,
-   "steering_ratio_source": "(estimate) open-wheel race car steering rack; no published figure found.",
-   "engine_sound": {
-    "layout": "v6_60",
-    "bank_of_event": [
-     0,
-     1,
-     0,
-     1,
-     0,
-     1
-    ],
-    "tone": {
-     "body_hz": 240,
-     "rasp_hz": 2600,
-     "rasp_gain": 0.8,
-     "exterior_filter": 0.6,
-     "cylinder_spread": 0.1,
-     "lope": 0.0
+      "model": "data/art/cars/ovalcar/ovalcar.glb",
+      "credit": "Lefty by the OSDS contributors, our own model (MIT)",
+      "fit_note": "Our own model: body, wheels and cabin built by scripts. Wheels are the nodes wheel_fl..wheel_rr, calipers and uprights wheel_*_brake. Tyre radius 0.36 m. 184,368 triangles. Not yet looked at in the game.",
+      "fit_track": false,
+      "auto_badges": false,
+      "badges": [],
+      "steering_ratio": 9.0,
+      "steering_ratio_source": "(estimate) open-wheel race car steering rack; no published figure found.",
+      "steering_wheel": {"centre": [0.61, 0.0, 0.612], "axis": [-0.9563, 0, 0.2924], "radius": 0.166, "yoke_m": [0.166, 0.088, 0.03], "node": "steering_wheel"},
+      "screen": {"material": "steer_screen", "texture_px": [1024, 576], "flip_v": false, "speed_box_px": [392, 210, 632, 330], "tach_centre_px": [512, 470], "tach_band_px": [391, 417], "tach_start_deg": -65, "tach_deg_per_1000": 10.0, "tach_painted_end_deg": -65, "backlight_nits": 300},
+      "paint": {"name": "Teal with ivory", "base": "#0d5f63", "metallic": 0.35, "base_roughness": 0.3, "flake": 0.4, "clear_coat_roughness": 0.03, "orange_peel": 0.12, "source": "own colour"},
+      "roles": {"car_number": "authored", "car_number_plate": "authored", "steer_screen": "gauge", "steer_grip": "rubber", "steer_metal": "authored", "cab_foam": "cloth", "cab_seat_shell": "authored", "shut_line": "authored", "duct_dark": "authored", "wood_plank": "underbody", "taillight_rain": "lamp_rear", "caliper_upright": "authored", "caliper_carbon": "authored", "tyre_rubber": "tyre", "tyre_side_wall": "tyre", "tyre_side_rear": "tyre", "cab_belt_cloth": "cloth", "exhaust_pipe": "bare_metal", "radiator_core": "authored"},
+      "engine_sound": {"layout": "v6_60", "bank_of_event": [0, 1, 0, 1, 0, 1], "tone": {"body_hz": 240, "rasp_hz": 2600, "rasp_gain": 0.8, "exterior_filter": 0.6, "cylinder_spread": 0.1, "lope": 0.0}, "near_gain": 1.0, "far_gain": 0.9, "source": "2.2 L twin-turbo V6 to 12,000 rpm; the turbos soften the exhaust. Tone numbers are estimates."}
     },
-    "near_gain": 1.0,
-    "far_gain": 0.9,
-    "source": "2.2 L twin-turbo V6 to 12,000 rpm; the turbos soften the exhaust. Tone numbers are estimates."
-   },
-   "steering_wheel": {
-    "centre": [
-     0.69,
-     0,
-     0.565
-    ],
-    "axis": [
-     -0.9659,
-     0,
-     0.2588
-    ],
-    "radius": 0.16,
-    "yoke_m": [0.161, 0.104, 0.04],
-    "parts": [
-     {
-      "materials": [
-       "cab_wheel",
-       "cab_grip",
-       "cab_screen",
-       "cab_button_a",
-       "cab_button_b"
-      ],
-      "box": [
-       [
-        0.6,
-        -0.19,
-        0.43499999999999994
-       ],
-       [
-        0.76,
-        0.19,
-        0.695
-       ]
-      ]
-     }
-    ],
-    "source": "A rectangular race wheel modelled for OSDS (authoring/cars/race_cabins.py); size from photographs of the class (estimate)."
-   },
-   "paint": {
-    "name": "White",
-    "base": "#e8e8e8",
-    "metallic": 0.0,
-    "base_roughness": 0.3,
-    "flake": 0.0,
-    "clear_coat_roughness": 0.06,
-    "orange_peel": 0.1,
-    "source": "The model's own white body with red wings; an original plain scheme."
-   },
-   "roles": {
-    "ow_Body": "paint",
-    "ow_Tyre": "tyre",
-    "ow_Rim": "wheel_alloy",
-    "ow_Disk": "brake_disc",
-    "ow_Disk_001": "brake_disc",
-    "ow_Disk_002": "brake_disc",
-    "ow_Disk_003": "brake_disc",
-    "ow_Light": "lamp_rear",
-    "ow_Mirrors": "mirror_glass",
-    "ow_Window": "glass_dark",
-    "cab_wheel": "interior_plastic",
-    "cab_grip": "rubber",
-    "cab_button_a": "interior_plastic",
-    "cab_button_b": "interior_plastic",
-    "cab_column": "bare_metal",
-    "cab_belt": "cloth",
-    "cab_buckle": "bare_metal",
-    "cab_cage": "bare_metal",
-    "cab_dash": "interior_plastic",
-    "cab_panel": "interior_plastic",
-    "cab_net": "cloth"
-   },
-   "badges": [],
-   "screen": {
-    "material": "cab_screen",
-    "speed_only": true,
-    "texture_px": [
-     256,
-     128
-    ],
-    "flip_v": false,
-    "speed_box_px": [
-     28,
-     12,
-     228,
-     90
-    ],
-    "speed_unit_box_px": [
-     78,
-     94,
-     178,
-     120
-    ],
-    "backlight_nits": 150
-   }
-  },
   "prototype": {
-   "model": "data/art/traffic/prototype-8f711f4d/scene.gltf",
-   "credit": "\"Le Mans Prototype\" by mudkipz321 (https://sketchfab.com/mudkipz321), CC BY 4.0; changed: scaled, wheelbase and width fitted, colours restored, names and marks removed, steering wheel lowered or replaced, cabin refitted for OSDS",
-   "fit_note": "Prepared in Blender (2026-12-13): the body joined into one mesh and the four wheels split off as wheel_fl..wheel_rr. Wheelbase squeezed to 3.005 m, width stretched 6 %. Race number 8 kept. Not yet looked at in the game: wheel cut, glass and lamps need a look. Cabin (4.1): race wheel, display or gauges, cage and belts by authoring/cars/race_cabins.py.",
-   "steering_ratio": 11.0,
-   "steering_ratio_source": "(estimate) prototype race car steering rack; no published figure found.",
-   "engine_sound": {
-    "layout": "v8_crossplane",
-    "tone": {
-     "body_hz": 210,
-     "rasp_hz": 2400,
-     "rasp_gain": 1.0,
-     "exterior_filter": 0.7,
-     "cylinder_spread": 0.08,
-     "lope": 0.0
+      "model": "data/art/cars/prototype/prototype.glb",
+      "credit": "All-Nighter by the OSDS contributors, our own model (MIT)",
+      "fit_note": "Our own model: body, wheels and cabin built by scripts. Wheels are the nodes wheel_fl..wheel_rr, calipers and uprights wheel_*_brake. Tyre radius 0.3415 m. 197,701 triangles. Not yet looked at in the game.",
+      "fit_track": false,
+      "auto_badges": false,
+      "badges": [],
+      "steering_ratio": 11.0,
+      "steering_ratio_source": "(estimate) prototype race car steering rack; no published figure found.",
+      "steering_wheel": {"centre": [0.735, 0.0, 0.66], "axis": [-0.9397, 0, 0.342], "radius": 0.166, "yoke_m": [0.166, 0.088, 0.03], "node": "steering_wheel"},
+      "screen": {"material": "steer_screen", "texture_px": [1024, 576], "flip_v": false, "speed_box_px": [392, 210, 632, 330], "tach_centre_px": [512, 470], "tach_band_px": [391, 417], "tach_start_deg": -65, "tach_deg_per_1000": 13.0, "tach_painted_end_deg": -65, "backlight_nits": 300},
+      "paint": {"name": "Burnt orange with graphite", "base": "#b54d19", "metallic": 0.35, "base_roughness": 0.3, "flake": 0.4, "clear_coat_roughness": 0.03, "orange_peel": 0.12, "source": "own colour"},
+      "roles": {"car_number": "authored", "car_number_plate": "authored", "steer_screen": "gauge", "steer_grip": "rubber", "steer_metal": "authored", "cab_foam": "cloth", "cab_seat_shell": "authored", "glass_lamp": "authored", "lamp_chrome_ring": "chrome", "gloss_black_lamp": "authored", "shut_line": "authored", "duct_dark": "authored", "wood_plank": "underbody", "taillight_rain": "lamp_rear", "taillight_cell": "lamp_rear", "headlight_led": "lamp_front", "headlight_drl": "lamp_front", "amber_indicator": "lamp_amber", "caliper_upright": "authored", "caliper_carbon": "authored", "tyre_rubber": "tyre", "tyre_side_wall": "tyre", "cab_belt_cloth": "cloth", "exhaust_pipe": "bare_metal", "radiator_core": "authored"},
+      "engine_sound": {"layout": "v8_crossplane", "tone": {"body_hz": 210, "rasp_hz": 2400, "rasp_gain": 1.0, "exterior_filter": 0.7, "cylinder_spread": 0.08, "lope": 0.0}, "bank_of_event": [0, 1, 1, 0, 1, 0, 0, 1], "near_gain": 1.0, "far_gain": 0.85, "source": "4.2 L V8 with no turbo to 9,000 rpm. The real class engine's crank type and firing order were not found; the cross-plane pattern and tone numbers are estimates."}
     },
-    "bank_of_event": [
-     0,
-     1,
-     1,
-     0,
-     1,
-     0,
-     0,
-     1
-    ],
-    "near_gain": 1.0,
-    "far_gain": 0.85,
-    "source": "4.2 L V8 with no turbo to 9,000 rpm. The real class engine's crank type and firing order were not found; the cross-plane pattern and tone numbers are estimates."
-   },
-   "steering_wheel": {
-    "centre": [
-     0.81,
-     0,
-     0.607
-    ],
-    "axis": [
-     -0.9703,
-     0,
-     0.2419
-    ],
-    "radius": 0.16,
-    "yoke_m": [0.161, 0.104, 0.04],
-    "parts": [
-     {
-      "materials": [
-       "cab_wheel",
-       "cab_grip",
-       "cab_screen",
-       "cab_button_a",
-       "cab_button_b"
-      ],
-      "box": [
-       [
-        0.68,
-        -0.19,
-        0.46499999999999997
-       ],
-       [
-        0.9,
-        0.19,
-        0.725
-       ]
-      ]
-     }
-    ],
-    "source": "A rectangular race wheel modelled for OSDS (authoring/cars/race_cabins.py); size from photographs of the class (estimate)."
-   },
-   "paint": {
-    "name": "White and red",
-    "base": "#f2f2f2",
-    "metallic": 0.0,
-    "base_roughness": 0.3,
-    "flake": 0.0,
-    "clear_coat_roughness": 0.06,
-    "orange_peel": 0.1,
-    "source": "The model's own white, red and grey scheme."
-   },
-   "roles": {
-    "lp_canopy": "glass",
-    "lp_inner": "interior_plastic",
-    "lp_434343": "tyre",
-    "lp_255255255": "paint",
-    "lp_236241239": "lamp_front",
-    "cab_wheel": "interior_plastic",
-    "cab_grip": "rubber",
-    "cab_button_a": "interior_plastic",
-    "cab_button_b": "interior_plastic",
-    "cab_column": "bare_metal",
-    "cab_belt": "cloth",
-    "cab_buckle": "bare_metal",
-    "cab_cage": "bare_metal",
-    "cab_dash": "interior_plastic",
-    "cab_panel": "interior_plastic",
-    "cab_net": "cloth"
-   },
-   "badges": [],
-   "screen": {
-    "material": "cab_screen",
-    "speed_only": true,
-    "texture_px": [
-     256,
-     128
-    ],
-    "flip_v": false,
-    "speed_box_px": [
-     28,
-     12,
-     228,
-     90
-    ],
-    "speed_unit_box_px": [
-     78,
-     94,
-     178,
-     120
-    ],
-    "backlight_nits": 150
-   }
-  },
   "gt1": {
    "model": "data/art/traffic/gt1-9231bfaf/scene.gltf",
    "credit": "\"2000's GT1 Race Car\" by Exotic (https://sketchfab.com/Exotic_Artist), CC BY 4.0; changed: turned, wheels joined, cabin lining moved inside the paint, steering wheel lowered or replaced, cabin refitted for OSDS",
@@ -1835,123 +716,20 @@
    }
   },
   "formulacar": {
-   "model": "data/art/traffic/formulacar-de780743/scene.gltf",
-   "credit": "\"Formula F222 Ultimate\" by CarlosCG31 (https://sketchfab.com/CarlosCG31), CC BY 4.0; changed: turned, wheels joined, plain colours, steering wheel lowered or replaced, cabin refitted for OSDS",
-   "fit_note": "Prepared in Blender (2026-12-13): real size as downloaded (5.62 x 2.03 m, 3.522 m wheelbase); tyre, rim, cover and nut joined per corner as wheel_fl..wheel_rr; parts with no material given plain ones. The driver sits on the centre line. Not yet looked at in the game. Cabin (4.1): race wheel, display or gauges, cage and belts by authoring/cars/race_cabins.py.",
-   "steering_ratio": 9.0,
-   "steering_ratio_source": "(estimate) formula car steering rack; no published figure found.",
-   "engine_sound": {
-    "layout": "v6_60",
-    "bank_of_event": [
-     0,
-     1,
-     0,
-     1,
-     0,
-     1
-    ],
-    "tone": {
-     "body_hz": 260,
-     "rasp_hz": 2800,
-     "rasp_gain": 0.7,
-     "exterior_filter": 0.55,
-     "cylinder_spread": 0.08,
-     "lope": 0.0
+      "model": "data/art/cars/formulacar/formulacar.glb",
+      "credit": "E2 by the OSDS contributors, our own model (MIT)",
+      "fit_note": "Our own model: body, wheels and cabin built by scripts. Wheels are the nodes wheel_fl..wheel_rr, calipers and uprights wheel_*_brake. Tyre radius 0.36 m. 194,381 triangles. Not yet looked at in the game.",
+      "fit_track": false,
+      "auto_badges": false,
+      "badges": [],
+      "steering_ratio": 9.0,
+      "steering_ratio_source": "(estimate) formula car steering rack; no published figure found.",
+      "steering_wheel": {"centre": [0.61, 0.0, 0.612], "axis": [-0.9563, 0, 0.2924], "radius": 0.166, "yoke_m": [0.166, 0.088, 0.03], "node": "steering_wheel"},
+      "screen": {"material": "steer_screen", "texture_px": [1024, 576], "flip_v": false, "speed_box_px": [392, 210, 632, 330], "tach_centre_px": [512, 470], "tach_band_px": [391, 417], "tach_start_deg": -65, "tach_deg_per_1000": 10.0, "tach_painted_end_deg": -65, "backlight_nits": 300},
+      "paint": {"name": "Violet with cream gold", "base": "#5b277c", "metallic": 0.35, "base_roughness": 0.3, "flake": 0.4, "clear_coat_roughness": 0.03, "orange_peel": 0.12, "source": "own colour"},
+      "roles": {"car_number": "authored", "wheel_carbon": "authored", "wheel_accent": "authored", "steer_screen": "gauge", "steer_grip": "rubber", "steer_metal": "authored", "cab_foam": "cloth", "cab_seat_shell": "authored", "shut_line": "authored", "duct_dark": "authored", "wood_plank": "underbody", "taillight_rain": "lamp_rear", "caliper_carbon": "authored", "tyre_rubber": "tyre", "tyre_side_wall": "tyre", "tyre_side_rear": "tyre", "cab_belt_cloth": "cloth", "exhaust_pipe": "bare_metal", "radiator_core": "authored"},
+      "engine_sound": {"layout": "v6_60", "bank_of_event": [0, 1, 0, 1, 0, 1], "tone": {"body_hz": 260, "rasp_hz": 2800, "rasp_gain": 0.7, "exterior_filter": 0.55, "cylinder_spread": 0.08, "lope": 0.0}, "near_gain": 1.0, "far_gain": 0.9, "source": "1.6 L turbo V6 (the real engines are 90-degree V6s; the game's V6 voice is used). Tone numbers are estimates."}
     },
-    "near_gain": 1.0,
-    "far_gain": 0.9,
-    "source": "1.6 L turbo V6 (the real engines are 90-degree V6s; the game's V6 voice is used). Tone numbers are estimates."
-   },
-   "steering_wheel": {
-    "centre": [
-     0.7,
-     0,
-     0.65
-    ],
-    "axis": [
-     -0.9659,
-     0,
-     0.2588
-    ],
-    "radius": 0.16,
-    "yoke_m": [0.161, 0.104, 0.04],
-    "parts": [
-     {
-      "materials": [
-       "cab_wheel",
-       "cab_grip",
-       "cab_screen",
-       "cab_button_a",
-       "cab_button_b"
-      ],
-      "box": [
-       [
-        0.61,
-        -0.19,
-        0.52
-       ],
-       [
-        0.77,
-        0.19,
-        0.78
-       ]
-      ]
-     }
-    ],
-    "source": "A rectangular race wheel modelled for OSDS (authoring/cars/race_cabins.py); size from photographs of the class (estimate)."
-   },
-   "paint": {
-    "name": "Orange",
-    "base": "#e86a10",
-    "metallic": 0.0,
-    "base_roughness": 0.3,
-    "flake": 0.0,
-    "clear_coat_roughness": 0.05,
-    "orange_peel": 0.1,
-    "source": "An original plain colour with black wings; no team's scheme."
-   },
-   "roles": {
-    "f2_Body": "paint",
-    "f2_Tyre": "tyre",
-    "f2_Rim": "wheel_alloy",
-    "f2_REDLIGHT": "lamp_rear",
-    "f2_mirror": "mirror_glass",
-    "cab_wheel": "interior_plastic",
-    "cab_grip": "rubber",
-    "cab_button_a": "interior_plastic",
-    "cab_button_b": "interior_plastic",
-    "cab_column": "bare_metal",
-    "cab_belt": "cloth",
-    "cab_buckle": "bare_metal",
-    "cab_cage": "bare_metal",
-    "cab_dash": "interior_plastic",
-    "cab_panel": "interior_plastic",
-    "cab_net": "cloth"
-   },
-   "badges": [],
-   "screen": {
-    "material": "cab_screen",
-    "speed_only": true,
-    "texture_px": [
-     256,
-     128
-    ],
-    "flip_v": false,
-    "speed_box_px": [
-     28,
-     12,
-     228,
-     90
-    ],
-    "speed_unit_box_px": [
-     78,
-     94,
-     178,
-     120
-    ],
-    "backlight_nits": 150
-   }
-  },
   "carboncoupe": {
    "model": "data/art/cars/carboncoupe/carboncoupe.glb",
    "credit": "Carbon Coupe by the OSDS contributors, our own model (MIT)",

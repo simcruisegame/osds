@@ -599,7 +599,7 @@ foreach ($Page in 'LICENSE', 'README.md', 'docs\data-sources.md', 'docs\referenc
 # The package credits each model with its maker, licence and page.
 . (Join-Path $PSScriptRoot 'ShippedModels.ps1')
 $ModelCredits = @(Get-ModelCredits (Get-Content (Join-Path $Repo 'licenses\Traffic models.txt') -Encoding utf8))
-Assert-That ($ModelCredits.Count -ge 17) "the model register gives its credits ($($ModelCredits.Count))"
+Assert-That ($ModelCredits.Count -ge 9) "the model register gives its credits ($($ModelCredits.Count))"
 foreach ($Credit in $ModelCredits) { Assert-That ($Credit -match 'CC BY 4\.0, https://') "a licence and a page: $Credit" }
 $Cars = (Get-Content (Join-Path $Repo 'Content\Vehicles\CarPresentation.json') -Raw -Encoding utf8 | ConvertFrom-Json).cars
 foreach ($Car in $Cars.PSObject.Properties) {

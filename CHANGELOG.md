@@ -2,6 +2,20 @@
 
 The short version of each release, newest first. Every release has full notes in [docs/release/notes/](docs/release/notes/). OSDS was called SimCruise up to 2.0.3 and Sunday Driver up to 1.0.8 ([history](docs/history.md)).
 
+## 4.5.0 (2026-12-24)
+
+**Ten cars of our own, and drifts you can hold.**
+
+- **Our own cars:** Green Bean, Biggie, Danke, Otto, Racecar, Lefty, E2 and All-Nighter replace older models. Forge Stallion, an electric crossover, and Slide Dish, a drift car, are new. All have full interiors and live speed readouts, and no badges.
+- **Driving:** hold a drift with keys or a controller, and launch from neutral with the revs up. Puddles pull at the wheels.
+- **Choosing a car:** pick from a list, and keep driving while the car loads.
+- **World:** streets the game has built are saved on your PC. Animals hear a loud car sooner.
+- **Racing:** every rival has its own paint and number. Other drivers slow down more in the wet, and race cars brake more steadily.
+
+**Known issues** — Tested less than usual: the last changes were built but not played yet, and there was no full test run or speed table.
+
+[Full notes](docs/release/notes/4.5.0.md)
+
 ## 4.4.0 (2026-12-23)
 
 **Our own first car, water you can see into, and a country that moves.**

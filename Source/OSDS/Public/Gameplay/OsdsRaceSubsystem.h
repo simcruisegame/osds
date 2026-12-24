@@ -191,6 +191,10 @@ public:
 	static void SetChosenLevel(int32 InLevel);
 	/** The race cars against the player the menu offers (1..11, saved); -OsdsRaceCars wins for a run. */
 	static int32 GetChosenCars();
+	/** The field's numbers, colours and their words: rival k has entry k of each, and livery k of its car (FOsdsCarLivery) shows them. */
+	static TConstArrayView<int32> FieldNumbers();
+	static TConstArrayView<FLinearColor> FieldPaints();
+	static TConstArrayView<const TCHAR*> FieldColours();
 	static void SetChosenCars(int32 InCars);
 	/** The race's length: a share of the real race at the track (5, 10, 25, 50, 100 %; saved) or 0 for the laps set below. */
 	static int32 GetChosenLength();

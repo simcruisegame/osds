@@ -109,24 +109,6 @@
       ]
     },
     {
-      "id": "minif56-carla",
-      "uid": "carla-content/Static/Car/4Wheeled/MiniCooper",
-      "kind": "mini15s",
-      "length_m": 3.85,
-      "flip": false,
-      "scene": "data/art/traffic/minif56-carla/scene.gltf",
-      "title": "Mini Cooper (CARLA)",
-      "author": "CARLA Team",
-      "author_url": "https://carla.org",
-      "licence": "CC BY 4.0",
-      "source_url": "https://bitbucket.org/carla-simulator/carla-content (Static/Car/4Wheeled/MiniCooper)",
-      "faces": 433042,
-      "fetched": "2026-11-17",
-      "branded": [
-        "mini"
-      ]
-    },
-    {
       "id": "camaro85-c6d20cc3",
       "uid": "c6d20cc339f64cbfbde07f66f36ca8d0",
       "kind": "camaro87",
@@ -145,88 +127,6 @@
       ]
     },
     {
-      "id": "porsche992-318cfb72",
-      "uid": "318cfb7279a94e8f96095ec0236f02ad",
-      "kind": "porsche992",
-      "length_m": 4.519,
-      "flip": true,
-      "scene": "data/art/traffic/porsche992-318cfb72/scene.gltf",
-      "title": "Porsche 911 992 Carrera S",
-      "author": "Nieve5677",
-      "author_url": "https://sketchfab.com/niev",
-      "licence": "CC BY 4.0",
-      "source_url": "https://sketchfab.com/3d-models/porsche-911-992-carrera-s-318cfb7279a94e8f96095ec0236f02ad",
-      "faces": 531686,
-      "fetched": "2026-11-23",
-      "branded": [
-        "porsche"
-      ]
-    },
-    {
-      "id": "stockcar-1154e18c",
-      "uid": "1154e18cb5c8404faa0285b713d3a7a2",
-      "kind": "stockcar",
-      "length_m": 4.986,
-      "flip": false,
-      "scene": "data/art/traffic/stockcar-1154e18c/scene.gltf",
-      "title": "Custom Gen 4 Stock Car",
-      "author": "SpeedX06",
-      "author_url": "https://sketchfab.com/SpeedX06",
-      "licence": "CC BY 4.0",
-      "source_url": "https://sketchfab.com/3d-models/custom-gen-4-stock-car-1154e18cb5c8404faa0285b713d3a7a2",
-      "faces": 133919,
-      "fetched": "2026-12-13",
-      "branded": []
-    },
-    {
-      "id": "nextgenstock-1154e18c",
-      "uid": "1154e18cb5c8404faa0285b713d3a7a2",
-      "kind": "nextgenstock",
-      "length_m": 4.96,
-      "flip": false,
-      "scene": "data/art/traffic/nextgenstock-1154e18c/scene.gltf",
-      "title": "Custom Gen 4 Stock Car",
-      "author": "SpeedX06",
-      "author_url": "https://sketchfab.com/SpeedX06",
-      "licence": "CC BY 4.0",
-      "source_url": "https://sketchfab.com/3d-models/custom-gen-4-stock-car-1154e18cb5c8404faa0285b713d3a7a2",
-      "faces": 133919,
-      "fetched": "2026-12-13",
-      "branded": []
-    },
-    {
-      "id": "ovalcar-d1584638",
-      "uid": "d158463844f44f6595644b3ce3ea68f7",
-      "kind": "ovalcar",
-      "length_m": 4.883,
-      "flip": false,
-      "scene": "data/art/traffic/ovalcar-d1584638/scene.gltf",
-      "title": "Fictional American Formula Oval",
-      "author": "CarlosCG31",
-      "author_url": "https://sketchfab.com/CarlosCG31",
-      "licence": "CC BY 4.0",
-      "source_url": "https://sketchfab.com/3d-models/fictional-american-formula-oval-d158463844f44f6595644b3ce3ea68f7",
-      "faces": 79746,
-      "fetched": "2026-12-13",
-      "branded": []
-    },
-    {
-      "id": "prototype-8f711f4d",
-      "uid": "8f711f4dc62648fb8b9d5b3c6c1ec931",
-      "kind": "prototype",
-      "length_m": 4.478,
-      "flip": false,
-      "scene": "data/art/traffic/prototype-8f711f4d/scene.gltf",
-      "title": "Le Mans Prototype",
-      "author": "mudkipz321",
-      "author_url": "https://sketchfab.com/mudkipz321",
-      "licence": "CC BY 4.0",
-      "source_url": "https://sketchfab.com/3d-models/le-mans-prototype-8f711f4dc62648fb8b9d5b3c6c1ec931",
-      "faces": 41880,
-      "fetched": "2026-12-13",
-      "branded": []
-    },
-    {
       "id": "gt1-9231bfaf",
       "uid": "9231bfaf8f084c079873ffdd01307e88",
       "kind": "gt1",
@@ -239,22 +139,6 @@
       "licence": "CC BY 4.0",
       "source_url": "https://sketchfab.com/3d-models/2000s-gt1-race-car-9231bfaf8f084c079873ffdd01307e88",
       "faces": 34886,
-      "fetched": "2026-12-13",
-      "branded": []
-    },
-    {
-      "id": "formulacar-de780743",
-      "uid": "de780743451748d6b5567b1e190c7908",
-      "kind": "formulacar",
-      "length_m": 5.618,
-      "flip": false,
-      "scene": "data/art/traffic/formulacar-de780743/scene.gltf",
-      "title": "Formula F222 Ultimate",
-      "author": "CarlosCG31",
-      "author_url": "https://sketchfab.com/CarlosCG31",
-      "licence": "CC BY 4.0",
-      "source_url": "https://sketchfab.com/3d-models/formula-f222-ultimate-de780743451748d6b5567b1e190c7908",
-      "faces": 59884,
       "fetched": "2026-12-13",
       "branded": []
     }

@@ -88,6 +88,7 @@ Everything is in `%LOCALAPPDATA%\OSDS` (the old name, so updates keep it).
 | Folder | What is in it | On uninstall |
 |---|---|---|
 | `map-cache` | Map data, terrain and aerial photos of places you drove (kept near 100 MB) | Deleted |
+| `Saved\WorldCache` | Finished streets, so a place you drove before loads instead of being built again. Shares the **Space for places** limit with the sharper photographs | Deleted |
 | `Saved\Live`, `Saved\NeuralDetail`, `Saved\Knowledge`, `Saved\Logs`, other `Saved` folders | Downloaded photos and weather, generated detail, place facts, logs | Deleted |
 | `Saved\OSDS` | `preferences.json` (car, gearbox, sound, HUD, lens, head motion, rumble) and `tuning-<car>.json` | You choose (kept by default) |
 | `Saved\Config` | Graphics and input settings | You choose (kept by default) |

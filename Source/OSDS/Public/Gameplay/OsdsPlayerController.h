@@ -244,6 +244,16 @@ public:
 	FString GetDriveOffHint() const;
 	/** Add your car: the model files found, the cars already added. Problem: why the last try gave no car. */
 	void OpenAddCar(const FString& Problem = FString());
+	/** Every drivable car by name; only the chosen one is loaded. */
+	void OpenCarList();
+	/**
+	 * Change the car without a stop: the present car drives on while the new one loads on workers and in small steps, then
+	 * they swap where the car is. The last one asked for counts. A race start, leaving the place or another car change
+	 * gives it up. bRemember: the next start uses it too.
+	 */
+	void SwitchCar(const FString& CarId, bool bRemember = true);
+	/** The car SwitchCar is loading; empty when none. */
+	const FString& GetCarLoading() const { return CarLoading; }
 	/** Which game car the new one drives like. */
 	void OpenAddCarDrives(const FString& File);
 	/** One added car: drive it, turn it round, stand it up, remove it. */
@@ -385,6 +395,10 @@ protected:
 	void DriveAddedCar(const FString& CarId);
 	TSharedRef<SWidget> ShowCarBusy(const FString& Title, const FString& Help);
 	bool bAddingCar = false;
+	FString CarLoading;
+	/** Counts the calls of SwitchCar: an older one's ticker stops itself. */
+	int32 CarSwitchSerial = 0;
+	void StopCarSwitch();
 	/** Famous roads, and what to do with a found place. */
 	TSharedPtr<SWidget> ListPanel;
 	FOsdsHoldRestart RestartHold;

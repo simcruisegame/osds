@@ -1521,6 +1521,13 @@ float damp = saturate(Wet * 2.0);
 float loose = saturate(max(grav, max(dust, soil)));
 float drainage = smoothstep(0.035, 0.12, length(VN.xy));
 float low = macro * lerp(1.0, macro2, 0.5);
+// The wheel paths of an ordinary road lie a little lower and hold water first (OsdsPuddles::Rut has the same lines: keep both alike).
+if (UV2.y > 1.5 && track < 0.5)
+{
+	float rutLane = UV2.y / max(1.0, round(UV2.y / 3.65));
+	float rutIn = (frac(abs(UV2.x - 0.5) * 2.0 * UV2.y / rutLane) - 0.5) * rutLane;
+	low -= 0.10 * exp(-pow((abs(rutIn) - 0.85) / 0.36, 2.0));
+}
 float puddle = saturate((Wet - 0.4) * 2.5) * (1.0 - smoothstep(0.82, 0.93, low)) * (1.0 - drainage) * (1.0 - loose);
 float film = saturate(damp * (0.9 + 0.10 * tyrePolish + 0.25 * clamp(1.0 - low, -0.5, 0.5)));
 float filmRough = lerp(clamp(0.26 + 0.08 * (1.0 - a) - 0.10 * tyrePolish, 0.14, 0.37), 0.62, loose);

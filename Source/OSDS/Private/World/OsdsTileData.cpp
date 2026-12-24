@@ -209,6 +209,7 @@ namespace OsdsTileData
 			Out.RoadGradeVersion = static_cast<int32>(Version);
 			(*Grade)->TryGetStringField(TEXT("source"), Out.HeightSource);
 			Out.bTriangleHeights = (*Grade)->HasField(TEXT("source"));
+			Out.bPartial = (*Grade)->HasField(TEXT("elevation_fallback"));
 		}
 
 		const TArray<TSharedPtr<FJsonValue>>* Roads = nullptr;

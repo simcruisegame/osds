@@ -232,7 +232,7 @@ namespace OsdsCellContext
 		if (WayId != 0) return Mix(Mix(static_cast<uint32>(WayId), static_cast<uint32>(WayId >> 32)), static_cast<uint32>(WayStation) * 7919u + 1u);
 		// No mapped way: the global (Web Mercator) position on a 4 m grid (a rebuild moves a centre
 		// by centimetres; the session's start place does not matter).
-		return Mix(Mix(Q(GlobalM.X, 4.0), Q(GlobalM.Y, 4.0)), GetTypeHash(RoadClass));
+		return Mix(Mix(Q(GlobalM.X, 4.0), Q(GlobalM.Y, 4.0)), NameHash(RoadClass));
 	}
 
 	double CellMercatorM(double LatDeg)

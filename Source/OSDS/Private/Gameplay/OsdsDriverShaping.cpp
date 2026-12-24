@@ -40,6 +40,13 @@ static TAutoConsoleVariable<int32> CVarSteerCatchTaper(
 	TEXT("1: a key or stick's opposite lock past a slide shrinks with speed as the normal range does (default). 0: as before 4.3."),
 	ECVF_Default);
 
+// Holding a slide. The caster of a real car turns its front wheels into a slide by themselves; the driver lets the
+// rim run and adds a few degrees. A stick or key had to ask for the whole angle, and none could hold a drift.
+static TAutoConsoleVariable<int32> CVarSteerSlideFollow(
+	TEXT("osds.Steer.SlideFollow"), 1,
+	TEXT("1: past a few degrees of slide the front wheels follow the slide by themselves and a key or stick steers around that (default). 0: as before 4.5."),
+	ECVF_Default);
+
 namespace OsdsShaping
 {
 	double StickDeadZone(double Stick, double DeadZone)
@@ -180,6 +187,8 @@ void FOsdsDriverShaper::Reset()
 	Clutch = 0.0;
 	RangeLeft = 0.0;
 	RangeRight = 0.0;
+	LastBeta = 0.0;
+	SmoothedBetaRate = 0.0;
 	bUsingThumbstick = false;
 }
 
@@ -223,6 +232,32 @@ FOsdsDriverCommand FOsdsDriverShaper::Update(const FOsdsVehicleSetup& Setup, con
 		ReturnRate = FMath::Max(ApplyRate * KeyReturnFactor, KeyReturnRateMinRadPerS);
 	}
 
+	// The wheels follow the slide: from SlideFollowStartRad of slide at the front axle to SlideFollowFullRad the target moves
+	// from the plain one to the slide's own direction with the player's part around it. The slide's own speed leads the
+	// wheels a little, as the self-aligning moment starts them before the angle is there.
+	const double BetaRate = DeltaTimeS > 0.0 && LastBeta != 0.0 && Beta != 0.0 ? FMath::Clamp((Beta - LastBeta) / DeltaTimeS, -4.0, 4.0) : 0.0;
+	SmoothedBetaRate += (BetaRate - SmoothedBetaRate) * FMath::Min(1.0, DeltaTimeS / SlideFollowRateSmoothS);
+	LastBeta = Beta;
+	double Follow = 0.0;
+	if (CVarSteerSlideFollow.GetValueOnAnyThread() != 0 && Beta != 0.0)
+	{
+		const double Led = Beta + SmoothedBetaRate * SlideFollowLeadS;
+		Follow = FMath::SmoothStep(SlideFollowStartRad, SlideFollowFullRad, FMath::Max(FMath::Abs(Beta), Led * Beta > 0.0 ? FMath::Abs(Led) : 0.0));
+		const double Input = bUsingThumbstick ? Pad : Key;
+		// Steering on into the turn asks for a drift: the wheels stay short of the slide by what holds SlideFollowAngleRad,
+		// more while the car is straighter than that and less when it is past it. Nothing held: the slide is caught and ends.
+		const double Side = FMath::Sign(Beta);
+		const double Into = -Input * Side;
+		const double Slip = FMath::Abs(FMath::Atan2(Telemetry.BodyVelocityMps.Y, FMath::Max(ForwardSpeed, BetaMinForwardSpeedMps)));
+		const double Hold = Into > 0.0
+			? Into * FMath::Clamp(SlideFollowHoldRad + SlideFollowAngleGain * (SlideFollowAngleRad - Slip), -SlideFollowInputRad, SlideFollowInputRad)
+			: Into * SlideFollowInputRad;
+		const double Around = FMath::Clamp(Led - Side * Hold, -Setup.ParkingRackAngleRad, Setup.ParkingRackAngleRad);
+		Target = FMath::Lerp(Target, Around, Follow);
+		ApplyRate = FMath::Lerp(ApplyRate, FMath::Max(ApplyRate, SlideFollowRateRadPerS), Follow);
+		ReturnRate = FMath::Lerp(ReturnRate, FMath::Max(ReturnRate, SlideFollowRateRadPerS), Follow);
+	}
+
 	// A hand catching a slide moves fast: toward the front axle's velocity the
 	// rack may travel at up to 40 deg/s. Every other move keeps its own rate.
 	const bool bCatching = FMath::Abs(Beta) > CountersteerMinBetaRad && Target * Beta > 0.0;
@@ -241,8 +276,10 @@ FOsdsDriverCommand FOsdsDriverShaper::Update(const FOsdsVehicleSetup& Setup, con
 		const double Hand = bUsingThumbstick ? FMath::Clamp(static_cast<double>(CVarPadSteerSpeed.GetValueOnAnyThread()), 0.5, 2.0) : 1.0;
 		const double ApplyCap = FMath::DegreesToRadians(bCatching ? HandCatchDegPerS : FMath::Lerp(HandApplyParkingDegPerS, HandApplyHighwayDegPerS, AtSpeed)) * Hand / Local;
 		const double ReturnCap = FMath::DegreesToRadians(bCatching ? HandCatchDegPerS : FMath::Lerp(HandReturnParkingDegPerS, HandReturnHighwayDegPerS, AtSpeed)) * Hand / Local;
-		ApplyRate = FMath::Min(ApplyRate, ApplyCap);
-		ReturnRate = FMath::Min(ReturnRate, ReturnCap);
+		// A rim let run through the hands turns faster than hands can turn it.
+		const double FreeRim = FMath::DegreesToRadians(SlideFollowRimDegPerS) / Local;
+		ApplyRate = FMath::Min(ApplyRate, FMath::Lerp(ApplyCap, FMath::Max(ApplyCap, FreeRim), Follow));
+		ReturnRate = FMath::Min(ReturnRate, FMath::Lerp(ReturnCap, FMath::Max(ReturnCap, FreeRim), Follow));
 	}
 
 	RackRad = AdvanceSteering(RackRad, Target, DeltaTimeS, ApplyRate, ReturnRate);

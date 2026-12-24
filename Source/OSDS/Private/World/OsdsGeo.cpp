@@ -25,6 +25,14 @@ namespace OsdsGeo
 		return EarthCircumferenceM / TilesPerAxis * FMath::Cos(FMath::DegreesToRadians(LatDeg));
 	}
 
+	double DriveTileSizeMetres(double LatDeg)
+	{
+		const int64 Band = FloorToInt64(LonLatToTile(0.0, LatDeg).Y / static_cast<double>(ScaleBandRows));
+		double Lon = 0.0, Lat = 0.0;
+		TileToLonLat(FVector2d(0.0, (static_cast<double>(Band) + 0.5) * ScaleBandRows), Lon, Lat);
+		return TileSizeMetres(Lat);
+	}
+
 	double TileRowLatitudeDeg(int64 TileY)
 	{
 		double Lon = 0.0, Lat = 0.0;

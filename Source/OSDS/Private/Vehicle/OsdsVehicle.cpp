@@ -1109,6 +1109,8 @@ void AOsdsVehicle::ToVisualState(const FOsdsCarDefinition& Car, const FOsdsVehic
 	// The instruments: the speedometer reads the road speed along the car, the tachometer the engine.
 	Out.SpeedMps = static_cast<float>(FMath::Abs(In.ForwardSpeedMps));
 	Out.EngineRpm = static_cast<float>(In.EngineRpm);
+	Out.BoostPsi = In.MaxBoostPsi > 0.0 ? static_cast<float>(In.ManifoldGaugePsi) : 0.f;
+	Out.Gear = In.Gear;
 	Out.bEngineRunning = !In.bStalled;
 }
 

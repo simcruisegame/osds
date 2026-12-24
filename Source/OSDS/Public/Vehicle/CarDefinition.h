@@ -67,6 +67,8 @@ struct FOsdsCarDefinition
 	double TireSectionWidthM = 0.195;
 	/** Front and rear tyre width, m, where they differ (empty: TireSectionWidthM on both). Read it with OsdsDynamics::TyreWidthM. */
 	TArray<double> TireWidthMByAxle;
+	/** Tread depth (mm) for standing water: 5.5, a tyre at a third of its wear (new 8, the legal end 1.6; estimate). */
+	double TyreTreadMm = 5.5;
 	double TireAspectRatio = 0.50;
 	double RimDiameterIn = 15.0;
 

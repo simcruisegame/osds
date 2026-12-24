@@ -174,6 +174,7 @@ struct FOsdsTileData
 	/** helper `ramp_mouths`: where a service road goes underground, tile units (some just outside); empty from an older helper. */
 	TArray<FVector2d> RampMouths;
 	FString AerialKey;                 // a-<x>-<y>.jpg of the zoom-14 photograph, may be empty
+	bool bPartial = false;             // a provider did not answer (coarse ground instead of the measured one, no building facts): worth asking again soon
 	int32 Requests = 0;
 	FString SourcePath;
 

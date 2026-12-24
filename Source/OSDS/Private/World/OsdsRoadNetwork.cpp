@@ -662,6 +662,23 @@ double FOsdsRibbon::CarriagewayHeight(int32 I, double L) const
 	return St[I].Height(L);
 }
 
+bool FOsdsRoadNetwork::TakeOval(bool bThere, const FIntPoint& Tile)
+{
+	OvalFrame.Reset();
+	OvalSurface.Reset();
+	if (!bThere) return true;
+	double Lon = 0.0, Lat = 0.0;
+	OsdsGeo::TileToLonLat(FVector2d(Tile.X + 0.5, Tile.Y + 0.5), Lon, Lat);
+	const FOsdsTrack* Track = OsdsTracks::Near(Lon, Lat); // as Build asks
+	FOsdsTrackFrame Frame;
+	if (!Track || !OsdsTracks::MakeFrame(*Track, Tile, TileSizeM, Frame)) return false;
+	const TSharedPtr<const FOsdsTrackSurface> Surface = OsdsTracks::SurfaceFor(Frame);
+	if (!Surface.IsValid()) return false;
+	OvalFrame = MakeShared<FOsdsTrackFrame>(Frame);
+	OvalSurface = Surface;
+	return true;
+}
+
 void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, const TArray<FOsdsSeamEnd>& NeighbourEnds)
 {
 	Ribbons.Reset();

@@ -2,6 +2,9 @@
 
 #include "Gameplay/OsdsRacingLine.h"
 
+#include "Vehicle/OsdsWaterForces.h"
+#include "Vehicle/OsdsSurfaces.h"
+
 #include "Algo/Reverse.h"
 #include <limits>
 #include "HAL/IConsoleManager.h"
@@ -350,21 +353,32 @@ double FOsdsLineGrip::At(const double (&Table)[Speeds][Loads], double V, double 
 	return FMath::Lerp(FMath::Lerp(Table[v][n], Table[v][n + 1], T), FMath::Lerp(Table[v + 1][n], Table[v + 1][n + 1], T), Row - v);
 }
 
+double FOsdsLineCar::WetHold(double V) const
+{
+	if (WetShare <= 0.0) return 1.0;
+	const FOsdsSurfaceRow& Row = OsdsSurfaces::Row(EOsdsSurfaceType::TrackAsphalt);
+	const double Tyre = 1.0 - WetShare * (1.0 - OsdsSurfaces::WetRatio(Row, 3.6 * FMath::Abs(V), true));
+	// Rubber laid on the line is slick in the rain, and the film lifts the fronts (as FOsdsVehicleSim has both; half a session's rubber, 2 % crossfall).
+	const double Rubber = OsdsSurfaces::RubberScale(0.5, 0.0, WetShare) / OsdsSurfaces::RubberScale(0.5, 0.0, 0.0);
+	const double Film = OsdsWaterForces::AquaplaneGrip(V, 32.0, OsdsSurfaces::AquaplaneWetness(EOsdsSurfaceType::TrackAsphalt, RoadWater, 0.02), false);
+	return FMath::Max(Tyre * Rubber * Film, 0.1);
+}
+
 double FOsdsLineCar::SideHold(double V, double NormalMps2) const
 {
-	const double Mu = FMath::Max(GripG, 0.1);
+	const double Mu = FMath::Max(GripG, 0.1) * WetHold(V);
 	return Grip.IsValid() ? Mu * G * FOsdsLineGrip::At(Grip->Side, V, NormalMps2 / G) : Mu * NormalMps2;
 }
 
 double FOsdsLineCar::StopHold(double V, double NormalMps2) const
 {
-	const double Mu = FMath::Max(BrakeG, 0.1);
+	const double Mu = FMath::Max(BrakeG, 0.1) * WetHold(V);
 	return Grip.IsValid() ? Mu * G * FOsdsLineGrip::At(Grip->Stop, V, NormalMps2 / G) : Mu * NormalMps2;
 }
 
 double FOsdsLineCar::GoHold(double V, double NormalMps2) const
 {
-	const double Mu = FMath::Max(GripG, 0.1);
+	const double Mu = FMath::Max(GripG, 0.1) * WetHold(V);
 	return Grip.IsValid() ? Mu * G * FOsdsLineGrip::At(Grip->Go, V, NormalMps2 / G) : Mu * NormalMps2;
 }
 

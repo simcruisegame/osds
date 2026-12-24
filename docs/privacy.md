@@ -35,7 +35,7 @@ Some more services are only used by options that are off in a normal drive, or b
 - **No internet:** Ocean Drive, Miami Beach is in the game and works offline.
 - **Start the game with `-OsdsNoLive`:** no live weather, traffic counts or place photos.
 
-Saved maps are on your PC only. **Settings, Clear saved places** removes them, except the places you have driven since you started the game.
+Saved maps, and the finished streets made from them, are on your PC only. **Settings, Clear saved places** removes them, except the places you have driven since you started the game.
 
 ## This website
 

@@ -1,7 +1,7 @@
 {
  "_comment": "Generic American open-wheel oval and road-course car in the shape of the 2012-on spec chassis class: carbon tub, mid-mounted 2.2 L twin-turbo V6, six-speed paddle-shift transaxle, wings and an underbody that make more downforce than the car weighs at speed. No series, maker or team is named in the game. Model: Sketchfab 'Fictional American Formula Oval' by CarlosCG31, CC BY 4.0.",
  "id": "ovalcar",
- "name": "Open-Wheel Car",
+ "name": "Lefty",
  "make": "",
  "body": "open-wheel",
  "seats": 1,
@@ -206,15 +206,11 @@
  "target_70_0_ft": 106,
  "target_skidpad_g": 1.66,
  "exhaust_pops": 0.2,
- "model_scene": "data/art/traffic/ovalcar-d1584638/scene.gltf",
+ "model_scene": "data/art/cars/ovalcar/ovalcar.glb",
  "model_rig": {
   "fit": true
  },
- "driver_eye": [
-  0.0,
-  0.78,
-  -0.24
- ],
+ "driver_eye": [0.0, 0.772, -0.215],
  "card": {
   "steering_ratio": 9.0,
   "handling": "Very light and very fast. Grip grows with speed because the wings and floor push the car down, so fast corners take far more speed than slow ones. No power steering, no ABS, no traction or stability control. (description, from the published specification)"

@@ -33,16 +33,19 @@ OSDS is a driving simulator. Type your street and drive it: your roads, your hil
 
 ![What you can do: drive any US street, race 11 rivals, take the wheel, go out at night, see the country, find the twisties.](docs/images/guide/what-you-can-do.jpg)
 
-## New in 4.4
+## New in 4.5
 
-- **The Carbon Coupe,** the first car we build ourselves, with a full interior.
-- **Water you can see into,** and rain with wipers on the windshield.
-- **Your time of day:** a drive starts at the time on your PC.
-- **A country that moves:** wind in the trees, cows and dogs that see your car, and real sounds of nature.
-- **Better races:** choose the laps, or drive a season for points.
-- **Updates from the menu.** On 4.3 or older, download 4.4 by hand once.
+![Our own cars in OSDS 4.5](docs/images/release-4.5.0/cars.jpg)
 
-[All the changes](docs/release/notes/4.4.0.md). Every pull request that benefits everyone is welcome.
+- **Ten cars of our own,** with full interiors and no badges: Green Bean, Biggie, Danke, Otto and more.
+- **Two new ones:** Slide Dish, a drift car, and Forge Stallion, an electric crossover.
+- **You can hold a drift:** stay on the gas and keep steering into the turn.
+- **Pick your car from a list,** and launch from neutral with the revs up.
+- **Every rival in a race** has its own paint and number.
+- **Streets you have driven are saved** on your PC.
+- **Updates from the menu.** On 4.3 or older, download 4.5 by hand once.
+
+[All the changes](docs/release/notes/4.5.0.md). Every pull request that benefits everyone is welcome.
 
 **Want your car in OSDS?** Tell us what you drive on [Reddit](https://www.reddit.com/r/OSDS_THE_GAME/). We build our own cars one at a time, with no badges, for everyone, and cannot do every car. Ask us first. A [tip](https://ko-fi.com/osdsthegame) supports the game, but it is not an order and does not promise a car.
 
@@ -80,7 +83,7 @@ Nobody built this America by hand. Your PC builds it from public maps while you 
 
 ![Three steps: download the file that ends in -setup.exe, run it, then drive. Ocean Drive works offline, other places need internet.](docs/images/guide/install-steps.svg)
 
-**[Download for Windows](https://simcruisegame.github.io/osds/download/)** · [What your PC needs](docs/install.md) · [Known problems](docs/release/notes/4.4.0.md#known-problems)
+**[Download for Windows](https://simcruisegame.github.io/osds/download/)** · [What your PC needs](docs/install.md) · [Known problems](docs/release/notes/4.5.0.md#known-problems)
 
 ## More
 
@@ -115,7 +118,7 @@ Code: [MIT](LICENSE). Data, imagery, models and fonts keep their own licences: [
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL), via [OpenFreeMap](https://openfreemap.org/) / [OpenMapTiles](https://openmaptiles.org/); search by [Photon](https://photon.komoot.io/); buildings also from [Overture Maps](https://overturemaps.org/) and the USACE National Structure Inventory.
 - Elevation, aerial photos and land cover: USGS (3DEP), USDA (NAIP), LANDFIRE, MRLC (NLCD), Mapzen, NASA, Copernicus Sentinel-2. Sharper ground photos of some states, counties and cities: [each maker and licence](data/LICENSES.md#ground-photographs-of-states-counties-and-cities). Tree heights: [CHMv2](https://registry.opendata.aws/dataforgood-fb-forestsv2/) by Meta and WRI, 2026, imagery © 2016 Vantor ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), changed. Climate: Köppen-Geiger 1991-2020, Beck et al. (2023), CC BY 4.0. Weather: [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0) and NOAA.
 - AI models: Stable Diffusion XL (textures), Real-ESRGAN, SatlasPretrain, Detectron2, run with ONNX Runtime ([details](CREDITS.md)).
-- Cars: Sketchfab models under CC BY 4.0, among them the Mazda MX-5 (NB) by [niev](https://sketchfab.com/niev), the 1965 Mustang by Kristian LaGrange, the Porsche 911 992 Carrera S by [Nieve5677](https://sketchfab.com/niev) and the 1985 Camaro IROC-Z by Tony; the Mini Cooper S is the [CARLA](https://carla.org/) Team's model. Street objects, fences, guard rails, near trees, roadside plants and wall textures: [CARLA](https://carla.org/) simulator content ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), changed. Textures: Poly Haven, Innerscene, OpenGameArt (CC0). Font: Overpass (SIL OFL 1.1).
+- Cars: Sketchfab models under CC BY 4.0, among them the Mazda MX-5 (NB) by [niev](https://sketchfab.com/niev), the 1965 Mustang by Kristian LaGrange and the 1985 Camaro IROC-Z by Tony, in traffic. The cars you drive are our own, except the GT1. Street objects, fences, guard rails, near trees, roadside plants and wall textures: [CARLA](https://carla.org/) simulator content ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), changed. Textures: Poly Haven, Innerscene, OpenGameArt (CC0). Font: Overpass (SIL OFL 1.1).
 - Nature sounds: US [National Park Service](https://www.nps.gov/subjects/sound/gallery.htm) (public domain), changed; green tree frogs: NPS / Theresa Thom. Cows and dogs: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT).
 - Built with [Unreal Engine](https://www.unrealengine.com/) and [Bun](https://bun.com/).
 

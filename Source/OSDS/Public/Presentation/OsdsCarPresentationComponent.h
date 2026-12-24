@@ -70,6 +70,13 @@ struct OSDS_API FOsdsCarVisualState
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OSDS|Presentation")
 	float EngineRpm = 0.f;
 
+	/** For the instruments: the turbo's boost over the air outside (psi, 0 without one) and the gear in use (-1 reverse, 0 neutral). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OSDS|Presentation")
+	float BoostPsi = 0.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OSDS|Presentation")
+	int32 Gear = 0;
+
 	/** The hand wheel's angle (rad, positive left as the wheels' steer), when the car gives it (bHasSteeringWheel). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OSDS|Presentation")
 	float SteeringWheelRad = 0.f;
@@ -169,9 +176,10 @@ public:
 	/**
 	 * Repaints the body (Paint surfaces whose colour is a plain base colour, not a texture
 	 * atlas), linear colour; false when the car has no such surface.
+	 * bOverPicture: an atlas gives way to the plain colour too (what is drawn in it goes: lamps, number).
 	 */
-	bool SetPaintColor(const FLinearColor& Linear);
-	/** Race livery N: the body map's "-livery<N>" file beside it, when the model has one (colours and number). True when it has: while a worker still reads it (OsdsCarTextures) the car shows the body map. */
+	bool SetPaintColor(const FLinearColor& Linear, bool bOverPicture = false);
+	/** Race livery N, when the model has it: its colours (FOsdsBuiltCar::Liveries), and its "-livery<N>" pictures (OsdsCarTextures::LiveryFile), body or number. True when it has: while a worker still reads a picture (OsdsCarTextures) the car shows its own. */
 	bool SetLivery(int32 Index);
 
 	/**
@@ -347,10 +355,10 @@ public:
 public:
 	/** The value a dial's needle shows now (tests and the pre-flight check), NaN when the car has no such dial. */
 	double GetDialValue(const FString& Quantity) const;
-	/** Rounded speed and unit sent to an original speed-only screen. NaN when absent. */
+	/** Rounded speed and unit sent to a screen that names its unit. NaN when absent. */
 	double GetScreenSpeed(FString& OutUnit) const;
 	int32 GetDialCount() const { return DialTargets.Num(); }
-	/** The value a dial should show for a car state (speed in its unit, rpm, or 0..1 for the small gauges). */
+	/** The value a dial should show for a car state (in the unit its quantity names, or 0..1 of the scale). */
 	static double DialTarget(const FString& Quantity, const FOsdsCarVisualState& State);
 };
 

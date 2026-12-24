@@ -447,7 +447,7 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 		if (bTrafficSettingReady()) ChangeSetting(13);
 		else ShowMessage(TEXT("The traffic setting comes with the next driving update"), 3.f);
 		break;
-	case EOsdsMenuRow::Car: if (Mode) Mode->CycleCar(this); break;
+	case EOsdsMenuRow::Car: OpenCarList(); break;
 	case EOsdsMenuRow::AddCar:
 		if (FMath::Abs(Telemetry.BodyVelocityMps.X) > 1.0) ShowMessage(TEXT("Stop the car to add one"), 2.f);
 		else OpenAddCar();

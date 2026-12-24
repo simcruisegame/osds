@@ -90,6 +90,8 @@ return col;
 	// 12 o'clock. The painted lit arc (light grey, unsaturated) is erased to the background, the
 	// live arc drawn from 0 r/min to Rpm, and the speed written in seven-segment digits centred
 	// in its box. Arc: start angle, degrees per 1000 r/min, the painted arc's end angle.
+	// BarMax.z above 0: a straight bar instead, 0 r/min at BarMin.x and BarMax.z r/min at BarMax.x,
+	// with the speed's unit and the gear (-1 reverse, 0 neutral) written too.
 	const TCHAR* ScreenCode = TEXT(R"HLSL(
 float2 px = float2(frac(UV.x) * TexSize.x, (FlipV > 0.5 ? 1.0 - frac(UV.y) : frac(UV.y)) * TexSize.y);
 float3 bg = float3(0.005, 0.005, 0.007);
@@ -98,6 +100,37 @@ if (SpeedOnly < 0.5)
 {
 	col = Texture2DSample(Tex, TexSampler, UV).rgb;
 	bg = Texture2DSample(Tex, TexSampler, Clear.xy).rgb;
+}
+if (SpeedOnly < 0.5 && BarMax.z > 0.5)
+{
+	float barEnd = lerp(BarMin.x, BarMax.x, saturate(Rpm / BarMax.z));
+	float inBar = step(BarMin.y, px.y) * step(px.y, BarMax.y) * step(BarMin.x, px.x) * (1.0 - smoothstep(barEnd - 1.0, barEnd + 1.0, px.x));
+	col = lerp(col, float3(0.93, 0.93, 0.93), inBar * step(0.5, Rpm));
+	float2 g = (px - GearMin.xy) / max(GearMax.xy - GearMin.xy, float2(1.0, 1.0));
+	if (GearMax.x > GearMin.x && all(g >= 0.0) && all(g < 1.0))
+	{
+		// Five-by-seven glyphs: R, N, 1 to 8.
+		const uint gearRows[70] = {
+			30, 17, 17, 30, 20, 18, 17,
+			17, 17, 25, 21, 19, 17, 17,
+			4, 12, 4, 4, 4, 4, 14,
+			14, 17, 1, 2, 4, 8, 31,
+			31, 2, 4, 2, 1, 17, 14,
+			2, 6, 10, 18, 31, 2, 2,
+			31, 16, 30, 1, 1, 17, 14,
+			6, 8, 16, 30, 17, 17, 14,
+			31, 1, 2, 4, 8, 8, 8,
+			14, 17, 17, 14, 17, 17, 14
+		};
+		int glyph = (int)round(clamp(Gear, -1.0, 8.0)) + 1;
+		if (((gearRows[glyph * 7 + (int)floor(g.y * 7.0)] >> (4 - (int)floor(g.x * 5.0))) & 1u) != 0u)
+		{
+			col = float3(0.95, 0.95, 0.95);
+		}
+	}
+}
+else if (SpeedOnly < 0.5)
+{
 	float2 d = px - Centre.xy;
 	float r = length(d);
 	float ang = degrees(atan2(d.x, -d.y));
@@ -146,7 +179,7 @@ if (all(q >= 0.0) && all(q <= 1.0))
 	}
 	col = lerp(col, float3(0.95, 0.95, 0.95), ink);
 }
-if (SpeedOnly > 0.5)
+if (SpeedOnly > 0.5 || BarMax.z > 0.5)
 {
 	float2 unit = (px - UnitMin.xy) / (UnitMax.xy - UnitMin.xy);
 	// Five-by-seven lowercase glyphs (m, p, h, k, slash), with one column of spacing.
@@ -337,6 +370,11 @@ namespace OsdsCarScreen
 			Input(TEXT("UnitMin"), Vector(TEXT("UnitMin"), FLinearColor(0.f, 0.f, 0.f, 0.f)));
 			Input(TEXT("UnitMax"), Vector(TEXT("UnitMax"), FLinearColor(1.f, 1.f, 0.f, 0.f)));
 			Input(TEXT("Rpm"), Scalar(TEXT("Rpm"), 0.f));
+			Input(TEXT("BarMin"), Vector(TEXT("BarMin"), FLinearColor(0.f, 0.f, 0.f, 0.f)));
+			Input(TEXT("BarMax"), Vector(TEXT("BarMax"), FLinearColor(0.f, 0.f, 0.f, 0.f)));
+			Input(TEXT("GearMin"), Vector(TEXT("GearMin"), FLinearColor(0.f, 0.f, 0.f, 0.f)));
+			Input(TEXT("GearMax"), Vector(TEXT("GearMax"), FLinearColor(0.f, 0.f, 0.f, 0.f)));
+			Input(TEXT("Gear"), Scalar(TEXT("Gear"), 0.f));
 			Input(TEXT("Backlight"), Scalar(TEXT("Backlight"), 120.f));
 			Custom->RebuildOutputs();
 			Built->GetEditorOnlyData()->BaseColor.Connect(0, Custom);

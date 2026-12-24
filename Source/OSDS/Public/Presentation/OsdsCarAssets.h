@@ -27,6 +27,19 @@ struct FOsdsBuiltPart
 	bool bNanite = false;
 };
 
+/** One paint of a race field: row N of the liveries.json beside the model (the pictures: OsdsCarTextures::LiveryFile). */
+struct FOsdsCarLivery
+{
+	/** The number on the car and the colour's word, as the race board has them. */
+	int32 Number = 0;
+	FString Colour;
+	/** Plain surfaces it paints, by the model's material name (linear). */
+	TMap<FString, FLinearColor> Materials;
+
+	/** The colour it gives a material, or null. A part split off a material ("name#role") goes with it. */
+	OSDS_API const FLinearColor* Find(const FString& Material) const;
+};
+
 /**
  * One car's presentation assets, built once per process from its glTF and
  * shared by every instance of the car (materials are per instance so lamps
@@ -41,6 +54,8 @@ struct FOsdsBuiltCar
 	TMap<int32, EOsdsCarMaterialRole> Roles;
 	/** For each of Model.ImageFiles, the metres of car that one width of the picture covers (0: not known): how sharp a background car needs it. */
 	TArray<double> ImageSpanM;
+	/** Its race paints; empty for most cars. */
+	TArray<FOsdsCarLivery> Liveries;
 	FOsdsBuiltPart Body;
 	FOsdsBuiltPart Wheels[4];
 	FOsdsBuiltPart Uprights[4];
@@ -92,8 +107,8 @@ namespace OsdsCarAssets
 	OSDS_API void Forget(const FString& CarId);
 
 	/**
-	 * Start a car's CPU work (its glTF, its rig: most of a heavy model's build) on a worker thread;
-	 * Get then only builds the meshes on the game thread. Game thread only.
+	 * Start a car's CPU work (its glTF, its rig, its meshes' descriptions) on a worker thread;
+	 * Get then only builds the meshes, side by side, and waits for them. Game thread only.
 	 */
 	OSDS_API void PrepareAsync(const FString& CarId);
 	/** Wait for unused preparations and release their futures before engine shutdown. Game thread only. */
@@ -104,6 +119,13 @@ namespace OsdsCarAssets
 	 * A car never started is started here (PrepareAsync) and is not ready yet. Game thread only.
 	 */
 	OSDS_API bool IsReadyToGet(const FString& CarId);
+
+	/**
+	 * A car's build without a wait: call it every frame until it is true; Get then returns at once (or says what is
+	 * wrong). It starts the CPU work, then makes the meshes in small steps of about BudgetMs a call; the long parts run
+	 * on workers. Get in between finishes the rest itself. Game thread only.
+	 */
+	OSDS_API bool StepBuild(const FString& CarId, double BudgetMs);
 
 	/** Whether the car is built already (Get returns it at once). */
 	OSDS_API bool IsBuilt(const FString& CarId);

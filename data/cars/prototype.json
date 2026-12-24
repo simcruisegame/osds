@@ -1,7 +1,7 @@
 {
  "_comment": "Generic closed Le Mans prototype with the published figures of the 2017-on second prototype class: carbon tub, mid-mounted 4.2 L V8 without turbos, six-speed paddle-shift gearbox, big floor and rear wing. No series, maker or team is named in the game. Model: Sketchfab 'Le Mans Prototype' by mudkipz321, CC BY 4.0.",
  "id": "prototype",
- "name": "Endurance Prototype",
+ "name": "All-Nighter",
  "make": "",
  "body": "coupe",
  "seats": 1,
@@ -208,7 +208,7 @@
  "target_70_0_ft": 97,
  "target_skidpad_g": 1.57,
  "exhaust_pops": 0.2,
- "model_scene": "data/art/traffic/prototype-8f711f4d/scene.gltf",
+ "model_scene": "data/art/cars/prototype/prototype.glb",
  "model_rig": {
   "fit": true
  },

@@ -310,7 +310,21 @@ bool OsdsPresentationProfiles::Load(const FString& CarId, FOsdsCarPresentationPr
 			OutError = Where + TEXT(": a speed-only screen needs an in-bounds 'speed_unit_box_px'");
 			return false;
 		}
-		if (!Screen.bSpeedOnly && (!Pair(TEXT("tach_centre_px"), Screen.TachCentre) || !Pair(TEXT("tach_band_px"), Screen.TachBand)))
+		if (!Screen.bSpeedOnly && (*ScreenObject)->HasField(TEXT("tach_bar_px")))
+		{
+			if (!ReadBox(TEXT("tach_bar_px"), Screen.TachBar) || !(*ScreenObject)->TryGetNumberField(TEXT("tach_bar_rpm"), Screen.TachBarRpm) || Screen.TachBarRpm <= 0.0
+				|| !ReadBox(TEXT("speed_unit_box_px"), Screen.SpeedUnitBox))
+			{
+				OutError = Where + TEXT(": a screen with a 'tach_bar_px' needs it in bounds, a 'tach_bar_rpm' and a 'speed_unit_box_px'");
+				return false;
+			}
+			if ((*ScreenObject)->HasField(TEXT("gear_box_px")) && !ReadBox(TEXT("gear_box_px"), Screen.GearBox))
+			{
+				OutError = Where + TEXT(": 'gear_box_px' must be four numbers inside the texture");
+				return false;
+			}
+		}
+		else if (!Screen.bSpeedOnly && (!Pair(TEXT("tach_centre_px"), Screen.TachCentre) || !Pair(TEXT("tach_band_px"), Screen.TachBand)))
 		{
 			OutError = Where + TEXT(": an authored screen needs 'tach_centre_px' and 'tach_band_px'");
 			return false;

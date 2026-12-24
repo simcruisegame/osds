@@ -629,6 +629,7 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_NUMBER("mount_height_m", SuspensionMountHeightM);
 	OSDS_READ_NUMBER("hub_drop_m", VisualHubDropM);
 	OSDS_READ_NUMBER("tire_width_m", TireSectionWidthM);
+	OSDS_READ_NUMBER("tyre_tread_mm", TyreTreadMm);
 	OSDS_READ_ARRAY("tire_width_by_axle_m", TireWidthMByAxle);
 	OSDS_READ_NUMBER("tire_aspect_ratio", TireAspectRatio);
 	OSDS_READ_NUMBER("rim_in", RimDiameterIn);

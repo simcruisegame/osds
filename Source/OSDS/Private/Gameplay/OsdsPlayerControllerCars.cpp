@@ -11,11 +11,16 @@
 #include "Gameplay/OsdsGameMode.h"
 #include "Gameplay/OsdsPauseMenu.h"
 #include "Gameplay/OsdsPlayerCameraManager.h"
+#include "Gameplay/OsdsHUD.h"
 #include "Gameplay/OsdsPreferences.h"
+#include "Gameplay/OsdsRaceStart.h"
+#include "Gameplay/OsdsRaceSubsystem.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/Paths.h"
 #include "OsdsGameInstance.h"
 #include "Presentation/OsdsCarAssets.h"
+#include "Presentation/OsdsCarMaterialLibrary.h"
+#include "Presentation/OsdsCarTextures.h"
 #include "Vehicle/OsdsCarImport.h"
 
 namespace
@@ -28,6 +33,13 @@ namespace
 		Item.Note = Note;
 		Item.Value = Value;
 		return Item;
+	}
+
+	const TCHAR* CarClassText(const FString& CarId, const FOsdsCarDefinition& Car)
+	{
+		if (Car.bPlayerCar) return TEXT("A car you added");
+		if (CarId == TEXT("driftcar")) return TEXT("Drift car");
+		return OsdsRaceStart::ClassOf(CarId) == EOsdsRaceCarClass::Road ? TEXT("Road car") : TEXT("Race car");
 	}
 
 	FString Megabytes(int64 Bytes) { return FString::Printf(TEXT("%.0f MB"), FMath::Max(1.0, Bytes / 1048576.0)); }
@@ -80,6 +92,127 @@ void AOsdsPlayerController::OpenAddCar(const FString& Problem)
 		.OnBack_Lambda([this]() { LeaveSubScreen(); });
 	ListPanel = List;
 	ShowOverlay(List, List);
+}
+
+void AOsdsPlayerController::OpenCarList()
+{
+	AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+	const UOsdsGameInstance* Instance = GetGameInstance<UOsdsGameInstance>();
+	if (!Mode || !Instance) return;
+	CloseOverlays();
+	const FString Now = Mode->GetCarId();
+	TArray<FString> Ids;
+	TArray<SOsdsListMenu::FItem> Items;
+	for (const FString& Id : Instance->GetAvailableCarIds())
+	{
+		const FOsdsCarDefinition* Car = Instance->FindCarDefinition(Id);
+		if (!Car) continue;
+		Ids.Add(Id);
+		Items.Add(CarItem(Id == Now ? OsdsTheme::EIcon::Star : OsdsTheme::EIcon::Car, Car->Name,
+			Id == Now ? TEXT("You are driving it") : CarClassText(Id, *Car), FString::Printf(TEXT("%.0f lb"), Car->MassKg * 2.20462)));
+	}
+	TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
+		.Title(TEXT("Choose your car"))
+		.Help(TEXT("Only the car you pick is loaded. You keep your place on the road."))
+		.Items(Items)
+		.bPad(bUsingGamepad)
+		.OnChoose_Lambda([this, Ids](int32 Index)
+		{
+			if (!Ids.IsValidIndex(Index)) return;
+			CloseOverlays();
+			SwitchCar(Ids[Index]);
+		})
+		.OnBack_Lambda([this]() { LeaveSubScreen(); });
+	ListPanel = List;
+	ShowOverlay(List, List);
+}
+
+void AOsdsPlayerController::SwitchCar(const FString& CarId, bool bRemember)
+{
+	const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+	const UOsdsGameInstance* Instance = GetGameInstance<UOsdsGameInstance>();
+	const FOsdsCarDefinition* Car = Instance ? Instance->FindCarDefinition(CarId) : nullptr;
+	StopCarSwitch(); // the last one asked for counts, also when it is the car being driven
+	if (!Mode || !Car || CarId == Mode->GetCarId()) return;
+	CarLoading = CarId;
+	ShowMessage(FString::Printf(TEXT("Loading %s..."), *Car->Name), 60.f);
+
+	struct FSwitch
+	{
+		FString CarId, From;
+		int32 Serial = 0;
+		bool bRemember = false, bRace = false, bListed = false;
+		TArray<OsdsCarTextures::FWanted> Pictures; // still to load, the last first
+	};
+	const TSharedRef<FSwitch> S = MakeShared<FSwitch>();
+	S->CarId = CarId;
+	S->From = Mode->GetCarId();
+	S->Serial = CarSwitchSerial;
+	S->bRemember = bRemember;
+	auto IsRacing = [](const UWorld* World)
+	{
+		const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(World);
+		return Race && (Race->IsOn() || Race->IsRaceAsked());
+	};
+	S->bRace = IsRacing(GetWorld());
+	// The world may be paused behind a menu, and its timers with it: the core ticker is not.
+	const TWeakObjectPtr<AOsdsPlayerController> Weak(this);
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Weak, S, IsRacing](float)
+	{
+		AOsdsPlayerController* Self = Weak.Get();
+		if (!Self || Self->CarSwitchSerial != S->Serial) return false;
+		UWorld* World = Self->GetWorld();
+		AOsdsGameMode* Drive = World ? World->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+		const UOsdsGameInstance* Cars = Self->GetGameInstance<UOsdsGameInstance>();
+		const FOsdsCarDefinition* New = Cars ? Cars->FindCarDefinition(S->CarId) : nullptr;
+		// Given up: the place was left (no car), another car came by another way, a race began, or the car was removed.
+		if (!Drive || !New || World->bIsTearingDown || !Self->GetPawn() || Drive->GetCarId() != S->From
+			|| (IsRacing(World) && !S->bRace))
+		{
+			Self->StopCarSwitch();
+			return false;
+		}
+		constexpr double BudgetMs = 6.0; // a frame (estimate: under half a frame at 60 fps)
+		if (!OsdsCarAssets::StepBuild(S->CarId, BudgetMs)) return true;
+		if (!S->bListed)
+		{
+			S->bListed = true;
+			FString Error;
+			if (const TSharedPtr<FOsdsBuiltCar> Built = OsdsCarAssets::Get(S->CarId, Error)) S->Pictures = OsdsCarTextures::PicturesOf(*Built);
+		}
+		// Its pictures: read on workers, three ahead, and made into textures here.
+		using EKind = OsdsCarTextures::EKind;
+		const double End = FPlatformTime::Seconds() + BudgetMs / 1000.0;
+		while (!S->Pictures.IsEmpty())
+		{
+			for (int32 I = S->Pictures.Num() - 1; I >= FMath::Max(S->Pictures.Num() - 3, 0); --I)
+			{
+				const OsdsCarTextures::FWanted& Ahead = S->Pictures[I];
+				OsdsCarMaterials::ReadTextureAsync(Ahead.File, Ahead.Kind == EKind::Colour, Ahead.Kind == EKind::Normal);
+			}
+			const OsdsCarTextures::FWanted& Next = S->Pictures.Last();
+			if (!OsdsCarMaterials::IsTextureRead(Next.File, Next.Kind == EKind::Colour, Next.Kind == EKind::Normal)) return true;
+			OsdsCarMaterials::LoadTexture(Next.File, Next.Kind == EKind::Colour, Next.Kind == EKind::Normal);
+			S->Pictures.Pop();
+			if (FPlatformTime::Seconds() > End) return true;
+		}
+		// Not under a menu, and not while the present car is being put down.
+		if (Self->IsOverlayOpen() || !Drive->IsDriveReady()) return true;
+		Self->StopCarSwitch();
+		if (S->bRemember) OsdsPreferences::SetString(TEXT("car"), S->CarId);
+		Drive->RespawnCar(Self, S->CarId);
+		Self->ShowMessage(FString::Printf(TEXT("Car · %s"), *New->Name), 3.f);
+		return false;
+	}));
+}
+
+void AOsdsPlayerController::StopCarSwitch()
+{
+	++CarSwitchSerial;
+	if (CarLoading.IsEmpty()) return;
+	CarLoading.Reset();
+	// In place of its own message only: a race's stays. (An empty one would drop the race's queue.)
+	if (AOsdsHUD* Hud = GetSimHUD(); Hud && Hud->GetMessage().StartsWith(TEXT("Loading "))) Hud->ShowMessage(TEXT("Keeping your car"), 2.f);
 }
 
 void AOsdsPlayerController::OpenAddCarDrives(const FString& File)

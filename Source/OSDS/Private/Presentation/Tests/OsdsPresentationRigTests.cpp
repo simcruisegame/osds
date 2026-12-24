@@ -73,9 +73,13 @@ namespace OsdsPresentationTests
 		return 100.0 * FMath::Min3(Yoke.X / C, Yoke.Y / S, (Yoke.X + Yoke.Y - Yoke.Z) / (C + S));
 	}
 
-	// In each of 64 directions from the column, the farthest turning triangle edge lies on the outline.
-	void CheckYokeOutline(FAutomationTestBase& Test, const FString& CarId, const FOsdsRiggedCar& R, const FVector& Yoke)
+	// In each of 64 directions from the column, the farthest turning triangle edge lies on the outline. Our own race
+	// cars' grips stand clear of the plate (open above and below), so there the outline is only the outer limit, and
+	// that the whole yoke turns is counted: every triangle of the model's yoke node, and no other.
+	void CheckYokeOutline(FAutomationTestBase& Test, const FString& CarId, const FLoaded& L)
 	{
+		const FOsdsRiggedCar& R = L.Rigged;
+		const FVector Yoke = L.Profile.SteeringWheelYokeM.GetValue();
 		double Low = 0.0, High = 0.0;
 		for (int32 D = 0; D < 64; ++D)
 		{
@@ -101,8 +105,18 @@ namespace OsdsPresentationTests
 			High = FMath::Max(High, Off);
 		}
 		Test.AddInfo(FString::Printf(TEXT("YOKE %s: the turning outline is %.2f to %+.2f cm off the declared one"), *CarId, Low, High));
+		const bool bNode = !L.Profile.SteeringWheelNode.IsEmpty();
 		Test.TestTrue(FString::Printf(TEXT("%s: the whole yoke turns and nothing past it (%.2f to %+.2f cm, at most %.1f)"), *CarId, Low, High, YokeToleranceCm),
-			Low >= -YokeToleranceCm && High <= YokeToleranceCm);
+			(bNode || Low >= -YokeToleranceCm) && High <= YokeToleranceCm);
+		if (bNode)
+		{
+			int32 InModel = 0;
+			for (const FOsdsGltfPrimitive& Primitive : L.Model.Primitives)
+			{
+				if (Primitive.OwnerLabel.Contains(L.Profile.SteeringWheelNode)) InModel += Primitive.NumTriangles();
+			}
+			Test.TestEqual(CarId + TEXT(": every triangle of the yoke's node turns, and no other"), int32(R.SteeringWheel.NumTriangles()), InModel);
+		}
 	}
 
 	void CheckSteeringWheel(FAutomationTestBase& Test, const FString& CarId, const FLoaded& L)
@@ -180,7 +194,7 @@ namespace OsdsPresentationTests
 		const double CircleZ = KasaDet > 1e-9 ? Mv + (Rb * Suu - Ra * Suv) / KasaDet : Mv;
 		Test.AddInfo(FString::Printf(TEXT("WHEELRIM %s: %d of 16 sectors hold rim points; the rim's circle is centred %.2f cm off the axis (point mean %.2f cm)"),
 			*CarId, FMath::CountBits(Sectors), FMath::Sqrt(CircleY * CircleY + CircleZ * CircleZ), FMath::Sqrt(Mu * Mu + Mv * Mv)));
-		if (bYoke) CheckYokeOutline(Test, CarId, R, L.Profile.SteeringWheelYokeM.GetValue());
+		if (bYoke) CheckYokeOutline(Test, CarId, L);
 		else Test.TestTrue(FString::Printf(TEXT("%s: the whole rim turns (%d of 16 sectors)"), *CarId, FMath::CountBits(Sectors)), FMath::CountBits(Sectors) >= 15);
 		if (!bYoke && FMath::CountBits(Sectors) < 15)
 		{
@@ -219,6 +233,24 @@ namespace OsdsPresentationTests
 		Test.AddInfo(FString::Printf(TEXT("WHEELAXIS %s: rim centre %.2f cm off the axis, rim tilted %.2f deg on the column (%d points)"), *CarId, OffAxisCm, TiltDeg, int32(Count)));
 		Test.TestTrue(FString::Printf(TEXT("%s: the hub does not orbit (rim centre %.2f cm off the axis, at most 0.5)"), *CarId, OffAxisCm), OffAxisCm <= 0.5);
 		Test.TestTrue(FString::Printf(TEXT("%s: the rim is square to the column (%.2f deg, at most 2)"), *CarId, TiltDeg), TiltDeg <= 2.0);
+	}
+
+	/** The three mirror panes (left door, cabin, right door), each with its own number of triangles, and no other mirror glass. */
+	void CheckMirrorPanes(FAutomationTestBase& Test, const FString& CarId, const FOsdsRiggedCar& R, const int32 (&Expected)[3])
+	{
+		int32 Panes[3] = {};
+		for (const FOsdsRigSection& Section : R.Body.Sections)
+		{
+			if (Section.Role != EOsdsCarMaterialRole::MirrorGlass) continue;
+			for (int32 K = 0; K + 2 < Section.Indices.Num(); K += 3)
+			{
+				const double Y = (Section.Positions[Section.Indices[K]].Y + Section.Positions[Section.Indices[K + 1]].Y + Section.Positions[Section.Indices[K + 2]].Y) / 3.0;
+				++Panes[FMath::Abs(Y) < 30.0 ? 1 : (Y < 0.0 ? 0 : 2)];
+			}
+		}
+		Test.TestEqual(CarId + TEXT(": the left door mirror's pane reflects the rear view"), Panes[0], Expected[0]);
+		Test.TestEqual(CarId + TEXT(": the cabin mirror's pane reflects the rear view"), Panes[1], Expected[1]);
+		Test.TestEqual(CarId + TEXT(": the right door mirror's pane reflects the rear view"), Panes[2], Expected[2]);
 	}
 
 	/** Checks every car must pass: dimensions, wheel placement, frame and pivots. */
@@ -400,6 +432,10 @@ bool FOsdsPresentationRigNbTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("60 mph on the speedometer"), UOsdsCarPresentationComponent::DialTarget(TEXT("speed_mph"), State), 60.0, 0.01);
 		TestEqual(TEXT("96.6 km/h on a metric one"), UOsdsCarPresentationComponent::DialTarget(TEXT("speed_kmh"), State), 96.56, 0.01);
 		TestEqual(TEXT("3200 rpm on the tachometer"), UOsdsCarPresentationComponent::DialTarget(TEXT("rpm"), State), 3200.0, 0.01);
+		State.BoostPsi = 12.f;
+		TestEqual(TEXT("12 psi on the boost gauge"), UOsdsCarPresentationComponent::DialTarget(TEXT("boost_psi"), State), 12.0, 0.01);
+		State.BoostPsi = -8.f;
+		TestEqual(TEXT("vacuum rests the boost gauge"), UOsdsCarPresentationComponent::DialTarget(TEXT("boost_psi"), State), 0.0, 0.01);
 		State.bEngineRunning = false;
 		TestEqual(TEXT("the tachometer rests with the engine off"), UOsdsCarPresentationComponent::DialTarget(TEXT("rpm"), State), 0.0);
 	}
@@ -475,7 +511,7 @@ bool FOsdsPresentationRigParkedTest::RunTest(const FString& Parameters)
 // (X along the column, away from the driver; the rim's outer radius measured off the turning part):
 // nothing within the rim's outline from the driver's side to 2 cm behind the rim's plane stays on
 // the body (rim, spokes, hub, horn pad), nothing outside that outline turns (column stalks), the
-// rim is a closed circle, and no maker's blue square sits on the hub.
+// rim is a closed circle.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationRigWholeWheelTest, "OSDS.Presentation.Rig.DrivableSteeringWheels", Flags)
 bool FOsdsPresentationRigWholeWheelTest::RunTest(const FString& Parameters)
 {
@@ -525,7 +561,7 @@ bool FOsdsPresentationRigWholeWheelTest::RunTest(const FString& Parameters)
 			return L.Model.Materials.IsValidIndex(Section.MaterialIndex) ? L.Model.Materials[Section.MaterialIndex].Name : FString::FromInt(Section.MaterialIndex);
 		};
 		// Body triangles where only the wheel can be, and turning triangles where the wheel cannot be.
-		int32 StillInWheel = 0, TurningOutside = 0, BlueOnHub = 0;
+		int32 StillInWheel = 0, TurningOutside = 0;
 		TMap<FString, int32> StillBy, OutsideBy;
 		const FOsdsRigPart* Parts[2] = {&L.Rigged.Body, &L.Rigged.SteeringWheel};
 		for (int32 PartIndex = 0; PartIndex < 2; ++PartIndex)
@@ -536,19 +572,16 @@ bool FOsdsPresentationRigWholeWheelTest::RunTest(const FString& Parameters)
 				const FString Name = MaterialName(Section);
 				for (int32 K = 0; K + 2 < Section.Indices.Num(); K += 3)
 				{
-					bool bInWheel = true, bOutside = true, bOnHub = true;
+					bool bInWheel = true, bOutside = true;
 					for (int32 M = 0; M < 3; ++M)
 					{
 						const FVector P = Wheel.InverseTransformPositionNoScale(Parts[PartIndex]->PartToVehicle.TransformPosition(FVector(Section.Positions[Section.Indices[K + M]])));
 						const double Edge = bYoke ? YokeOutlineCm(Yoke, FMath::Atan2(P.Z, P.Y)) : RimCm;
 						bInWheel &= RadiusOf(P) <= 1.03 * Edge && P.X >= -8.0 && P.X <= 2.0;
 						bOutside &= RadiusOf(P) > (bYoke ? Edge + YokeToleranceCm : 1.06 * RimCm);
-						bOnHub &= RadiusOf(P) <= 0.3 * RimCm && FMath::Abs(P.X) <= 8.0;
 					}
 					if (!bTurns && bInWheel) { ++StillInWheel; ++StillBy.FindOrAdd(Name); }
 					if (bTurns && bOutside) { ++TurningOutside; ++OutsideBy.FindOrAdd(Name); }
-					// The lowered Miata's model draws the maker's blue square in its material "blue".
-					if (bOnHub && Name == TEXT("blue")) ++BlueOnHub;
 				}
 			}
 		}
@@ -556,12 +589,6 @@ bool FOsdsPresentationRigWholeWheelTest::RunTest(const FString& Parameters)
 		for (const TPair<FString, int32>& Pair : OutsideBy) AddInfo(FString::Printf(TEXT("%s: turning outside the wheel: %s %d"), *CarId, *Pair.Key, Pair.Value));
 		TestEqual(CarId + TEXT(": no wheel triangles left on the body"), StillInWheel, 0);
 		TestEqual(CarId + TEXT(": nothing beyond the rim turns with the wheel"), TurningOutside, 0);
-		if (CarId == TEXT("nb2001_lowered"))
-		{
-			TestTrue(TEXT("the Miata model still has the material the blue square is drawn in"),
-				L.Model.Materials.ContainsByPredicate([](const FOsdsGltfMaterial& Material) { return Material.Name == TEXT("blue"); }));
-			TestEqual(CarId + TEXT(": no blue square on the hub"), BlueOnHub, 0);
-		}
 	}
 	TestTrue(TEXT("data/cars has Drivable cars to check"), Drivable >= 3);
 	return true;
@@ -659,7 +686,7 @@ bool FOsdsPresentationRigAllWheelsTest::RunTest(const FString& Parameters)
 			: L.Profile.bHasSteeringWheelRim ? TEXT("declared rim, disc search") : TEXT("found by the rig");
 		AddInfo(FString::Printf(TEXT("STEERINGWHEEL %-16s %-24s rim radius %.3f m, %d triangles turn, rim %d of 16 sectors, hub points %d, spoke points %d, reaches %.1f cm toward the dash, %d body triangles still inside the wheel"),
 			*CarId, How, L.Rigged.SteeringWheelRadiusM, W.Triangles, W.RimSectors, W.HubPoints, W.MidPoints, W.DeepestCm, W.StillInside));
-		if (L.Profile.SteeringWheelYokeM.IsSet()) OsdsPresentationTests::CheckYokeOutline(*this, CarId, L.Rigged, L.Profile.SteeringWheelYokeM.GetValue());
+		if (L.Profile.SteeringWheelYokeM.IsSet()) OsdsPresentationTests::CheckYokeOutline(*this, CarId, L);
 		else TestTrue(FString::Printf(TEXT("%s: the turning part reaches the rim in at least 13 of 16 sectors (%d)"), *CarId, W.RimSectors), W.RimSectors >= 13);
 		TestTrue(FString::Printf(TEXT("%s: the hub turns with the wheel (%d points near the column)"), *CarId, W.HubPoints), W.HubPoints >= 12);
 		TestTrue(FString::Printf(TEXT("%s: the spokes turn with the wheel (%d points between hub and rim)"), *CarId, W.MidPoints), W.MidPoints >= 12);
@@ -668,9 +695,8 @@ bool FOsdsPresentationRigAllWheelsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-// The 2020 Porsche 911 Carrera S (992.1): one "Rims" node holds all four wheels, so they are cut by
-// geometry. A generated analogue tachometer and an original digital speed readout fill two gauges.
-// No Porsche mark may remain (crest, lettering).
+// Danke, our own model: four named wheels, two round gauges side by side behind the wheel with live
+// needles, no live screen, and no maker's mark in the model.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationRigPorsche992Test, "OSDS.Presentation.Rig.Porsche992", Flags)
 bool FOsdsPresentationRigPorsche992Test::RunTest(const FString& Parameters)
 {
@@ -678,7 +704,7 @@ bool FOsdsPresentationRigPorsche992Test::RunTest(const FString& Parameters)
 	if (LoadAndRig(*this, TEXT("porsche992"), L))
 	{
 		CheckRig(*this, TEXT("porsche992"), L);
-		TestFalse(TEXT("porsche992 wheels are found by geometry (one Rims node)"), L.Rigged.bNamedWheels);
+		TestTrue(TEXT("porsche992 wheels are found by name"), L.Rigged.bNamedWheels);
 		for (int32 W = 0; W < 4; ++W)
 		{
 			TestTrue(FString::Printf(TEXT("porsche992 wheel %d has triangles"), W), L.Rigged.Wheels[W].NumTriangles() > 100);
@@ -692,64 +718,41 @@ bool FOsdsPresentationRigPorsche992Test::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Porsche cabin mirror has glass"), Mirrors[1].W > 0.0 && FMath::Abs(Mirrors[1].Y) < 2.0 && Mirrors[1].Z > 108.0);
 			TestTrue(TEXT("Porsche right door mirror has glass"), Mirrors[2].W > 0.0 && Mirrors[2].Y > 80.0);
 		}
-		int32 MirrorTriangles = 0;
-		for (const FOsdsRigSection& Section : L.Rigged.Body.Sections)
+		// Each pane is one mesh island of the material "mirror": 30, 196 and 30 triangles.
+		CheckMirrorPanes(*this, TEXT("porsche992"), L.Rigged, {30, 196, 30});
+		auto DialOf = [&L](const TCHAR* Quantity)
 		{
-			if (Section.Role == EOsdsCarMaterialRole::MirrorGlass) MirrorTriangles += Section.NumTriangles();
-		}
-		TestEqual(TEXT("only the three mirror panes reflect the rear view"), MirrorTriangles, 268);
-		const FOsdsRiggedCar::FDial* Tach = L.Rigged.Dials.FindByPredicate([&L](const FOsdsRiggedCar::FDial& Dial)
-		{
-			return L.Profile.Dials.IsValidIndex(Dial.Spec) && L.Profile.Dials[Dial.Spec].Quantity == TEXT("rpm");
-		});
-		if (TestNotNull(TEXT("porsche992 has a central tachometer"), Tach) && L.Rigged.bHasSteeringWheel)
+			return L.Rigged.Dials.FindByPredicate([&L, Quantity](const FOsdsRiggedCar::FDial& Dial)
+			{
+				return L.Profile.Dials.IsValidIndex(Dial.Spec) && L.Profile.Dials[Dial.Spec].Quantity == Quantity;
+			});
+		};
+		const FOsdsRiggedCar::FDial* Speed = DialOf(TEXT("speed_mph"));
+		const FOsdsRiggedCar::FDial* Tach = DialOf(TEXT("rpm"));
+		if (TestNotNull(TEXT("porsche992 has a speedometer"), Speed) && TestNotNull(TEXT("porsche992 has a tachometer"), Tach) && L.Rigged.bHasSteeringWheel)
 		{
 			const FVector Wheel = L.Rigged.SteeringWheel.PartToVehicle.GetLocation();
-			TestTrue(TEXT("the tachometer is directly ahead of the steering wheel"),
-				Tach->CentreCm.X > Wheel.X && Tach->CentreCm.X < Wheel.X + 30.0
-				&& FMath::Abs(Tach->CentreCm.Y - Wheel.Y) < 2.0);
-			TestTrue(TEXT("the tachometer faces the driver"), Tach->Normal.X < -0.95);
+			const FVector Middle = (Speed->CentreCm + Tach->CentreCm) * 0.5;
+			TestTrue(TEXT("the two gauges are directly ahead of the steering wheel"),
+				Middle.X > Wheel.X && Middle.X < Wheel.X + 30.0 && FMath::Abs(Middle.Y - Wheel.Y) < 2.0);
+			TestTrue(TEXT("the speedometer on the left, the tachometer on the right, both seen through the rim"),
+				Speed->CentreCm.Y < Wheel.Y && Tach->CentreCm.Y > Wheel.Y && Tach->CentreCm.Y - Speed->CentreCm.Y < 100.0 * L.Rigged.SteeringWheelRadiusM);
+			// Both lean back 19 degrees, toward the eye above them.
+			TestTrue(TEXT("both face the driver"), Speed->Normal.X < -0.94 && Tach->Normal.X < -0.94);
 		}
-		const int32 GaugeSource = L.Model.Materials.IndexOfByPredicate([](const FOsdsGltfMaterial& Material)
+		TestFalse(TEXT("porsche992 reads its speed on the gauge, not on a live screen"), L.Profile.Screen.IsSet());
+		for (const TCHAR* Face : {TEXT("cab_dial_speed"), TEXT("cab_dial_rpm")})
 		{
-			return Material.Name == TEXT("07_-_Default343412");
-		});
-		const int32 GaugeExtra = L.Rigged.ExtraMaterials.IndexOfByPredicate([GaugeSource](const FOsdsRiggedCar::FExtraMaterial& Extra)
-		{
-			return Extra.Source == GaugeSource && Extra.Role == EOsdsCarMaterialRole::Gauge;
-		});
-		TestTrue(TEXT("porsche992 has a dedicated speed screen material"), L.Profile.Screen.IsSet()
-			&& L.Profile.Screen->bSpeedOnly && L.Profile.Screen->Material == TEXT("07_-_Default343412#gauge")
-			&& GaugeSource != INDEX_NONE && GaugeExtra != INDEX_NONE);
-		if (GaugeSource != INDEX_NONE && GaugeExtra != INDEX_NONE)
-		{
-			int32 DisplayTriangles = 0;
-			int32 OppositeTriangles = 0;
-			for (const FOsdsRigSection& Section : L.Rigged.Body.Sections)
+			TestTrue(FString::Printf(TEXT("porsche992 draws the gauge face %s"), Face), L.Rigged.Body.Sections.ContainsByPredicate([&L, Face](const FOsdsRigSection& Section)
 			{
-				if (Section.MaterialIndex == L.Model.Materials.Num() + GaugeExtra)
-				{
-					DisplayTriangles += Section.NumTriangles();
-					for (const FVector3f& Vertex : Section.Positions)
-					{
-						const FVector Vehicle = L.Rigged.Body.PartToVehicle.TransformPosition(FVector(Vertex));
-						if (Vehicle.Y < -30.3 || Vehicle.Y > -20.8)
-						{
-							AddError(TEXT("Porsche speed-screen geometry is outside the right inner gauge"));
-							break;
-						}
-					}
-				}
-				if (Section.MaterialIndex == GaugeSource) OppositeTriangles += Section.NumTriangles();
-			}
-			TestEqual(TEXT("right inner gauge island moves to the speed-screen material"), DisplayTriangles, 70);
-			TestEqual(TEXT("left inner gauge island keeps its original material"), OppositeTriangles, 70);
+				return Section.Role == EOsdsCarMaterialRole::Gauge && L.Model.Materials.IsValidIndex(Section.MaterialIndex)
+					&& L.Model.Materials[Section.MaterialIndex].Name == Face && Section.NumTriangles() > 0;
+			}));
 		}
-		TestTrue(TEXT("porsche992 steering-wheel crest was removed"), L.Rigged.Log.ContainsByPredicate([](const FString& Line)
+		for (const FOsdsGltfPrimitive& Primitive : L.Model.Primitives)
 		{
-			return Line.StartsWith(TEXT("badge 'crest plate on the steering-wheel hub':"))
-				&& !Line.EndsWith(TEXT(": 0 triangles removed"));
-		}));
+			TestFalse(TEXT("no badge or emblem in the model: ") + Primitive.OwnerLabel, OsdsCarMaterialRoles::IsBadgeLabel(Primitive.OwnerLabel));
+		}
 	}
 	return true;
 }
@@ -767,12 +770,48 @@ bool FOsdsPresentationRigMiniMirrorsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Mini cabin mirror has glass"), Mirrors[1].W > 0.0 && FMath::Abs(Mirrors[1].Y) < 2.0 && Mirrors[1].Z > 115.0);
 		TestTrue(TEXT("Mini right door mirror has glass"), Mirrors[2].W > 0.0 && Mirrors[2].Y > 80.0);
 	}
-	int32 MirrorTriangles = 0;
-	for (const FOsdsRigSection& Section : L.Rigged.Body.Sections)
+	CheckRig(*this, TEXT("mini15s"), L);
+	// Each pane is one mesh island of the material "mirror": 30, 196 and 30 triangles.
+	CheckMirrorPanes(*this, TEXT("mini15s"), L.Rigged, {30, 196, 30});
+	return true;
+}
+
+// The needles of our own cars turn in front of their painted faces: along the dial's own normal, from 2 cm
+// before the needle, the first surface is the face, 1 to 8 mm behind the needle. (With the profile's centres in the
+// model's frame instead of the vehicle's, three cars' needles lay up to 9 mm inside the dash.)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationRigNeedlesTest, "OSDS.Presentation.Rig.NeedlesInFrontOfTheFaces", Flags)
+bool FOsdsPresentationRigNeedlesTest::RunTest(const FString& Parameters)
+{
+	int32 Checked = 0;
+	for (const TCHAR* Id : {TEXT("nb2001_lowered"), TEXT("mini15s"), TEXT("porsche992"), TEXT("stockcar")})
 	{
-		if (Section.Role == EOsdsCarMaterialRole::MirrorGlass) MirrorTriangles += Section.NumTriangles();
+		FLoaded L;
+		if (!LoadAndRig(*this, Id, L)) continue;
+		for (const FOsdsRiggedCar::FDial& Dial : L.Rigged.Dials)
+		{
+			++Checked;
+			const FVector Across = FVector::CrossProduct(Dial.Up, Dial.Normal).GetSafeNormal();
+			// Left, right and below the middle: over the top the dash's hood may reach in.
+			for (const FVector& Way : {Across, -Across, -Dial.Up})
+			{
+				const FVector From = Dial.CentreCm + Way * (0.6 * Dial.RadiusCm) + Dial.Normal * 2.0;
+				const FVector To = From - Dial.Normal * 7.0;
+				double First = 7.0;
+				for (const FOsdsRigSection& Section : L.Rigged.Body.Sections)
+				{
+					for (int32 K = 0; K + 2 < Section.Indices.Num(); K += 3)
+					{
+						const FVector A(Section.Positions[Section.Indices[K]]), B(Section.Positions[Section.Indices[K + 1]]), C(Section.Positions[Section.Indices[K + 2]]);
+						FVector At, Normal;
+						if (FMath::SegmentTriangleIntersection(From, To, A, B, C, At, Normal)) First = FMath::Min(First, FVector::Dist(From, At));
+					}
+				}
+				const double GapMm = (First - 2.0) * 10.0;
+				TestTrue(FString::Printf(TEXT("%s dial %d: the face is %.1f mm behind the needle (1 to 8)"), Id, Dial.Spec, GapMm), GapMm >= 1.0 && GapMm <= 8.0);
+			}
+		}
 	}
-	TestEqual(TEXT("only the Mini's three mirror panes reflect the rear view"), MirrorTriangles, 62);
+	TestTrue(TEXT("dials to check"), Checked >= 14);
 	return true;
 }
 

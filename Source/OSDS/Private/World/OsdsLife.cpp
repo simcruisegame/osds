@@ -209,9 +209,12 @@ void AOsdsLife::GatherCars(float DeltaSeconds, const FVector& CarCm, const FVect
 		};
 		for (TActorIterator<AOsdsVehicle> It(GetWorld()); It; ++It) Add(*It, false);
 		for (TActorIterator<AOsdsTrafficCar> It(GetWorld()); It; ++It) Add(*It, true);
-		// How loud its engine is: 0 at 1,000 rpm, 1 at 7,000 (estimate).
-		const AOsdsVehicle* Mine = Cast<AOsdsVehicle>(Pawn);
-		PlayerLoud = Mine ? FMath::Clamp((Mine->GetVehicleMovement()->GetEngineRpm() - 1000.0) / 6000.0, 0.0, 1.0) : 0.0;
+		// How loud each engine is, a rival's as the player's: 0 at 1,000 rpm, 1 at 7,000 (estimate). Traffic has no engine speed: 0.
+		for (FRoadUser& U : Users)
+		{
+			const AOsdsVehicle* Car = U.bTraffic ? nullptr : static_cast<const AOsdsVehicle*>(U.Actor.Get());
+			U.Loud = Car ? FMath::Clamp((Car->GetVehicleMovement()->GetEngineRpm() - 1000.0) / 6000.0, 0.0, 1.0) : 0.0;
+		}
 	}
 
 	Cars.Reset();
@@ -220,7 +223,6 @@ void AOsdsLife::GatherCars(float DeltaSeconds, const FVector& CarCm, const FVect
 	First.V = { CarVel.X * 0.01, CarVel.Y * 0.01 };
 	First.Z = ZToBrain(CarCm.Z);
 	if (Pawn) { const FVector F = Pawn->GetActorForwardVector(); First.Face = OsdsBeings::Unit({ F.X, F.Y }); }
-	First.Loud = PlayerLoud;
 
 	for (FRoadUser& U : Users)
 	{
@@ -256,6 +258,7 @@ void AOsdsLife::GatherCars(float DeltaSeconds, const FVector& CarCm, const FVect
 		}
 		C.Face = OsdsBeings::Unit({ Forward.X, Forward.Y });
 		C.YawRate = U.YawRate;
+		C.Loud = U.Loud;
 		const double Mps = OsdsBeings::Length(C.V);
 		if (DeltaSeconds > 0.001f) U.SlowMps2 = bKnown ? FMath::Lerp(U.SlowMps2, FMath::Clamp((U.Mps - Mps) / DeltaSeconds, 0.0, 11.0), 0.2) : 0.0;
 		U.Mps = Mps;

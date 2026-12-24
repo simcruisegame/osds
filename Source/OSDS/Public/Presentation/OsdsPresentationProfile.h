@@ -104,7 +104,15 @@ struct FOsdsScreenSpec
 	FVector4 SpeedBox = FVector4(0.0, 0.0, 0.0, 0.0);
 	/** An untextured display with speed and unit only. The default retains the authored cluster. */
 	bool bSpeedOnly = false;
+	/** Set: the speed is in the player's unit, named in this box. Not set: mph, as the picture says. */
 	FVector4 SpeedUnitBox = FVector4(0.0, 0.0, 0.0, 0.0);
+	bool HasUnit() const { return SpeedUnitBox.Z > SpeedUnitBox.X; }
+	/** A straight tachometer in place of the arc: the bar's box from 0 r/min (left) to TachBarRpm (right). Its box and the speed's are left empty in the picture. */
+	FVector4 TachBar = FVector4(0.0, 0.0, 0.0, 0.0);
+	double TachBarRpm = 0.0;
+	bool HasTachBar() const { return TachBarRpm > 0.0; }
+	/** With a straight tachometer: the box of the gear in use (R, N, 1 to 8); not set: none. */
+	FVector4 GearBox = FVector4(0.0, 0.0, 0.0, 0.0);
 	/** Nits of the screen's own light. */
 	double Backlight = 120.0;
 };
@@ -116,7 +124,7 @@ struct FOsdsScreenSpec
  */
 struct FOsdsDialSpec
 {
-	/** speed_mph, speed_kmh, rpm, coolant, fuel, oil_pressure. */
+	/** speed_mph, speed_kmh, rpm, boost_psi, oil_temp_c, volts, fuel_psi; 0 to 1 of the scale: coolant, fuel, oil_pressure. */
 	FString Quantity;
 	FVector Centre = FVector::ZeroVector;
 	/** Toward the driver. */

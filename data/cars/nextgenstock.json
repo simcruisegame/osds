@@ -1,7 +1,7 @@
 {
   "_comment": "Generic stock car to the published size and rules of the current US stock car class (2022 on): steel frame, front V8, five-speed sequential transaxle, independent rear suspension, 18 x 12 in aluminium wheels, flat floor and rear diffuser, no driver aids. No series or maker is named in the game. Model: 'Custom Gen 4 Stock Car' by SpeedX06, CC BY 4.0, reshaped by lab/cars/nextgen_stock.py.",
   "id": "nextgenstock",
-  "name": "Stock Car 2026",
+  "name": "Racecar",
   "make": "",
   "body": "coupe",
   "seats": 1,
@@ -125,7 +125,7 @@
   "target_70_0_ft": 129,
   "target_skidpad_g": 1.43,
   "exhaust_pops": 0.3,
-  "model_scene": "data/art/traffic/nextgenstock-1154e18c/scene.gltf",
+  "model_scene": "data/art/cars/nextgenstock/nextgenstock.glb",
   "model_rig": {
     "fit": true
   },

@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Knowledge/OsdsRoadsideData.h"
+#include "World/OsdsCellContext.h"
 
 #include "Dom/JsonObject.h"
 #include "Misc/FileHelper.h"
@@ -114,7 +115,7 @@ uint32 FOsdsRoadside::Hash() const
 	auto Way = [&H](const FOsdsRoadsideWay& W)
 	{
 		H = HashCombine(H, GetTypeHash(W.Id));
-		H = HashCombine(H, GetTypeHash(W.Kind));
+		H = HashCombine(H, OsdsCellContext::NameHash(W.Kind));
 		for (const FString* S : { &W.Name, &W.Surface, &W.Smoothness, &W.Sidewalk[0], &W.Sidewalk[1], &W.Shoulder[0], &W.Shoulder[1], &W.Kerb[0], &W.Kerb[1], &W.Lit }) H = HashString(H, *S);
 		H = HashCombine(H, GetTypeHash(W.MaxSpeedKph));
 		H = HashCombine(H, GetTypeHash(W.LonLat.Num()));
@@ -127,7 +128,7 @@ uint32 FOsdsRoadside::Hash() const
 	for (const FOsdsRoadsidePoint& P : Points)
 	{
 		H = HashCombine(H, GetTypeHash(P.Id));
-		H = HashCombine(H, GetTypeHash(P.Kind));
+		H = HashCombine(H, OsdsCellContext::NameHash(P.Kind));
 		H = HashString(HashString(HashString(H, P.Name), P.Brand), P.Category);
 		H = HashCombine(H, HashCombine(GetTypeHash(FMath::RoundToInt64(P.Lat * 1e7)), GetTypeHash(FMath::RoundToInt64(P.Lon * 1e7))));
 	}

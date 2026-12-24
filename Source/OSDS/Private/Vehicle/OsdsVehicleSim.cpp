@@ -32,6 +32,8 @@ namespace
 	// steps of a multi-gear request 80 ms apart.
 	constexpr double AutoClutchHoldS = 0.04;
 	constexpr double AutoClutchUpReleaseS = 0.20;
+	constexpr double AutoClutchLaunchSlip = 0.5;
+	constexpr double AutoClutchLaunchReleaseS = 0.45; // out of neutral with the gas on
 	constexpr double AutoClutchDownReleaseS = 0.25;
 	constexpr double AutoClutchBlipMaxS = 0.15;
 	constexpr double AutoClutchBlipBandRpm = 150.0;
@@ -637,16 +639,18 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			{
 				AutoPhase = 1;
 				AutoPhaseTimeS = 0.0;
+				// Out of neutral near a standstill it is a launch, not a shift: the right foot stays where the driver has it.
+				bAutoFromNeutral = State.SelectedGear == 0 && FMath::Abs(Speed) < 3.0;
 			}
 			if (AutoPhase == 1)
 			{
 				AutoPedal = 1.0;
-				Throttle = 0.0;
+				Throttle = bAutoFromNeutral ? Gas : 0.0;
 			}
 			else if (AutoPhase == 2)
 			{
 				AutoPedal = 1.0;
-				Throttle = 0.0;
+				Throttle = bAutoFromNeutral ? Gas : 0.0;
 				if (bAutoBlip)
 				{
 					Throttle = 1.0;
@@ -668,10 +672,10 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			}
 			else if (AutoPhase == 3)
 			{
-				const double Release = bAutoDownshift ? AutoClutchDownReleaseS : AutoClutchUpReleaseS;
+				const double Release = bAutoFromNeutral ? AutoClutchLaunchReleaseS : bAutoDownshift ? AutoClutchDownReleaseS : AutoClutchUpReleaseS;
 				const double Progress = FMath::Clamp(AutoPhaseTimeS / Release, 0.0, 1.0);
 				AutoPedal = 1.0 - Progress;
-				Throttle = Gas * Progress;
+				Throttle = bAutoFromNeutral ? Gas : Gas * Progress;
 				ReleaseRate = 1.2 / Release;
 				if (PendingManualGearStep != 0)
 				{
@@ -697,10 +701,19 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 				const double LaunchRpm = FMath::Min(Car.IdleSpeedRpm + 400.0 + 2500.0 * Gas, Car.FuelCutSpeedRpm * 0.55);
 				if (RoadRpm < LaunchRpm + 100.0)
 				{
-					const double Hold = (1.0 - SmoothStep(LaunchRpm - 450.0, LaunchRpm + 250.0, State.EngineRpm))
+					double Hold = (1.0 - SmoothStep(LaunchRpm - 450.0, LaunchRpm + 250.0, State.EngineRpm))
 						* (1.0 - SmoothStep(LaunchRpm - 300.0, LaunchRpm + 100.0, RoadRpm));
+					// Launched out of neutral on the gas: the clutch slips on; letting it all the way out of the bite would drop the drive.
+					if (bAutoFromNeutral && Gas > 0.2)
+					{
+						Hold = FMath::Min(Hold, FMath::Lerp(1.0, AutoClutchLaunchSlip, SmoothStep(Car.IdleSpeedRpm + 200.0, Car.IdleSpeedRpm + 900.0, State.EngineRpm)));
+					}
 					AutoPedal = FMath::Max(AutoPedal, Hold);
 					ReleaseRate = FMath::Max(ReleaseRate, 4.0);
+				}
+				else if (AutoPhase == 0)
+				{
+					bAutoFromNeutral = false;
 				}
 			}
 			Pedal = FMath::Max(Pedal, AutoPedal);
@@ -830,7 +843,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			const double TreadM = OsdsDynamics::TyreWidthM(Car, WheelIndex < 2 ? 0 : 1);
 			const double Shoulder = 0.4 * TreadM;
 			const FVector3d Offsets[3] = { FVector3d::ZeroVector, Right * Shoulder, Right * -Shoulder };
-			double GripSum = 0.0, SlideSum = 0.0, CrrSum = 0.0, DragSum = 0.0;
+			double GripSum = 0.0, SlideSum = 0.0, CrrSum = 0.0, DragSum = 0.0, PuddleSum = 0.0;
 			int32 GripCount = 0;
 			const double TyreSpeed = FMath::Abs(Wheel.ForwardSpeedMps);
 			double Best = -1.0e9;
@@ -849,6 +862,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 					SlideSum += Surface.SlideRatio;
 					CrrSum += Surface.Crr;
 					DragSum += Surface.DragG;
+					PuddleSum += Probe.PuddleM;
 					++GripCount;
 					const double Height = (Probe.PointM - Source).Dot(Up) + Probe.RoadProfileM;
 					if (Ray == 0)
@@ -897,6 +911,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 				SurfaceSlide[WheelIndex] = SlideSum / GripCount;
 				SurfaceCrr[WheelIndex] = CrrSum / GripCount;
 				SurfaceDrag[WheelIndex] = DragSum / GripCount;
+				Hit.PuddleM = PuddleSum / GripCount;
 			}
 		}
 		// A tyre does not stand on a wall: a surface more than 75 deg from level (a bank the car slid
@@ -970,7 +985,8 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			Wheel.SurfaceDragG = SurfaceDrag[WheelIndex];
 			Wheel.Rubber = Hit.Rubber;
 			Wheel.Marbles = Hit.Marbles;
-			Wheel.WaterDepthM = Hit.WaterDepthM;
+			Wheel.WaterDepthM = FMath::Max(Hit.WaterDepthM, Hit.PuddleM);
+			Wheel.PuddleM = Hit.PuddleM;
 			WaterDepthM += 0.25 * Hit.WaterDepthM;
 			// A soaked paved road at speed: the tyre rides up on the water. How deep the film stands depends on the
 			// surface's texture and the road's cross slope (Gallaway 1979, OsdsSurfaces::AquaplaneWetness).
@@ -981,7 +997,10 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 				const double Soaked = Hit.SurfaceType != 0
 					? OsdsSurfaces::AquaplaneWetness(static_cast<EOsdsSurfaceType>(Hit.SurfaceType), RoadWetness, FMath::Max(CrossSlope, OsdsSurfaces::Model().FilmCrossSlope * 0.5))
 					: RoadWetness;
-				Wheel.SurfaceGrip *= OsdsWaterForces::AquaplaneGrip(Row.ForwardSpeed, AxleValue(Car.TyrePressurePsiByAxle, WheelIndex < 2 ? 0 : 1, 32.0), Soaked, WheelIndex > 1);
+				const double Psi = AxleValue(Car.TyrePressurePsiByAxle, WheelIndex < 2 ? 0 : 1, 32.0);
+				double Holds = OsdsWaterForces::AquaplaneGrip(Row.ForwardSpeed, Psi, Soaked, WheelIndex > 1);
+				if (Hit.PuddleM > 0.0) Holds = FMath::Min(Holds, OsdsWaterForces::PuddleGrip(Row.ForwardSpeed, Psi, 1000.0 * Hit.PuddleM, Car.TyreTreadMm));
+				Wheel.SurfaceGrip *= Holds;
 			}
 			// The kerb's own slope (gutter edge, face, batter) also counts, past about 18 deg.
 			Wheel.bKerb = Hit.bKerb || (Hit.SurfaceKind == static_cast<uint8>(EOsdsSurfaceKind::Concrete) && Hit.NormalM.Dot(Up) < 0.95);
@@ -1819,7 +1838,17 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 				State.RackAligningTorqueNm += Wheel.AligningTorqueNm;
 			}
 		}
-		const FVector3d Force = Row.Normal * Row.Load + Row.WheelForward * Row.MeanLongitudinal + Row.WheelRight * Row.MeanLateral;
+		FVector3d Force = Row.Normal * Row.Load + Row.WheelForward * Row.MeanLongitudinal + Row.WheelRight * Row.MeanLateral;
+		// A puddle holds back the wheel that is in it: one side in water pulls the car to that side.
+		Wheel.PuddleDragN = 0.0;
+		if (Wheel.PuddleM > 0.0)
+		{
+			const int32 Axle = WheelIndex < 2 ? 0 : 1;
+			const FVector3d Over = Row.WheelForward * Row.ForwardSpeed + Row.WheelRight * Row.LateralSpeed;
+			const FVector3d Drag = OsdsWaterForces::PuddleDragN(Over, Wheel.PuddleM, OsdsDynamics::TyreWidthM(Car, Axle), AxleValue(Car.TyrePressurePsiByAxle, Axle, 32.0), MassKg, Dt);
+			Wheel.PuddleDragN = Drag.Size();
+			Force += Drag;
+		}
 		OutForces.bWheelActive[WheelIndex] = true;
 		OutForces.WheelPointM[WheelIndex] = Row.Point;
 		OutForces.WheelForceN[WheelIndex] = Force;

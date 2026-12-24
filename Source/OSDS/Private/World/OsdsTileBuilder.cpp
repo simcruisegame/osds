@@ -8,6 +8,7 @@
 #include "World/OsdsGroundRecipe.h"
 #include "World/OsdsTransitions.h"
 #include "Algo/Reverse.h"
+#include "Async/ParallelFor.h"
 #include "MeshCardBuild.h"
 #include "MeshCardRepresentation.h"
 
@@ -1235,6 +1236,81 @@ namespace OsdsTileBuilder
 		const float Ordinary = Sorted[Sorted.Num() / 2];
 		for (int32 r = 0; r < Ribbons.Num(); ++r) Out[r] = L[r] > 0.28f && L[r] > 1.4f * Ordinary && C[r] < 0.25f;
 		return Out;
+	}
+
+	void MakeDrawn(FOsdsTileBuild& B, bool bDraw)
+	{
+		B.RenderSlots.Reset();
+		B.MaskMips.Reset();
+		B.RecipeMips.Reset();
+		// The drawn mesh's GPU buffers, filled here so the game thread only uploads them.
+		auto Meshes = [&B]()
+		{
+			TArray<const FOsdsMeshData*> Parts;
+			for (int32 i = 0; i < static_cast<int32>(EOsdsTileLayer::Count); ++i)
+			{
+				// The water you can see into is a mesh of its own (below).
+				if (i == static_cast<int32>(EOsdsTileLayer::Water) && !B.RealWater.IsEmpty()) continue;
+				if (!B.Layers[i].IsEmpty())
+				{
+					Parts.Add(&B.Layers[i]);
+					B.RenderSlots.Add(i);
+				}
+			}
+			// Cables a car meets but Thin draws: kept for the collision, left out here.
+			FOsdsMeshData& Solid = B.Layer(EOsdsTileLayer::Props);
+			const bool bCables = !B.Thin.IsEmpty() && !Solid.IsEmpty();
+			TArray<int32> Drawn;
+			if (bCables)
+			{
+				Drawn = OsdsThin::DrawnTriangles(Solid);
+				Swap(Drawn, Solid.Indices);
+			}
+			B.RenderData = MakeRenderData(Parts);
+			if (bCables) Swap(Drawn, Solid.Indices);
+			if (!B.RealWater.IsEmpty()) B.RealWaterData = MakeRenderData({ &B.RealWater }, false);
+			if (!B.Thin.IsEmpty()) B.ThinData = MakeRenderData({ &B.Thin }, false);
+			// The crowd's rake casts no shadow (the stand's own structure does) and stays out of ray tracing.
+			if (B.RenderData.IsValid())
+			{
+				auto& Sections = B.RenderData->LODResources[0].Sections;
+				for (int32 k = 0; k < B.RenderSlots.Num() && k < Sections.Num(); ++k)
+				{
+					if (B.RenderSlots[k] != static_cast<int32>(EOsdsTileLayer::Crowd)) continue;
+					Sections[k].bCastShadow = false;
+					Sections[k].bVisibleInRayTracing = false;
+				}
+			}
+		};
+		auto MaskPictures = [&B]()
+		{
+			// The ground mask's mip chain too, so the game thread only uploads it.
+			UOsdsWorldResources::BuildMipChain(B.Mask, OsdsGroundMask::Size, OsdsGroundMask::Size, true, B.MaskMips);
+		};
+		auto RecipePictures = [&B]()
+		{
+			// The ground recipe (lab/look/tile-projector.md): wear, grime, litter and edge break-up per cell,
+			// from what this build already placed. -OsdsNoGroundRecipe leaves it out (the shader then reads blank).
+			static const bool bNoRecipe = FParse::Param(FCommandLine::Get(), TEXT("OsdsNoGroundRecipe"));
+			if (!bNoRecipe)
+			{
+				const double RecipeStart = FPlatformTime::Seconds();
+				TArray<FColor> Recipe;
+				OsdsGroundRecipe::Build(B, Recipe);
+				UOsdsWorldResources::BuildMipChain(Recipe, OsdsGroundRecipe::Size, OsdsGroundRecipe::Size, true, B.RecipeMips); // sRGB as the mask (every material texture here is)
+				B.RecipeMs = (FPlatformTime::Seconds() - RecipeStart) * 1000.0;
+				static std::atomic<int32> Logged{0};
+				if (Logged.fetch_add(1) < 12) UE_LOG(LogTemp, Display, TEXT("OsdsRecipe: %s %.1f ms"), *OsdsTileName(B.Tile), B.RecipeMs);
+			}
+		};
+		// Side by side: none of the three reads what another writes (the meshes take the layers, the pictures the mask and the placements).
+		if (bDraw) ParallelFor(3, [&](int32 Part) { if (Part == 0) Meshes(); else if (Part == 1) MaskPictures(); else RecipePictures(); });
+		B.Parts.Lap(EOsdsBuildPart::Draw);
+
+		// The road faces for the start pick, before an install empties the layers.
+		B.RoadTops = MakeShared<const OsdsRoadCheck::FTopSurface, ESPMode::ThreadSafe>(B);
+
+		B.Parts.Lap(EOsdsBuildPart::Tops);
 	}
 
 	TSharedRef<FOsdsTileBuild> Build(const FOsdsTileData& Source, double TileSizeM, const TArray<FOsdsSeamEnd>& NeighbourEnds, const FOsdsAerialImage* Aerial, const FOsdsAerialImage* RoofPhoto)
@@ -3346,67 +3422,7 @@ namespace OsdsTileBuilder
 		OsdsSeamWeb::LogAudit(B);
 		B.Parts.Lap(EOsdsBuildPart::Web);
 
-		// The drawn mesh's GPU buffers, filled here so the game thread only uploads them.
-		if (FApp::CanEverRender())
-		{
-			TArray<const FOsdsMeshData*> Parts;
-			for (int32 i = 0; i < static_cast<int32>(EOsdsTileLayer::Count); ++i)
-			{
-				// The water you can see into is a mesh of its own (below).
-				if (i == static_cast<int32>(EOsdsTileLayer::Water) && !B.RealWater.IsEmpty()) continue;
-				if (!B.Layers[i].IsEmpty())
-				{
-					Parts.Add(&B.Layers[i]);
-					B.RenderSlots.Add(i);
-				}
-			}
-			// Cables a car meets but Thin draws: kept for the collision, left out here.
-			FOsdsMeshData& Solid = B.Layer(EOsdsTileLayer::Props);
-			const bool bCables = !B.Thin.IsEmpty() && !Solid.IsEmpty();
-			TArray<int32> Drawn;
-			if (bCables)
-			{
-				Drawn = OsdsThin::DrawnTriangles(Solid);
-				Swap(Drawn, Solid.Indices);
-			}
-			B.RenderData = MakeRenderData(Parts);
-			if (bCables) Swap(Drawn, Solid.Indices);
-			if (!B.RealWater.IsEmpty()) B.RealWaterData = MakeRenderData({ &B.RealWater }, false);
-			if (!B.Thin.IsEmpty()) B.ThinData = MakeRenderData({ &B.Thin }, false);
-			// The crowd's rake casts no shadow (the stand's own structure does) and stays out of ray tracing.
-			if (B.RenderData.IsValid())
-			{
-				auto& Sections = B.RenderData->LODResources[0].Sections;
-				for (int32 k = 0; k < B.RenderSlots.Num() && k < Sections.Num(); ++k)
-				{
-					if (B.RenderSlots[k] != static_cast<int32>(EOsdsTileLayer::Crowd)) continue;
-					Sections[k].bCastShadow = false;
-					Sections[k].bVisibleInRayTracing = false;
-				}
-			}
-			// The ground mask's mip chain too, so the game thread only uploads it.
-			UOsdsWorldResources::BuildMipChain(B.Mask, OsdsGroundMask::Size, OsdsGroundMask::Size, true, B.MaskMips);
-			// The ground recipe (lab/look/tile-projector.md): wear, grime, litter and edge break-up per cell,
-			// from what this build already placed. -OsdsNoGroundRecipe leaves it out (the shader then reads blank).
-			static const bool bNoRecipe = FParse::Param(FCommandLine::Get(), TEXT("OsdsNoGroundRecipe"));
-			if (!bNoRecipe)
-			{
-				const double RecipeStart = FPlatformTime::Seconds();
-				TArray<FColor> Recipe;
-				OsdsGroundRecipe::Build(B, Recipe);
-				UOsdsWorldResources::BuildMipChain(Recipe, OsdsGroundRecipe::Size, OsdsGroundRecipe::Size, true, B.RecipeMips); // sRGB as the mask (every material texture here is)
-				B.RecipeMs = (FPlatformTime::Seconds() - RecipeStart) * 1000.0;
-				static std::atomic<int32> Logged{0};
-				if (Logged.fetch_add(1) < 12) UE_LOG(LogTemp, Display, TEXT("OsdsRecipe: %s %.1f ms"), *OsdsTileName(Data.Id), B.RecipeMs);
-			}
-		}
-
-		B.Parts.Lap(EOsdsBuildPart::Draw);
-
-		// The road faces for the start pick, before an install empties the layers.
-		B.RoadTops = MakeShared<const OsdsRoadCheck::FTopSurface, ESPMode::ThreadSafe>(B);
-
-		B.Parts.Lap(EOsdsBuildPart::Tops);
+		MakeDrawn(B, FApp::CanEverRender());
 		B.BuildMs = (FPlatformTime::Seconds() - Started) * 1000.0;
 		// TINT by colour match (the place's own grass, soil, sand and paving hues from its aerial
 		// photograph; about 2 ms), for the ground material and the scan. -OsdsNoTint: x1.0.

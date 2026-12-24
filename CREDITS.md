@@ -106,18 +106,24 @@ An earlier scene model, DDRNet23-Slim trained on Cityscapes, was removed because
 
 ## Cars
 
-All car models are from [Sketchfab](https://sketchfab.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), except the Mini Cooper S, which is the [CARLA](https://carla.org/) Team's Mini (CC BY 4.0). The 1987 Camaro IROC-Z wears "1985 Chevrolet Camaro IROC-Z" by Tony. The game fits, rigs and re-materials them, hides maker badges and paints maker marks out of the textures. Car names and brands are trademarks of their owners and are not licensed. Details: [`licenses/Traffic models.txt`](licenses/Traffic%20models.txt).
+The cars marked "our own model" are ours. The other car models are from [Sketchfab](https://sketchfab.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The 1987 Camaro IROC-Z wears "1985 Chevrolet Camaro IROC-Z" by Tony. The game fits, rigs and re-materials them, hides maker badges and paints maker marks out of the textures. Car names and brands are trademarks of their owners and are not licensed. Details: [`licenses/Traffic models.txt`](licenses/Traffic%20models.txt).
 
 | Car | Model and author |
 |---|---|
 | Mazda MX-5 Miata (NB), the player's car | ["Mazda MX-5 (NB) convertible HQ interior"](https://sketchfab.com/3d-models/mazda-mx-5-nb-convertible-hq-interior-5d103c567bee4c61ad66f04562049933) by [Nieve5677 (niev)](https://sketchfab.com/niev) |
+| Carbon Coupe | Our own model, by the OSDS contributors (MIT) |
+| Biggie | Our own model, by the OSDS contributors (MIT) |
+| Danke | Our own model, by the OSDS contributors (MIT) |
+| E2 | Our own model, by the OSDS contributors (MIT) |
+| Lefty | Our own model, by the OSDS contributors (MIT) |
+| All-Nighter | Our own model, by the OSDS contributors (MIT) |
+| Forge Stallion | Our own model, by the OSDS contributors (MIT) |
+| Green Bean | Our own model, by the OSDS contributors (MIT) |
+| Otto | Our own model, by the OSDS contributors (MIT) |
+| Racecar | Our own model, by the OSDS contributors (MIT) |
+| Slide Dish | Our own model, by the OSDS contributors (MIT) |
 | 1965 Ford Mustang | ["1965 Ford Mustang Convertible"](https://sketchfab.com/3d-models/1965-ford-mustang-convertible-05f2a294087541ab82f681136d134344) by [Kristian LaGrange](https://sketchfab.com/kristian123) |
-| Porsche 911 Carrera S (992) | ["Porsche 911 992 Carrera S"](https://sketchfab.com/3d-models/porsche-911-992-carrera-s-318cfb7279a94e8f96095ec0236f02ad) by [Nieve5677 (niev)](https://sketchfab.com/niev) |
-| Stock Car (race car) | ["Custom Gen 4 Stock Car"](https://sketchfab.com/3d-models/custom-gen-4-stock-car-1154e18cb5c8404faa0285b713d3a7a2) by [SpeedX06](https://sketchfab.com/SpeedX06), who credits a friend, Tristan, for the head and tail lights; changed: scaled, wheelbase fitted, tyre lettering painted out, recoloured, steering wheel lowered or replaced, cabin refitted for OSDS |
-| Open-Wheel Car (race car) | ["Fictional American Formula Oval"](https://sketchfab.com/3d-models/fictional-american-formula-oval-d158463844f44f6595644b3ce3ea68f7) by [CarlosCG31](https://sketchfab.com/CarlosCG31); changed: scaled, turned, tyre lettering painted out, steering wheel lowered or replaced, cabin refitted for OSDS |
-| Endurance Prototype (race car) | ["Le Mans Prototype"](https://sketchfab.com/3d-models/le-mans-prototype-8f711f4dc62648fb8b9d5b3c6c1ec931) by [mudkipz321](https://sketchfab.com/mudkipz321); changed: scaled, wheelbase and width fitted, colours restored, names and marks removed, steering wheel lowered or replaced, cabin refitted for OSDS |
 | GT1 Race Car | ["2000's GT1 Race Car"](https://sketchfab.com/3d-models/2000s-gt1-race-car-9231bfaf8f084c079873ffdd01307e88) by [Exotic](https://sketchfab.com/Exotic_Artist); changed: turned, wheels joined, cabin lining moved inside the paint, steering wheel lowered or replaced, cabin refitted for OSDS |
-| Formula Car (race car) | ["Formula F222 Ultimate"](https://sketchfab.com/3d-models/formula-f222-ultimate-de780743451748d6b5567b1e190c7908) by [CarlosCG31](https://sketchfab.com/CarlosCG31); changed: turned, wheels joined, plain colours, steering wheel lowered or replaced, cabin refitted for OSDS |
 | Honda Accord | ["2018 Honda Accord"](https://sketchfab.com/3d-models/2018-honda-accord-54c227442c4b42dfbaa25e474ad9d736) by [roflowhale](https://sketchfab.com/roflowhale) |
 | Honda CR-V | ["2025 Honda CR-V 1.5 VTEC Turbo CVT"](https://sketchfab.com/3d-models/2025-honda-cr-v-15-vtec-turbo-cvt-91c6673859444597bf006a0ef8570005) by [Palma123 JAAT](https://sketchfab.com/palma123.jaat) |
 | Chevrolet Tahoe | ["Chevrolet Tahoe Suv"](https://sketchfab.com/3d-models/chevrolet-tahoe-suv-39b86984238941b0b6a46da6a8c31907) by [maznalamri80](https://sketchfab.com/maznalamri80) |
@@ -147,7 +153,7 @@ The car physics are calibrated against published road tests (Car and Driver, Mot
 | Tree crowns, leaf and needle sprays (`data/art/trees`: `crown-*.glb`, `cluster-*.png`, `spray-*.png`) | Ours, drawn and built by `lab/leaf_art.py`, `lab/trees/twigs.py` and `lab/tree_crowns.py` | MIT, like the repository |
 | Fine-detail kit | Made with Stable Diffusion XL (see [AI models](#ai-models)) | Ours, made under CreativeML Open RAIL++-M |
 
-## CARLA art (street furniture, road-work and yard props, fences, near trees, guard rails, roadside plants, facade textures, the Mini)
+## CARLA art (street furniture, road-work and yard props, fences, near trees, guard rails, roadside plants, facade textures)
 
 From the [CARLA simulator](https://carla.org/)'s content, by the CARLA Team (Computer Vision Center, Barcelona, and contributors), under the [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/) licence. Source: `bitbucket.org/carla-simulator/carla-content`, branch `ue5-dev`; fetched into `Content/Carla/` by `scripts/fetch-carla.ps1` (not kept in this repository); the licence text is copied to `Content/Carla/LICENSE.txt`, and the packaged game carries `licenses/CARLA.txt` and a line in its `CREDITS.txt`. What is used and how it is changed:
 
@@ -158,7 +164,6 @@ From the [CARLA simulator](https://carla.org/)'s content, by the CARLA Team (Com
 - **Brick and concrete-weathering textures:** used as a ratio over each wall's own colour in the building shader.
 - **Street, road-work, yard and paddock props (4.3):** cones, drums, ROAD WORK stands, arrow boards, portable toilets, roll-off and front-load dumpsters, trash bags, pallets, barrels, boxes, litter, planters, storm-drain grates, hay bales, boulders, blank billboard frames, rail, wire, board, picket and chain-link fences, jersey, crowd and water barriers, crash-cushion barrels, a flagpole, and yard grills, dog houses, swings, chairs, tables and a gnome. Placed by the asset knowledge map (`data/knowledge/assets/carla.json`, made by `scripts/carla-asset-map.py`; rules in `docs/asset-map.md`), which lists every CARLA asset with what OSDS does with it. Some are scaled to US sizes (fences in height only); billboard faces are left blank. The Light install carries part of them, the Full install all of them.
 - **More street things (4.4):** sidewalk scaffolds, steel bollards, concrete barrier blocks, four masonry wall panels, a park wall, a solar-powered roadside pole and a small ground cabinet (the foot of a signal pole), listed in `data/knowledge/assets/more.json`. Boulders are scaled for front lawns.
-- **The Mini Cooper model:** exported from Unreal to glTF with baked materials; badges and tyre lettering painted out or removed (`scripts/osds-cars/debadge_carla_mini.py`); the round screen and the driver's dials drawn new for 4.0 (`authoring/cars/mini_screens.py`).
 
 Only the models the game places are packaged. No brand names or logos are taken.
 

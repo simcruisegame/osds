@@ -73,6 +73,8 @@ struct FOsdsGroundHit
 	double SurfaceGrip = 1.0;
 	/** The lake or river over this ground (m deep), 0 on land. */
 	double WaterDepthM = 0.0;
+	/** The puddle on this paved road (m deep; OsdsPuddles). Apart from WaterDepthM: it holds a tyre back, not the body. */
+	double PuddleM = 0.0;
 	/** EOsdsSurfaceKind of the face hit, and whether the tyre stands on a kerb (a step carried
 	 *  it, or the steep part of a kerb's concrete). */
 	uint8 SurfaceKind = 0;
@@ -127,8 +129,11 @@ struct FOsdsWheelState
 	double SurfaceGrip = 1.0;
 	uint8 SurfaceKind = 0;
 	bool bKerb = false;
-	/** The lake or river over the ground under this wheel (m deep), 0 on land. For telemetry: the forces use the hit's own. */
+	/** The lake, river or puddle over the ground under this wheel (m deep). For telemetry: the forces use the hit's own. */
 	double WaterDepthM = 0.0;
+	/** The puddle alone (m, the mean over the tread) and what it holds this wheel back with (N). */
+	double PuddleM = 0.0;
+	double PuddleDragN = 0.0;
 	/** The surface in detail (EOsdsSurfaceType), the strip under the tread and its share, the surface's sliding
 	 *  friction against the tyre data's, its rolling resistance scale and soft-bed drag (g), rubber and marbles. */
 	uint8 SurfaceType = 0;
@@ -395,6 +400,7 @@ private:
 	double RearLockHoldS = 0.0;
 	bool bAutoBlip = false;
 	bool bAutoDownshift = false;
+	bool bAutoFromNeutral = false;
 	double AutoBlipTargetRpm = 0.0;
 	void ResetShiftQueue();
 };

@@ -83,6 +83,17 @@ void FOsdsRaceDriver::Init(const FOsdsRacingLine* InLine, const FOsdsLineCar& In
 	Line->PlanSpeed(Mine, Plan);
 }
 
+bool FOsdsRaceDriver::SetWet(double WetShare, double RoadWater)
+{
+	if (!Car.Grip.IsValid() || !Line || !Line->IsValid() || FMath::Max(FMath::Abs(WetShare - Car.WetShare), FMath::Abs(RoadWater - Car.RoadWater)) < 0.1) return false;
+	Car = Car.InRain(WetShare, RoadWater);
+	FOsdsLineCar Mine = Car;
+	Mine.GripG *= Skill.GripShare;
+	Mine.BrakeG *= Skill.BrakeShare;
+	Line->PlanSpeed(Mine, Plan);
+	return true;
+}
+
 double FOsdsRaceDriver::TractionThrottle(const FOsdsLineCar& Car, double GripShare, double SpeedMps, double Lateral)
 {
 	// About 0.6 of the weight is on the driven rear tyres on the power, and the first gears' push is about the wheel

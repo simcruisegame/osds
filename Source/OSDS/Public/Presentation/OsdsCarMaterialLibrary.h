@@ -62,6 +62,12 @@ namespace OsdsCarMaterials
 
 	/** Load an image file as a texture (editor: with mips and compression; game: transient). */
 	OSDS_API UTexture2D* LoadTexture(const FString& File, bool bSRGB, bool bNormalMap);
+	/** Reads and unpacks the file on a worker, so a later LoadTexture only makes the texture. Game thread only. */
+	OSDS_API void ReadTextureAsync(const FString& File, bool bSRGB, bool bNormalMap);
+	/** LoadTexture would not read the file on the game thread: it is loaded, or ReadTextureAsync is done with it. */
+	OSDS_API bool IsTextureRead(const FString& File, bool bSRGB, bool bNormalMap);
+	/** Waits for the workers and drops what they read: before exit. Game thread only. */
+	OSDS_API void DrainPictures();
 
 #if WITH_EDITOR
 	/** Save the generated masters as assets under /Game/Vehicles/Materials for cooking. */

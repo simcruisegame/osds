@@ -1,0 +1,12 @@
+{
+ "layout": "electric",
+ "cabin_engine_distance_m": 1.6,
+ "source": "Two permanent-magnet motors, one on each axle, one fixed gear each; the game plays one motor's orders. The lines are orders of the motor's speed: 2, 6 and 12 times the pole pairs, the slots and the gear mesh. Gear ratio 9.72 (EPA 2024 test car list). Order 31 for the gears: an owner of an earlier car of this kind measured 1,700 to 1,800 Hz near 30 mph, which is order 29 to 31 at 9.72 and 31 to 33 at an older 9.05. Pole pairs 4, slots 72 and all levels are estimates: no published count was found. No recording was used, the maker's artificial sound is not copied, and nobody has listened yet. lab/cars/ecross24-research.md.",
+ "motor": {
+  "pole_pairs": 4,
+  "slots": 72,
+  "pinion_teeth": 31,
+  "max_rpm": 12730,
+  "gain": 0.8
+ }
+}

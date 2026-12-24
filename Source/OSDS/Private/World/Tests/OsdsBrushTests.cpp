@@ -381,4 +381,38 @@ bool FOsdsBrushCliffTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsBrushThingsFaceOutTest, "OSDS.World.Brush.ThingsFaceOut", OsdsBrushTest::Flags)
+bool FOsdsBrushThingsFaceOutTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsBrush;
+	// A rock shows its outside. Inside out, its near side is not drawn, and on a slope only the underside of its flat top is left:
+	// a dark crescent on the grass (Blue Ridge Parkway in 4.4). Every rock is a star seen from its axis, so out is away from there.
+	for (const EThing Kind : { EThing::StoneA, EThing::StoneB, EThing::OutcropA, EThing::OutcropB })
+	{
+		for (int32 Lod = 0; Lod < 2; ++Lod)
+		{
+			FOsdsMeshData M;
+			BuildThing(Kind, Lod, M);
+			FBox Box(M.Positions);
+			// The planes cut a ball round the origin of a -1..1 frame, which the mesh's height range moves (Rock in OsdsBrushDraw.cpp).
+			const bool bOutcrop = Kind == EThing::OutcropA || Kind == EThing::OutcropB;
+			const FVector Middle(0.0, 0.0, bOutcrop ? -12.5 : 20.0);
+			TestTrue(TEXT("its middle is inside it"), Box.IsInside(Middle));
+			int32 Faces = 0, Normals = 0, Winding = 0;
+			for (int32 I = 0; I + 2 < M.Indices.Num(); I += 3)
+			{
+				const FVector A = M.Positions[M.Indices[I]], B = M.Positions[M.Indices[I + 1]], C = M.Positions[M.Indices[I + 2]];
+				const FVector Out = (A + B + C) / 3.0 - Middle;
+				++Faces;
+				Normals += FVector::DotProduct(M.Normals[M.Indices[I]], Out) > 0.0 ? 1 : 0;
+				Winding += FVector::DotProduct(FVector::CrossProduct(C - A, B - A), Out) > 0.0 ? 1 : 0; // Unreal's front face
+			}
+			TestTrue(TEXT("a mesh"), Faces >= 20);
+			TestEqual(FString::Printf(TEXT("thing %d, detail %d: faces lit from outside"), static_cast<int32>(Kind), Lod), Normals, Faces);
+			TestEqual(FString::Printf(TEXT("thing %d, detail %d: faces drawn from outside"), static_cast<int32>(Kind), Lod), Winding, Faces);
+		}
+	}
+	return true;
+}
+
 #endif

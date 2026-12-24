@@ -73,11 +73,25 @@ struct OSDS_API FOsdsLineCar
 	 *  way down (they hold more with downforce), the air and the rolling. */
 	double StopDistance(double FromMps, double ToMps) const;
 
-	/** The same car on a wet track: grip and brakes less the asphalt's wet loss (0.3, as AOsdsWorldTile gives the tyres) times WetShare 0..1. */
-	FOsdsLineCar InRain(double WetShare) const
+	/** How wet the track is under it: the share of the wet loss (0-1) and the road's water (0-1). InRain sets them. */
+	double WetShare = 0.0, RoadWater = 0.0;
+	/** What the wet track leaves of the grip at speed V (1 dry): the loss the tyres have on a race track's asphalt, which grows with speed. */
+	double WetHold(double V) const;
+
+	/**
+	 * The same car on a wet track. A car with its tyres' data loses by speed, as its tyres do there (WetHold); until 4.5 it was planned with 30 % less at
+	 * any speed, while at 200 km/h the tyres lose two thirds. A car made by hand: 0.3 times the wet share.
+	 */
+	FOsdsLineCar InRain(double InWetShare, double InRoadWater = -1.0) const
 	{
 		FOsdsLineCar Wet = *this;
-		const double Left = 1.0 - 0.3 * FMath::Clamp(WetShare, 0.0, 1.0);
+		if (Grip.IsValid())
+		{
+			Wet.WetShare = FMath::Clamp(InWetShare, 0.0, 1.0);
+			Wet.RoadWater = InRoadWater < 0.0 ? Wet.WetShare : InRoadWater;
+			return Wet;
+		}
+		const double Left = 1.0 - 0.3 * FMath::Clamp(InWetShare, 0.0, 1.0);
 		Wet.GripG *= Left;
 		Wet.BrakeG *= Left;
 		return Wet;

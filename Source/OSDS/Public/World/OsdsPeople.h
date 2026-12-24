@@ -22,20 +22,37 @@ class UTexture2D;
 namespace OsdsPeople
 {
 	/** Most people drawn at once: on sidewalks, at a race venue, walking, and with the near model (2,000 triangles; the far one has 600). */
-	constexpr int32 MaxStreet = 40, MaxVenue = 110, MaxWalkers = 12, MaxNear = 16;
+	constexpr int32 MaxStreet = 40, MaxVenue = 110, MaxWalkers = 32, MaxNear = 16;
 	/** Drawn this far (m); a new one may come into view from here on; the near model to here. */
 	constexpr double DrawM = 120.0, AppearM = 45.0, NearM = 25.0;
+	/** To here a person has a shadow on the ground (m): without one he seems to float. At most so many beside the near ones. */
+	constexpr double ShadowM = 60.0;
+	constexpr int32 MaxFarShadows = 32;
 	/** Most places a tile holds. */
-	constexpr int32 MaxStreetSpots = 160, MaxWalkSpots = 24, MaxVenueSpots = 1500;
+	constexpr int32 MaxStreetSpots = 160, MaxWalkSpots = 60, MaxVenueSpots = 1500;
+	/** Room between two who walk one behind the other (m), and nobody has a twin nearer than this (m). */
+	constexpr double BehindM = 1.0, TwinM = 14.0;
+	/** The pace of all who go round one way (m/s). */
+	constexpr double LoopMps = 1.18;
 	/** The nearest a person stands to the kerb's face (m). */
 	constexpr double BehindKerbM = 1.3;
 
-	/** The share of the places in use at an hour of the day (0-24): all by day, none late at night. */
+	/**
+	 * The share of the places on a street in use at an hour of the day (0-24), 1 at noon and at 5 pm. The two peaks are those of
+	 * city counts (Vancouver 2002: near noon and 4-5 pm; Winnipeg: 11 am-1 pm); the values between and at night are estimates.
+	 */
 	OSDS_API double HourShare(double Hour);
+	/** The same for a race track's watchers: all by day and under the lights, none late at night. */
+	OSDS_API double VenueHourShare(double Hour);
 	/** The same for rain (mm/h): fewer in light rain, none in heavy rain. */
 	OSDS_API double RainShare(double MmPerH);
-	/** The same for a street's place type (OsdsAssetDressing::PlaceType): busy streets only. */
+	/** The same for a street's place type (OsdsAssetDressing::PlaceType): a downtown is full, a street of homes has one now and then (estimates). */
 	OSDS_API double PlaceShare(const FString& Place);
+	/**
+	 * A closed way a metre a step from one line and the way back (metres), both in walking order: every step is the same length,
+	 * so the feet hold the ground round the ends too. The last point is the first. Empty: too short. OutStepM: the step (about 1).
+	 */
+	OSDS_API TArray<FVector2d> LoopWay(TConstArrayView<FVector2d> Out, TConstArrayView<FVector2d> Back, double& OutStepM);
 	/** Whether a car at CarM with this speed (m/s) is at a person now, or will be in the next 0.6 s as it goes. */
 	OSDS_API bool InCarReach(const FVector2d& PersonM, const FVector2d& CarM, const FVector2d& VelocityMps);
 	/** Whether a person may begin to show: far off, out of the picture, or while everything is new (a start). */
@@ -84,14 +101,16 @@ private:
 		float YawDeg = 0.f, WantYawDeg = 0.f, Scale = 1.f;
 		float Fade = 0.f, Weight = 0.f, Phase = 0.f, Rate = 1.f, Loop = 0.f, Shade = 1.f;
 		int32 Way = 1;
-		int32 Model = 0, Level = 1;             // Level 0: the near model
+		int32 Model = 0, Level = 2;             // 0: the near model, 1: the far one with a shadow, 2: the far one
+		bool bLoop = false;                     // PathCm ends where it began: round and round
+		float StepCm = 100.f;                   // the length of one of its steps
 		bool bStreet = true, bLeaving = false, bHurry = false;
 		FPrimitiveInstanceId Id;
 
 		// ---- With a mind (AOsdsLife).
 		int32 Being = INDEX_NONE;
 		FVector HomeCm = FVector::ZeroVector;   // its place, from this actor
-		float HomeYawDeg = 0.f, OwnLoop = 0.f, OwnRate = 1.f, OwnWeight = 0.f;
+		float HomeYawDeg = 0.f, OwnLoop = 0.f, OwnRate = 1.f, OwnWeight = 0.f, OwnPhase = 0.f;
 		FOsdsBeingRoom Room;                    // of the tile; a walker's PathRooms, one for each point of its way
 		TArray<FOsdsBeingRoom> PathRooms;
 		int32 Point = INDEX_NONE;               // the point of its way its room is round
@@ -110,6 +129,7 @@ private:
 	void Add(FShown& P);
 	void Draw(FShown& P);
 	void Walk(FShown& P, float Dt, double Now);
+	bool IsBehindOne(const FShown& P) const;
 	void Join(FShown& P, AOsdsLife& Mind);
 	void Leave(FShown& P);
 	void Follow(FShown& P, AOsdsLife& Mind, float Dt, double Now);
@@ -126,7 +146,7 @@ private:
 	FDelegateHandle RebaseHandle;
 	TWeakObjectPtr<const AOsdsTrees> Trees;
 
-	/** Two for each person: the near model, the far one. */
+	/** Three for each person: the near model, the far one with a shadow, the far one. */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Parts;
 

@@ -329,8 +329,10 @@ UMaterialInstanceDynamic* UOsdsCarPresentationComponent::MaterialFor(int32 Mater
 	{
 		if (UMaterialInterface* ScreenBase = OsdsCarScreen::Get())
 		{
-			float SpeedOnlyParameter = 0.f;
-			if (Screen->bSpeedOnly && !ScreenBase->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("SpeedOnly")), SpeedOnlyParameter))
+			// A packaged game loads the saved material: one from before a parameter was added cannot draw this layout.
+			float Known = 0.f;
+			if ((Screen->bSpeedOnly && !ScreenBase->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("SpeedOnly")), Known))
+				|| (Screen->HasTachBar() && !ScreenBase->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Gear")), Known)))
 			{
 				UE_LOG(LogTemp, Warning, TEXT("Speed display material is stale. Rebuild M_OsdsCarScreen with OsdsBuildWorldMaterials."));
 				Materials.Add(MaterialIndex, MID);
@@ -355,6 +357,16 @@ UMaterialInstanceDynamic* UOsdsCarPresentationComponent::MaterialFor(int32 Mater
 			if (S.bSpeedOnly)
 			{
 				ScreenMID->SetScalarParameterValue(TEXT("SpeedOnly"), 1.f);
+			}
+			if (S.HasTachBar())
+			{
+				ScreenMID->SetVectorParameterValue(TEXT("BarMin"), FLinearColor(S.TachBar.X, S.TachBar.Y, 0.f, 0.f));
+				ScreenMID->SetVectorParameterValue(TEXT("BarMax"), FLinearColor(S.TachBar.Z, S.TachBar.W, S.TachBarRpm, 0.f));
+				ScreenMID->SetVectorParameterValue(TEXT("GearMin"), FLinearColor(S.GearBox.X, S.GearBox.Y, 0.f, 0.f));
+				ScreenMID->SetVectorParameterValue(TEXT("GearMax"), FLinearColor(S.GearBox.Z, S.GearBox.W, 0.f, 0.f));
+			}
+			if (S.HasUnit())
+			{
 				ScreenMID->SetVectorParameterValue(TEXT("UnitMin"), FLinearColor(S.SpeedUnitBox.X, S.SpeedUnitBox.Y, 0.f, 0.f));
 				ScreenMID->SetVectorParameterValue(TEXT("UnitMax"), FLinearColor(S.SpeedUnitBox.Z, S.SpeedUnitBox.W, 0.f, 0.f));
 			}
@@ -560,6 +572,11 @@ double UOsdsCarPresentationComponent::DialTarget(const FString& Quantity, const 
 	if (Quantity == TEXT("fuel")) return 0.72;
 	// Oil pressure rises with engine speed to the relief valve's pressure.
 	if (Quantity == TEXT("oil_pressure")) return State.bEngineRunning ? FMath::Clamp(0.3 + 0.55 * State.EngineRpm / 4000.0, 0.0, 0.85) : 0.0;
+	if (Quantity == TEXT("boost_psi")) return State.bEngineRunning ? FMath::Max(State.BoostPsi, 0.f) : 0.0;
+	// Not simulated: steady values of a warm, healthy engine, at rest when it is stopped (estimates).
+	if (Quantity == TEXT("oil_temp_c")) return State.bEngineRunning ? 95.0 : 0.0;
+	if (Quantity == TEXT("volts")) return State.bEngineRunning ? 13.8 : 0.0;
+	if (Quantity == TEXT("fuel_psi")) return State.bEngineRunning ? 7.0 : 0.0; // a carburettor's pump
 	return 0.0;
 }
 
@@ -579,7 +596,7 @@ double UOsdsCarPresentationComponent::GetDialValue(const FString& Quantity) cons
 double UOsdsCarPresentationComponent::GetScreenSpeed(FString& OutUnit) const
 {
 	OutUnit.Reset();
-	if (!ScreenMaterial || !Built.IsValid() || !Built->Profile.Screen.IsSet() || !Built->Profile.Screen->bSpeedOnly)
+	if (!ScreenMaterial || !Built.IsValid() || !Built->Profile.Screen.IsSet() || !Built->Profile.Screen->HasUnit())
 	{
 		return std::numeric_limits<double>::quiet_NaN();
 	}
@@ -597,7 +614,8 @@ double UOsdsCarPresentationComponent::NeedleAngleRad(const FOsdsDialSpec& Dial, 
 
 void UOsdsCarPresentationComponent::UpdateDials(float DeltaTime)
 {
-	if (ScreenMaterial && Built.IsValid() && Built->Profile.Screen.IsSet() && Built->Profile.Screen->bSpeedOnly)
+	const FOsdsScreenSpec* Screen = ScreenMaterial && Built.IsValid() && Built->Profile.Screen.IsSet() ? &Built->Profile.Screen.GetValue() : nullptr;
+	if (Screen && Screen->HasUnit())
 	{
 		const EOsdsSpeedUnits Units = OsdsSpeedUnits::Get();
 		ScreenSpeed = FMath::Min(999, OsdsSpeedUnits::Shown(LastState.SpeedMps, Units));
@@ -606,13 +624,17 @@ void UOsdsCarPresentationComponent::UpdateDials(float DeltaTime)
 		ScreenMaterial->SetScalarParameterValue(TEXT("Mph"), static_cast<float>(ScreenSpeed));
 		ScreenMaterial->SetScalarParameterValue(TEXT("Metric"), bScreenSpeedMetric ? 1.f : 0.f);
 	}
-	else if (ScreenMaterial)
+	else if (Screen)
+	{
+		ScreenMaterial->SetScalarParameterValue(TEXT("Mph"), static_cast<float>(DialTarget(TEXT("speed_mph"), LastState)));
+	}
+	if (Screen && !Screen->bSpeedOnly)
 	{
 		// A digital tachometer's arc follows the engine closely (about 0.05 s); the speed as the car's.
 		const double Target = DialTarget(TEXT("rpm"), LastState);
 		ScreenRpm += (Target - ScreenRpm) * (1.0 - FMath::Exp(-FMath::Max(DeltaTime, 0.f) / 0.05));
 		ScreenMaterial->SetScalarParameterValue(TEXT("Rpm"), static_cast<float>(ScreenRpm));
-		ScreenMaterial->SetScalarParameterValue(TEXT("Mph"), static_cast<float>(DialTarget(TEXT("speed_mph"), LastState)));
+		if (Screen->HasTachBar()) ScreenMaterial->SetScalarParameterValue(TEXT("Gear"), static_cast<float>(LastState.Gear));
 	}
 	if (!Built.IsValid() || Needles.IsEmpty())
 	{
@@ -774,18 +796,30 @@ bool UOsdsCarPresentationComponent::SetLivery(int32 Index)
 	const bool bSteps = OsdsCarTextures::IsOn();
 	const OsdsCarTextures::EState State = bSteps ? OsdsCarTextures::WantLivery(*Built, Index) : OsdsCarTextures::EState::Ready;
 	const bool bWait = State == OsdsCarTextures::EState::Waiting;
-	bool bAny = false;
+	bool bAny = false, bPictures = false;
 	for (const TPair<int32, TObjectPtr<UMaterialInstanceDynamic>>& Pair : Materials)
 	{
-		if (!Pair.Value || Built->RoleOf(Pair.Key) != EOsdsCarMaterialRole::Paint || !Built->Model.Materials.IsValidIndex(Pair.Key)) continue;
-		const int32 Image = Built->Model.Materials[Pair.Key].BaseColorImage;
-		if (!Built->Model.ImageFiles.IsValidIndex(Image)) continue;
-		const FString& File = Built->Model.ImageFiles[Image];
-		const FString Livery = OsdsCarTextures::LiveryFile(File, Index);
-		if (!FPaths::FileExists(Livery)) continue;
+		if (!Pair.Value || !Built->Model.Materials.IsValidIndex(Pair.Key)) continue;
+		const FOsdsGltfMaterial& Author = Built->Model.Materials[Pair.Key];
+		if (const FLinearColor* Colour = Built->Liveries.IsValidIndex(Index) ? Built->Liveries[Index].Find(Author.Name) : nullptr)
+		{
+			Pair.Value->SetVectorParameterValue(TEXT("BaseColor"), *Colour);
+			if (Built->RoleOf(Pair.Key) == EOsdsCarMaterialRole::Paint)
+			{
+				// Race paint is a solid colour: with the car's own metal flake a white one is silver.
+				FLinearColor Surface = Pair.Value->K2_GetVectorParameterValue(TEXT("Surface")), Detail = Pair.Value->K2_GetVectorParameterValue(TEXT("Detail"));
+				Surface.R = 0.f;
+				Detail.G = 0.f;
+				Pair.Value->SetVectorParameterValue(TEXT("Surface"), Surface);
+				Pair.Value->SetVectorParameterValue(TEXT("Detail"), Detail);
+			}
+			bAny = true;
+		}
+		const FString Livery = OsdsCarTextures::LiveryFile(Built->Model, Author.BaseColorImage, Index);
+		if (Livery.IsEmpty()) continue;
 		if (bWait)
 		{
-			bAny = true;
+			bAny = bPictures = true;
 			continue;
 		}
 		UTexture2D* Texture = bSteps ? OsdsCarTextures::Find(Livery, OsdsCarTextures::EKind::Colour) : OsdsCarMaterials::LoadTexture(Livery, true, false);
@@ -793,13 +827,13 @@ bool UOsdsCarPresentationComponent::SetLivery(int32 Index)
 		Pair.Value->SetTextureParameterValue(TEXT("BaseTexture"), Texture);
 		bAny = true;
 	}
-	// The body map stays until the livery is here (TickComponent). The car is never hidden for it: it is solid and may
+	// The car's own pictures stay until the livery's are here (TickComponent). The car is never hidden for it: it is solid and may
 	// be rolling already, and whether the actor shows is the race's to say (UOsdsRaceSubsystem::DriveRacer).
-	WaitingLivery = bWait && bAny ? Index : INDEX_NONE;
+	WaitingLivery = bWait && bPictures ? Index : INDEX_NONE;
 	return bAny;
 }
 
-bool UOsdsCarPresentationComponent::SetPaintColor(const FLinearColor& Linear)
+bool UOsdsCarPresentationComponent::SetPaintColor(const FLinearColor& Linear, bool bOverPicture)
 {
 	if (!Built.IsValid())
 	{
@@ -815,7 +849,13 @@ bool UOsdsCarPresentationComponent::SetPaintColor(const FLinearColor& Linear)
 	{
 		if (!Pair.Value || Built->RoleOf(Pair.Key) != EOsdsCarMaterialRole::Paint) continue;
 		const FOsdsGltfMaterial* Author = Built->Model.Materials.IsValidIndex(Pair.Key) ? &Built->Model.Materials[Pair.Key] : nullptr;
-		if (Author && Built->Model.ImageFiles.IsValidIndex(Author->BaseColorImage)) continue; // an atlas carries its own colour
+		if (Author && Built->Model.ImageFiles.IsValidIndex(Author->BaseColorImage))
+		{
+			if (!bOverPicture) continue; // an atlas carries its own colour
+			FLinearColor Flags = Pair.Value->K2_GetVectorParameterValue(TEXT("TextureFlags"));
+			Flags.R = 0.f;
+			Pair.Value->SetVectorParameterValue(TEXT("TextureFlags"), Flags);
+		}
 		Pair.Value->SetVectorParameterValue(TEXT("BaseColor"), Linear);
 		bAny = true;
 	}

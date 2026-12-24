@@ -28,8 +28,8 @@ static TAutoConsoleVariable<int32> CVarAxleTyres(TEXT("osds.Vehicle.AxleTyres"),
 	TEXT("Cars with tire_width_by_axle_m: front and rear tyres of their own width on the road and in the heat sums. 0: one width for all four, as in 4.3."));
 static TAutoConsoleVariable<int32> CVarLaunchFoot(TEXT("osds.Vehicle.LaunchFoot"), 1,
 	TEXT("Cars with launch_foot: from a standstill at full pedal the throttle is fed in as a race driver does, near the tyres' best slip. A lift hands the pedal back. 0: the pedal as it is, as in 4.3."));
-static TAutoConsoleVariable<int32> CVarRaceBrakes(TEXT("osds.Vehicle.RaceBrakes"), 1,
-	TEXT("Cars with race_brake_front_share: more of the same brake torque at the front, so that braking in a bend does not spin them. Read when a car is loaded: change it, then pick the car again. 0: the file's brake_front_nm and brake_rear_nm, as in 4.3."));
+static TAutoConsoleVariable<int32> CVarRaceBrakes(TEXT("osds.Vehicle.RaceBrakes"), 2,
+	TEXT("2 (default): a race car without ABS has at least as much of its brake torque at the front as its weight there at the tyres' limit (weight split, centre of mass height, wheelbase), so that its rear tyres never lock first. 1: only the cars with race_brake_front_share, as in 4.4. Read when a car is loaded: change it, then pick the car again. 0: the file's brake_front_nm and brake_rear_nm, as in 4.3."));
 static TAutoConsoleVariable<int32> CVarSideDraft(TEXT("osds.Race.SideDraft"), 1,
 	TEXT("A car with its nose beside another's rear quarter slows that car and pulls at it (side draft). 0: cars side by side do nothing to each other's air, as in 4.3."));
 
@@ -70,11 +70,24 @@ namespace OsdsDynamics
 		return CVarLaunchFoot.GetValueOnAnyThread() != 0;
 	}
 
+	/** Brake share kept over the load's, for the bumps and the curb inside a bend (estimate). */
+	constexpr double RaceBrakeMargin = 0.02;
+
 	void UseRaceBrakes(FOsdsCarDefinition& Car)
 	{
-		if (Car.RaceBrakeFrontShare <= 0.0 || CVarRaceBrakes.GetValueOnAnyThread() == 0) return;
+		const int32 How = CVarRaceBrakes.GetValueOnAnyThread();
 		const double Both = Car.FrontBrakeTorqueNm + Car.RearBrakeTorqueNm;
-		Car.FrontBrakeTorqueNm = Both * Car.RaceBrakeFrontShare;
+		if (How == 0 || Both <= 0.0) return;
+		double Front = Car.RaceBrakeFrontShare;
+		if (How > 1 && !Car.bAbsEnabled && Car.RaceAntiDiveFractionByAxle.Num() > 0)
+		{
+			// The load on the front tyres at a stop of a g: weight share + a h / L. Brakes with less there lock the rear tyres first, which
+			// turns the car round; more only runs it wide. The 4.4 shares were right for a stop of 1.1 to 1.4 g and left nothing for a bend.
+			const double AtLimit = Car.FrontWeightFraction + Car.MaximumFrictionCoefficient * Car.CenterOfGravityHeightM / FMath::Max(Car.WheelbaseM, 1.0) + RaceBrakeMargin;
+			Front = FMath::Clamp(FMath::Max3(Front, AtLimit, Car.FrontBrakeTorqueNm / Both), 0.4, 0.9);
+		}
+		if (Front <= 0.0) return;
+		Car.FrontBrakeTorqueNm = Both * Front;
 		Car.RearBrakeTorqueNm = Both - Car.FrontBrakeTorqueNm;
 	}
 

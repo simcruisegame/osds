@@ -128,10 +128,10 @@ namespace OsdsCockpitRules
 		OutAxisOffsetCm = FVector2D(C.Y, C.Z).Size();
 		OutHalfWidthCm = H.Y;
 		OutHalfHeightCm = H.Z;
-		// Each side's middle: the outer fifth of the half size.
-		FVector Sum[4] = {};
-		int32 Num[4] = {};
-		auto Add = [&Sum, &Num](int32 Side, const FVector& P) { Sum[Side] += P; ++Num[Side]; };
+		// Each side's middle: the outer fifth of the half size. The middle of its extent, not the mean of its points:
+		// a row of small lamps on the top bar holds most of its points and lies on its face (5.6 deg on a true yoke).
+		FBox Sides[4] = {FBox(ForceInit), FBox(ForceInit), FBox(ForceInit), FBox(ForceInit)};
+		auto Add = [&Sides](int32 Side, const FVector& P) { Sides[Side] += P; };
 		for (const FVector& P : Points)
 		{
 			const double Y = P.Y - C.Y, Z = P.Z - C.Z;
@@ -140,8 +140,8 @@ namespace OsdsCockpitRules
 			if (Z > 0.8 * H.Z) Add(2, P);
 			if (Z < -0.8 * H.Z) Add(3, P);
 		}
-		if (!Num[0] || !Num[1] || !Num[2] || !Num[3]) return false;
-		const FVector Across = Sum[0] / Num[0] - Sum[1] / Num[1], Up = Sum[2] / Num[2] - Sum[3] / Num[3];
+		if (!Sides[0].IsValid || !Sides[1].IsValid || !Sides[2].IsValid || !Sides[3].IsValid) return false;
+		const FVector Across = Sides[0].GetCenter() - Sides[1].GetCenter(), Up = Sides[2].GetCenter() - Sides[3].GetCenter();
 		OutTiltDeg = FMath::RadiansToDegrees(FMath::Atan(FVector2D(Across.X / Across.Y, Up.X / Up.Z).Size()));
 		return true;
 	}

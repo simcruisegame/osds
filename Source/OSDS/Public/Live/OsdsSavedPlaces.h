@@ -6,8 +6,8 @@
 
 /**
  * How long the places you have driven stay on this PC (Settings, "Keep places for" and "Space for places").
- * A place's map data, photographs and AI-sharpened ground are kept from the last visit: driving there again
- * starts the time again. Only those downloads and pictures are ever removed, and the game makes them again at
+ * A place's map data, photographs, AI-sharpened ground and finished tiles are kept from the last visit: driving there again
+ * starts the time again. Only those files are ever removed, and the game makes them again at
  * the next visit; settings, lap times, ghosts and the logbook are somewhere else and are never touched.
  */
 namespace OsdsSavedPlaces
@@ -20,7 +20,7 @@ namespace OsdsSavedPlaces
 	OSDS_API void SetKeepChoice(int32 Choice);
 
 	constexpr int32 NumSpaceChoices = 4;
-	/** 2, 5 (the default), 10, 20 GB of map data and photographs, and as much again at most for the sharpened pictures. */
+	/** 2, 5 (the default), 10, 20 GB of map data and photographs, and as much again at most for the sharpened pictures and the finished tiles together. */
 	OSDS_API int32 SpaceGB(int32 Choice);
 	OSDS_API int32 GetSpaceChoice();
 	OSDS_API void SetSpaceChoice(int32 Choice);
@@ -39,6 +39,10 @@ namespace OsdsSavedPlaces
 	OSDS_API int32 RemoveUnused(const FString& Folder, const FDateTime& CutoffUtc);
 	/** Removes the files directly in Folder used longest ago until it holds no more than Bytes; what was used since KeepSince stays. Any thread. */
 	OSDS_API int32 TrimTo(const FString& Folder, int64 Bytes, const FDateTime& KeepSinceUtc);
-	/** The folders that hold saved places: the downloads, then the sharpened pictures. */
+	/** The same for several folders that share the space: the file used longest ago goes first, wherever it is. */
+	OSDS_API int32 TrimTo(const TArray<FString>& Where, int64 Bytes, const FDateTime& KeepSinceUtc);
+	/** Keeps the pictures and the finished tiles within the space during a drive, in the background; what this drive used stays. */
+	OSDS_API void KeepTilesWithinSpace();
+	/** The folders that hold saved places: the downloads, the sharpened pictures, the finished tiles (OsdsSavedTiles). */
 	OSDS_API TArray<FString> Folders();
 }

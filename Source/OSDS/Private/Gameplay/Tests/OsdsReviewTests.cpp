@@ -62,7 +62,10 @@ bool FOsdsReviewInstrumentsTest::RunTest(const FString& Parameters)
 	Check(TEXT("mustang65"), true, false);
 	// The speed is on its small screen, the tachometer is a dial.
 	Check(TEXT("porsche992"), true, true);
-	Check(TEXT("stockcar"), false, true);
+	// The race cars' own cabins (4.5): Otto's speedometer is a dial, Racecar's speed and rev bar are on its screen.
+	Check(TEXT("stockcar"), true, true);
+	Check(TEXT("nextgenstock"), true, true);
+	Check(TEXT("driftcar"), true, true);
 	return true;
 }
 

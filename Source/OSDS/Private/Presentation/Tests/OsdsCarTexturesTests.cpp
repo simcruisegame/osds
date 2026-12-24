@@ -6,6 +6,7 @@
 #include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "Gameplay/OsdsRaceSubsystem.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformProcess.h"
@@ -23,6 +24,7 @@
 #include "Presentation/OsdsCarPresentationComponent.h"
 #include "UObject/Package.h"
 #include "World/OsdsGroundSkin.h"
+#include "World/OsdsWorldResources.h"
 #include "World/OsdsWorldTile.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -337,7 +339,11 @@ namespace
 	}
 }
 
-/** A rival is there at once, and its livery comes when it is read; whether the actor shows stays the race's to say. */
+/**
+ * No model carries livery files now, so the test makes three beside the body's own picture (the cache folder a .glb's
+ * pictures are unpacked to) and takes them away again. A rival is there at once, and its livery comes when it is
+ * read; whether the actor shows stays the race's to say.
+ */
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarTexturesLiveryTest, "OSDS.Presentation.CarTextures.Livery", TextureFlags)
 bool FOsdsCarTexturesLiveryTest::RunTest(const FString&)
 {
@@ -345,19 +351,32 @@ bool FOsdsCarTexturesLiveryTest::RunTest(const FString&)
 	IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Traffic.TextureSteps"));
 	if (!TestNotNull(TEXT("the switch"), Switch) || !TestTrue(TEXT("nothing is left from before"), PumpUntilIdle())) return false;
 	const int32 Was = Switch->GetInt();
-	ON_SCOPE_EXIT { Switch->Set(Was, ECVF_SetByCode); ForgetCar(Id); };
+	TArray<FString> Made;
+	ON_SCOPE_EXIT
+	{
+		Switch->Set(Was, ECVF_SetByCode);
+		ForgetCar(Id);
+		for (const FString& File : Made) IFileManager::Get().Delete(*File, false, false, true);
+	};
 	Switch->Set(1, ECVF_SetByCode);
 	FString Error;
 	const TSharedPtr<FOsdsBuiltCar> Built = OsdsCarAssets::Get(Id, Error);
 	if (!TestTrue(TEXT("the car builds: ") + Error, Built.IsValid())) return false;
+	// The body's picture is inside the .glb; its liveries lie beside the .glb under the picture's name.
 	FString Body;
+	int32 BodyImage = INDEX_NONE;
 	for (const TPair<int32, EOsdsCarMaterialRole>& Pair : Built->Roles)
 	{
 		if (Pair.Value != EOsdsCarMaterialRole::Paint || !Built->Model.Materials.IsValidIndex(Pair.Key)) continue;
 		const int32 Image = Built->Model.Materials[Pair.Key].BaseColorImage;
-		if (Built->Model.ImageFiles.IsValidIndex(Image) && FPaths::FileExists(LiveryFile(Built->Model.ImageFiles[Image], 3))) Body = Built->Model.ImageFiles[Image];
+		if (LiveryFile(Built->Model, Image, 3).IsEmpty()) continue;
+		Body = Built->Model.ImageFiles[Image];
+		BodyImage = Image;
 	}
 	if (!TestFalse(TEXT("it has liveries"), Body.IsEmpty())) return false;
+	const FString Livery3 = LiveryFile(Built->Model, BodyImage, 3), Livery4 = LiveryFile(Built->Model, BodyImage, 4), Livery5 = LiveryFile(Built->Model, BodyImage, 5);
+	TestTrue(TEXT("beside the model, under a name that stays: ") + Livery3, Livery3.EndsWith(TEXT("data/art/cars/nextgenstock/paint_colour-livery3.png")));
+	TestTrue(TEXT("no livery 99"), LiveryFile(Built->Model, BodyImage, 99).IsEmpty());
 	ForgetCar(Id);
 
 	FBareWorld Bare;
@@ -379,15 +398,15 @@ bool FOsdsCarTexturesLiveryTest::RunTest(const FString&)
 	Step(Rival);
 	const int32 Slots = NumDrawnWith(*Rival, Base);
 	TestTrue(TEXT("while it waits: seen, in the body's own colours"), !Rival->IsHidden() && Slots > 0);
-	TestNull(TEXT("the livery is not here yet"), Find(LiveryFile(Body, 3), EKind::Colour));
+	TestNull(TEXT("the livery is not here yet"), Find(Livery3, EKind::Colour));
 
 	TestTrue(TEXT("read"), PumpUntilIdle());
 	Step(Rival);
 	Step(Unseen);
 	TestTrue(TEXT("still seen"), !Rival->IsHidden());
-	TestEqual(TEXT("every slot of the body wears livery 3"), NumDrawnWith(*Rival, Find(LiveryFile(Body, 3), EKind::Colour)), Slots);
+	TestEqual(TEXT("every slot of the body wears livery 3"), NumDrawnWith(*Rival, Find(Livery3, EKind::Colour)), Slots);
 	TestEqual(TEXT("the body's own picture is gone"), NumDrawnWith(*Rival, Base), 0);
-	TestEqual(TEXT("the other wears livery 4"), NumDrawnWith(*Unseen, Find(LiveryFile(Body, 4), EKind::Colour)), Slots);
+	TestEqual(TEXT("the other wears livery 4"), NumDrawnWith(*Unseen, Find(Livery4, EKind::Colour)), Slots);
 	TestTrue(TEXT("and stays unseen: that is the race's to say"), Unseen->IsHidden());
 	TestEqual(TEXT("no livery was read on the game thread"), Counts().ReadOnGameThread, ReadHere);
 
@@ -396,7 +415,98 @@ bool FOsdsCarTexturesLiveryTest::RunTest(const FString&)
 	AOsdsCarPresentationActor* Old = Make();
 	if (!TestNotNull(TEXT("a rival the old way"), Old)) return false;
 	TestTrue(TEXT("livery 5"), Old->Presentation->SetLivery(5));
-	TestEqual(TEXT("on at once"), NumDrawnWith(*Old, OsdsCarMaterials::LoadTexture(LiveryFile(Body, 5), true, false)), Slots);
+	TestEqual(TEXT("on at once"), NumDrawnWith(*Old, OsdsCarMaterials::LoadTexture(Livery5, true, false)), Slots);
+	return true;
+}
+
+/** Every race car has a paint for each number on the race board, no two alike; the older GT car takes the plain colour. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarTexturesFieldTest, "OSDS.Presentation.CarTextures.RaceField", TextureFlags)
+bool FOsdsCarTexturesFieldTest::RunTest(const FString&)
+{
+	const TConstArrayView<int32> Numbers = UOsdsRaceSubsystem::FieldNumbers();
+	const TConstArrayView<const TCHAR*> Colours = UOsdsRaceSubsystem::FieldColours();
+	const TConstArrayView<FLinearColor> Paints = UOsdsRaceSubsystem::FieldPaints();
+	TestEqual(TEXT("twelve paints in the field"), Numbers.Num(), 12);
+	auto Apart = [](const FColor& A, const FColor& B) { return FMath::Max3(FMath::Abs(A.R - B.R), FMath::Abs(A.G - B.G), FMath::Abs(A.B - B.B)) > 24; };
+	for (int32 i = 0; i < Paints.Num(); ++i)
+	{
+		for (int32 j = 0; j < i; ++j)
+		{
+			TestTrue(FString::Printf(TEXT("%s is not %s"), Colours[i], Colours[j]), Apart(Paints[i].ToFColor(true), Paints[j].ToFColor(true)) && Numbers[i] != Numbers[j]);
+		}
+	}
+	for (const TCHAR* Id : { TEXT("stockcar"), TEXT("nextgenstock"), TEXT("ovalcar"), TEXT("prototype"), TEXT("formulacar") })
+	{
+		FString Error;
+		const TSharedPtr<FOsdsBuiltCar> Car = OsdsCarAssets::Get(Id, Error);
+		if (!TestTrue(FString::Printf(TEXT("%s builds: %s"), Id, *Error), Car.IsValid())) continue;
+		if (!TestEqual(FString::Printf(TEXT("%s: a livery for every number"), Id), Car->Liveries.Num(), Numbers.Num())) continue;
+		int32 Image = INDEX_NONE;
+		bool bBodyPicture = false;
+		for (const TPair<int32, EOsdsCarMaterialRole>& Pair : Car->Roles)
+		{
+			if (!Car->Model.Materials.IsValidIndex(Pair.Key)) continue;
+			const int32 Base = Car->Model.Materials[Pair.Key].BaseColorImage;
+			if (LiveryFile(Car->Model, Base, 0).IsEmpty()) continue;
+			Image = Base;
+			bBodyPicture = Pair.Value == EOsdsCarMaterialRole::Paint;
+		}
+		if (!TestTrue(FString::Printf(TEXT("%s: a picture with the number"), Id), Image != INDEX_NONE)) continue;
+		TArray<TArray<FColor>> Seen;
+		for (int32 k = 0; k < Numbers.Num(); ++k)
+		{
+			const FString What = FString::Printf(TEXT("%s, %s %d"), Id, Colours[k], Numbers[k]);
+			TestTrue(What + TEXT(": the board's number and word"), Car->Liveries[k].Number == Numbers[k] && Car->Liveries[k].Colour == Colours[k]);
+			const FLinearColor* Body = Car->Liveries[k].Find(TEXT("car_paint"));
+			TestTrue(What + TEXT(": the body's colour"), bBodyPicture || (Body && !Apart(Body->ToFColor(true), Paints[k].ToFColor(true))));
+			TArray<FColor> Pixels, Few;
+			int32 W = 0, H = 0;
+			const FString File = LiveryFile(Car->Model, Image, k);
+			if (!TestTrue(What + TEXT(": its picture"), !File.IsEmpty() && UOsdsWorldResources::DecodeImageFile(File, Pixels, W, H) && W == H && W >= 128 && W <= MaxSide)) break;
+			for (int32 y = 0; y < 128; ++y) for (int32 x = 0; x < 128; ++x) Few.Add(Pixels[y * (H / 128) * W + x * (W / 128)]);
+			for (int32 j = 0; j < Seen.Num(); ++j)
+			{
+				int32 Num = 0;
+				for (int32 i = 0; i < Few.Num(); ++i) Num += Apart(Few[i], Seen[j][i]) ? 1 : 0;
+				TestTrue(FString::Printf(TEXT("%s is not the picture of %d (%d texels of %d differ)"), *What, Numbers[j], Num, Few.Num()), Num > Few.Num() / 100);
+			}
+			Seen.Add(MoveTemp(Few));
+		}
+	}
+
+	FBareWorld Bare;
+	auto Drawn = [](const AActor& Actor, const TCHAR* Parameter)
+	{
+		TArray<FLinearColor> Out;
+		TArray<UStaticMeshComponent*> Meshes;
+		Actor.GetComponents<UStaticMeshComponent>(Meshes);
+		for (const UStaticMeshComponent* Mesh : Meshes)
+		{
+			for (UMaterialInterface* Material : Mesh->GetMaterials())
+			{
+				if (UMaterialInstanceDynamic* Instance = Cast<UMaterialInstanceDynamic>(Material)) Out.Add(Instance->K2_GetVectorParameterValue(Parameter));
+			}
+		}
+		return Out;
+	};
+	// A car of plain colours wears the body's colour at once.
+	AOsdsCarPresentationActor* Formula = Bare.World->SpawnActor<AOsdsCarPresentationActor>();
+	if (TestTrue(TEXT("a formula car"), Formula && Formula->Presentation->InitializeForCar(TEXT("formulacar"))))
+	{
+		TestTrue(TEXT("it has livery 10"), Formula->Presentation->SetLivery(10));
+		TestTrue(TEXT("its body is painted"), Drawn(*Formula, TEXT("BaseColor")).ContainsByPredicate([&Paints](const FLinearColor& C) { return C.Equals(Paints[10], 0.01f); }));
+	}
+	// No livery: the plain colour, over the car's own picture when asked.
+	const FLinearColor Plum(0.3f, 0.01f, 0.2f);
+	for (const TCHAR* Id : { TEXT("gt1"), TEXT("stockcar") })
+	{
+		AOsdsCarPresentationActor* Actor = Bare.World->SpawnActor<AOsdsCarPresentationActor>();
+		if (!TestTrue(FString::Printf(TEXT("%s is there"), Id), Actor && Actor->Presentation->InitializeForCar(Id))) continue;
+		TestFalse(FString::Printf(TEXT("%s has no livery 99"), Id), Actor->Presentation->SetLivery(99));
+		TestTrue(FString::Printf(TEXT("%s takes a colour"), Id), Actor->Presentation->SetPaintColor(Plum, true));
+		TestTrue(FString::Printf(TEXT("%s wears it"), Id), Drawn(*Actor, TEXT("BaseColor")).ContainsByPredicate([&Plum](const FLinearColor& C) { return C.Equals(Plum, 0.001f); }));
+	}
+	for (const TCHAR* Id : { TEXT("stockcar"), TEXT("formulacar") }) ForgetCar(Id);
 	return true;
 }
 

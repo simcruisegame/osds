@@ -6,6 +6,7 @@
 
 #include "Tests/VehicleBenchWorld.h"
 #include "Tests/VehicleBenches.h"
+#include "HAL/IConsoleManager.h"
 #include "Vehicle/CarDefinition.h"
 
 IMPLEMENT_COMPLEX_AUTOMATION_TEST(FOsdsDrivableBrakeTest, "OSDS.Vehicle.DrivableBrakeInTurn",
@@ -55,6 +56,52 @@ bool FOsdsDrivableBrakeTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("%s stays in line (%.1f deg)"), *Label, Trial.PeakBetaDeg), !Trial.bSpun && FMath::Abs(Trial.PeakBetaDeg) < 5.0);
 		}
 	}
+	return true;
+}
+
+/** Hard braking in a hard bend, with the 4.4 brakes (osds.Vehicle.RaceBrakes 1) and now (2). */
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FOsdsRaceBrakeBalanceTest, "OSDS.Vehicle.RaceBrakeBalance",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+void FOsdsRaceBrakeBalanceTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
+{
+	for (const TCHAR* Id : { TEXT("gt1"), TEXT("stockcar"), TEXT("nextgenstock"), TEXT("ovalcar"), TEXT("prototype"), TEXT("formulacar") })
+	{
+		OutBeautifiedNames.Add(Id);
+		OutTestCommands.Add(Id);
+	}
+}
+
+bool FOsdsRaceBrakeBalanceTest::RunTest(const FString& Parameters)
+{
+	IConsoleVariable* How = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Vehicle.RaceBrakes"));
+	if (!TestNotNull(TEXT("osds.Vehicle.RaceBrakes"), How)) return false;
+	const int32 Was = How->GetInt();
+	ON_SCOPE_EXIT { How->Set(Was, ECVF_SetByCode); };
+	const TArray<double> Pedals = { 0.45, 0.60, 0.75, 1.00 };
+	int32 Spins[2] = { 0, 0 };
+	double Worst[2] = { 0.0, 0.0 };
+	for (int32 Now = 0; Now < 2; ++Now)
+	{
+		How->Set(Now + 1, ECVF_SetByCode);
+		FOsdsCarDefinition Car;
+		if (!OsdsLoadBenchCar(*this, Parameters, Car)) return false;
+		const double Front = Car.FrontBrakeTorqueNm / (Car.FrontBrakeTorqueNm + Car.RearBrakeTorqueNm);
+		for (const double G : { 0.5, 0.8 })
+		{
+			const FOsdsLiftOffResult Result = OsdsRunBrakeInTurn(Car, OsdsShippingFixedStepS, Pedals, G);
+			for (const FOsdsLiftOffCase& C : Result.Cases)
+			{
+				if (!C.bSteady) continue;
+				Spins[Now] += C.bSpun;
+				Worst[Now] = FMath::Max(Worst[Now], FMath::Abs(C.PeakBetaDeg));
+				AddInfo(FString::Printf(TEXT("RACEBRAKE %s %s front %.3f: %.1f g bend, pedal %.0f %%: %.2f g, %.1f deg%s, first lock %s"), *Parameters, Now ? TEXT("4.5") : TEXT("4.4"), Front,
+					G, 100.0 * C.BrakePedal, C.DecelG, C.PeakBetaDeg, C.bSpun ? TEXT(", spun") : TEXT(""), C.FirstLockAxle < 0 ? TEXT("none") : C.FirstLockAxle == 0 ? TEXT("front") : TEXT("rear")));
+			}
+		}
+	}
+	AddInfo(FString::Printf(TEXT("RACEBRAKE %s: spins %d before, %d now; most sideslip %.1f and %.1f deg"), *Parameters, Spins[0], Spins[1], Worst[0], Worst[1]));
+	TestEqual(TEXT("braking in a bend never spins it"), Spins[1], 0);
 	return true;
 }
 
