@@ -172,6 +172,7 @@ Only the models the game places are packaged. No brand names or logos are taken.
 | Font | Maker | Licence |
 |---|---|---|
 | [Overpass](https://github.com/RedHatOfficial/Overpass) (menus, HUD and the OSDS logo letters) | Delve Withrington and the Overpass Project Authors, for Red Hat | [SIL OFL 1.1](licenses/Overpass%20font%20(OFL-1.1).txt) |
+| OSDS Marks (the okina of Hawaiian names, `data/fonts/osds-marks`) | One glyph of Overpass, changed by the OSDS contributors | [SIL OFL 1.1](data/fonts/osds-marks/OFL.txt) |
 | Roboto (Unreal Engine's default font) | Christian Robertson, Google | Apache 2.0 |
 
 ## Engine, libraries and tools

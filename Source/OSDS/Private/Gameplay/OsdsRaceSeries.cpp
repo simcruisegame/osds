@@ -135,7 +135,7 @@ namespace
 
 	FString Described(const FOsdsRaceEvent& E)
 	{
-		return FString::Printf(TEXT("%s %d%s"), *E.Name, E.Year, E.bLastHeld ? TEXT(" (last held)") : TEXT(""));
+		return E.Name;
 	}
 }
 
@@ -263,7 +263,9 @@ FString OsdsRaceSeries::ShownLength(const FOsdsRaceLength& Length)
 FString OsdsRaceSeries::MenuNote(const FOsdsSeriesRules& Rules, const FOsdsRaceLength& Length)
 {
 	const FString Stages = FString::JoinBy(Length.StageEnds, TEXT(" and "), [](int32 S) { return FString::FromInt(S); });
-	return FString::Printf(TEXT("%s rules. %s%s. Choose it to change it."), *Rules.Short, *ShownLength(Length),
+	// The race's own name when it has one here ("Flapjack 200"): only for a share of that race, not for one's own laps.
+	const FString Race = Length.bOwnEvent && Length.Share > 0.0 ? Length.EventName + TEXT(": ") : FString();
+	return FString::Printf(TEXT("%s rules. %s%s%s. Choose it to change it."), *Rules.Short, *Race, *ShownLength(Length),
 		Length.StageEnds.Num() == 0 ? TEXT("") : *FString::Printf(TEXT(", %s %s"), Length.StageEnds.Num() == 1 ? TEXT("a stage ends on lap") : TEXT("stages end on laps"), *Stages));
 }
 
@@ -317,12 +319,12 @@ FOsdsRaceLength OsdsRaceSeries::Length(const FOsdsSeriesRules& Rules, const TArr
 
 	if (Rules.Distance == EOsdsDistanceRule::Fia305)
 	{
-		// FIA B2.5.2: whole laps past 305 km, and past the same share of it.
+		// The formula rules (B2.5.2): whole laps past 305 km, and past the same share of it.
 		Out.FullLaps = FiaLaps(Rules.FiaDistanceKm, LapKm);
 		Out.Laps = FiaLaps(Rules.FiaDistanceKm * Share, LapKm);
 		Out.EventName = Own ? Described(*Own) : FString::Printf(TEXT("%.0f km"), Rules.FiaDistanceKm);
 		Out.Source = Rules.Cite.FindRef(TEXT("distance"));
-		Out.Why = FString::Printf(TEXT("FIA B2.5.2: the least whole laps past %.0f km"), Rules.FiaDistanceKm * Share);
+		Out.Why = FString::Printf(TEXT("the least whole laps past %.0f km"), Rules.FiaDistanceKm * Share);
 	}
 	else if ((Rules.Distance == EOsdsDistanceRule::EventTime && (!Own || Own->IsTimed())) || (Rules.Distance == EOsdsDistanceRule::Reference && Ref && Ref->IsTimed()))
 	{
@@ -372,6 +374,7 @@ FOsdsRaceLength OsdsRaceSeries::Length(const FOsdsSeriesRules& Rules, const TArr
 			}
 		}
 	}
+	Out.bOwnEvent = Own && Out.EventName == Own->Name;
 	if (Percent <= 0)
 	{
 		// The driver's own lap count: a laps race whatever the series (stages in proportion).

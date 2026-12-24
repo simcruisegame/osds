@@ -2554,7 +2554,36 @@ bool FOsdsRoadNetwork::CanStandAt(const FVector2d& P, double MarginM, bool bOffT
 	constexpr double EdgeM = 1.2;
 	if (bOffTileEdge && TileSizeM > 0.0 && (P.X < EdgeM || P.Y < EdgeM || P.X > TileSizeM - EdgeM || P.Y > TileSizeM - EdgeM)) return false;
 	FOsdsRoadHit Hit;
-	return !FindCarriageway(P, Hit, INDEX_NONE, MarginM);
+	return !FindCarriageway(P, Hit, INDEX_NONE, MarginM) && !OnRacingNextDoor(P, MarginM);
+}
+
+double FOsdsRacingStrip::EdgeM(const FVector2d& P) const
+{
+	return FVector2d::Distance(P, FMath::ClosestPointOnSegment2D(P, A, B)) - HalfW;
+}
+
+bool FOsdsRoadNetwork::OnRacingNextDoor(const FVector2d& P, double MarginM) const
+{
+	// The mapped line's chords lie up to about 0.5 m off the ribbon that rounds them (estimate): a mapped wall close beside the track stays.
+	constexpr double ChordM = 0.5;
+	return RacingNextDoor.ContainsByPredicate([&](const FOsdsRacingStrip& S) { return S.EdgeM(P) <= MarginM - ChordM; });
+}
+
+bool FOsdsRoadNetwork::OnRacingSurface(const FVector2d& P, double MarginM, double NearZ, double MaxDz) const
+{
+	TArray<TPair<int32, int32>> Segments;
+	GatherSegments(P, FMath::Max(MarginM, 0.0), Segments);
+	for (const TPair<int32, int32>& Seg : Segments)
+	{
+		const FOsdsRibbon& Ribbon = Ribbons[Seg.Key];
+		if (!Ribbon.bTrack) continue;
+		const FOsdsRoadHit Hit = Project(Seg.Key, Seg.Value, P);
+		// Square at the ribbon's own ends, as FindCarriageway.
+		const bool bEnd = (Seg.Value == 0 && Hit.T <= 0.0) || (Seg.Value + 2 == Ribbon.St.Num() && Hit.T >= 1.0);
+		if (FMath::Abs(Hit.Along) > (bEnd ? 0.01 : 1.2) || FMath::Abs(Hit.Lateral) > Hit.HalfW + MarginM) continue;
+		if (FMath::Abs(Hit.Height - NearZ) <= MaxDz) return true;
+	}
+	return MaxDz == TNumericLimits<double>::Max() && OnRacingNextDoor(P, MarginM); // a mapped line has no height
 }
 
 bool FOsdsRoadNetwork::BridgeRuleOn()

@@ -50,9 +50,9 @@ bool FOsdsRaceStartSeriesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a sports car rolls on a road course"), SeriesStart(EOsdsTrackKind::Road, EOsdsRaceCarClass::SportsCar) == EOsdsStartType::Rolling);
 	TestTrue(TEXT("a formula car stands on a street course"), SeriesStart(EOsdsTrackKind::Street, EOsdsRaceCarClass::Formula) == EOsdsStartType::Standing);
 	TestTrue(TEXT("the driver may ask for a rolling start on a road course"),
-		Plan(EOsdsTrackKind::Road, EOsdsRaceCarClass::Formula, EOsdsStartChoice::Rolling, 3600.0, 2.238, TEXT("lagunaseca")).Type == EOsdsStartType::Rolling);
+		Plan(EOsdsTrackKind::Road, EOsdsRaceCarClass::Formula, EOsdsStartChoice::Rolling, 3600.0, 2.238, TEXT("monterey")).Type == EOsdsStartType::Rolling);
 	TestTrue(TEXT("and for a standing one in a sports car"),
-		Plan(EOsdsTrackKind::Road, EOsdsRaceCarClass::SportsCar, EOsdsStartChoice::Standing, 3600.0, 2.238, TEXT("lagunaseca")).Type == EOsdsStartType::Standing);
+		Plan(EOsdsTrackKind::Road, EOsdsRaceCarClass::SportsCar, EOsdsStartChoice::Standing, 3600.0, 2.238, TEXT("monterey")).Type == EOsdsStartType::Standing);
 	return true;
 }
 
@@ -71,7 +71,7 @@ bool FOsdsRaceStartPlanTest::RunTest(const FString& Parameters)
 	// A short lap: the lights go off and the zone lies inside the pace distance, in order.
 	TestTrue(TEXT("lights off inside the pace lap"), Short.LightsOffM < Short.PaceDistanceM);
 	TestTrue(TEXT("the zone after the lights"), Short.ZoneFromM < Short.LightsOffM && Short.ZoneToM < Short.ZoneFromM && Short.ZoneToM > 0.0);
-	const FOsdsStartPlan Road = Plan(EOsdsTrackKind::Road, EOsdsRaceCarClass::SportsCar, EOsdsStartChoice::Series, 3600.0, 2.238, TEXT("lagunaseca"));
+	const FOsdsStartPlan Road = Plan(EOsdsTrackKind::Road, EOsdsRaceCarClass::SportsCar, EOsdsStartChoice::Series, 3600.0, 2.238, TEXT("monterey"));
 	TestEqual(TEXT("50 mph on a road course"), Road.PaceMps, 50.0 * MphToMps, 1.0e-6);
 	TestFalse(TEXT("passing only past the line on a road course"), Road.bPassAtGreen);
 	TestEqual(TEXT("three abreast at Indianapolis in oval open-wheel cars"),
@@ -150,7 +150,7 @@ bool FOsdsRaceStartRollTest::RunTest(const FString& Parameters)
 	// A road course: after the green a car may pass only once it is past the line.
 	{
 		FOsdsRollingStart Roll;
-		Roll.Reset(OsdsRaceStart::Plan(EOsdsTrackKind::Road, EOsdsRaceCarClass::SportsCar, EOsdsStartChoice::Series, 3600.0, 2.238, TEXT("lagunaseca")));
+		Roll.Reset(OsdsRaceStart::Plan(EOsdsTrackKind::Road, EOsdsRaceCarClass::SportsCar, EOsdsStartChoice::Series, 3600.0, 2.238, TEXT("monterey")));
 		double ToLine = 1800.0;
 		Drive(Roll, ToLine, 22.0, 0.0);
 		TestTrue(TEXT("green"), Roll.IsGreen());

@@ -118,7 +118,7 @@ A timed lap alone on a Race track, against the ghost of the car's best valid lap
 ## Cars and driving
 
 **Drivable car**:
-A car the player can pick and drive. In 3.0 there are exactly four: Miata, Corvette, Mini, Porsche (ADR 0007; the Audi waits). The Corvette left the picker in December 2026 until it has a clean model (ADR 0011).
+A car the player can pick and drive. In 3.0 there are exactly four: roadster, Mid-Engine V8, Biggie, Danke (ADR 0007; the All-Wheel Coupe waits). The Mid-Engine V8 left the picker in December 2026 until it has a clean model (ADR 0011).
 _Avoid_: car (when it matters which kind)
 
 **Traffic car**:
@@ -160,11 +160,11 @@ A Differential that can send more torque to the slower wheel, up to a fixed rati
 _Avoid_: LSD (too broad)
 
 **Active lock**:
-A Differential whose locking is set moment by moment by the car's computer (the Corvette's eLSD; the Porsche's rear lock with brake vectoring).
+A Differential whose locking is set moment by moment by the car's computer (the Mid-Engine V8's eLSD; Danke's rear lock with brake vectoring).
 _Avoid_: eLSD, PTV (brand names for kinds of Active lock)
 
 **Coupling**:
-A clutch between the front and rear axles that sends torque to the second axle only when the first one slips or the computer asks (the Audi's quattro with a Haldex unit).
+A clutch between the front and rear axles that sends torque to the second axle only when the first one slips or the computer asks (the All-Wheel Coupe's centre clutch).
 _Avoid_: Haldex (a brand)
 
 **Gamepad**:

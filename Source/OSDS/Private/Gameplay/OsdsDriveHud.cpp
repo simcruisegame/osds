@@ -585,7 +585,7 @@ void FOsdsDriveHud::DrawSpeed(AOsdsHUD& Hud, float Alpha)
 		Hud.DrawnGear = Hud.Gear;
 	}
 	const float GearFlash = static_cast<float>(FMath::Clamp(1.0 - (NowS - Hud.GearChangedAtS) / 0.25, 0.0, 1.0));
-	TextAt(OsdsHudRules::GearText(Hud.Gear, Hud.bManual), EWeight::ExtraBold, 56.f * (1.f + 0.3f * GearFlash), SideX,
+	TextAt(OsdsHudRules::GearText(Hud.Gear, Hud.bManual, Hud.bOneSpeed), EWeight::ExtraBold, 56.f * (1.f + 0.3f * GearFlash), SideX,
 		CardY + P(26.f) - P(10.f) * GearFlash, FMath::Lerp(Amber(), White(), GearFlash));
 	TextAt(OsdsSpeedUnits::Label(Hud.Readout.Units), EWeight::Bold, 26.f, SideX + P(2.f), CardY + P(94.f), A(Mist(), Alpha));
 	if (Hud.bAbs)
@@ -739,11 +739,23 @@ void FOsdsDriveHud::DrawStatus(const FString& Text, float Y)
 
 void FOsdsDriveHud::DrawMessage(const FString& Text, float Y)
 {
-	const FVector2D Size = Measure(Text, EWeight::SemiBold, 26.f);
-	const float W = Size.X + P(48.f), H = P(50.f);
-	const float X = (Canvas->ClipX - W) * 0.5f;
-	Panel(X, Y, W, H, P(12.f));
-	TextAt(Text, EWeight::SemiBold, 26.f, X + P(24.f), Y + P(9.f), White());
+	// At most half the screen wide: a long race call would run into the race card and the lap timer at the right.
+	const float Most = Canvas->ClipX * 0.5f - P(48.f);
+	TArray<FString> Words, Lines;
+	if (Measure(Text, EWeight::SemiBold, 26.f).X <= Most) Lines.Add(Text);
+	else Text.ParseIntoArray(Words, TEXT(" "));
+	float Widest = 0.f;
+	for (const FString& Word : Words)
+	{
+		const FString Longer = Lines.IsEmpty() ? Word : Lines.Last() + TEXT(" ") + Word;
+		if (Lines.IsEmpty()) Lines.Add(Word);
+		else if (Measure(Longer, EWeight::SemiBold, 26.f).X <= Most) Lines.Last() = Longer;
+		else Lines.Add(Word);
+	}
+	for (const FString& Line : Lines) Widest = FMath::Max(Widest, float(Measure(Line, EWeight::SemiBold, 26.f).X));
+	const float W = Widest + P(48.f), LineH = P(34.f), H = P(16.f) + Lines.Num() * LineH;
+	Panel((Canvas->ClipX - W) * 0.5f, Y, W, H, P(12.f));
+	for (int32 i = 0; i < Lines.Num(); ++i) TextAt(Lines[i], EWeight::SemiBold, 26.f, Canvas->ClipX * 0.5f, Y + P(9.f) + i * LineH, White(), 1);
 }
 
 // ------------------------------------------------------------------ chevrons and the arrow board

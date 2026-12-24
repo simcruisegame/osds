@@ -2,6 +2,20 @@
 
 The short version of each release, newest first. Every release has full notes in [docs/release/notes/](docs/release/notes/). OSDS was called SimCruise up to 2.0.3 and Sunday Driver up to 1.0.8 ([history](docs/history.md)).
 
+## 4.5.1 (2026-12-24)
+
+**Clear race tracks, and a manual car that starts in gear.**
+
+- **Race tracks:** stray pieces of wall are gone from the racing surface at nine ovals. Walls, guard rails, poles and trees now share one check that keeps them off the track.
+- **Manual gearbox:** a rolling start or a reset on the move puts the car in the right gear, not in neutral.
+- **Menus:** the race season is in the pause menu. Gearbox has three clear choices: Automatic, Manual, and Manual with clutch. Ask for a race on a street, and the race menu takes you to a track.
+- **Our own names** for every race and series, such as the Flapjack 200 and the Gravy Cup. Tracks are named after their towns. Your laps, seasons and logbook move over.
+- **On screen:** Hawaiian names show the ʻokina, long messages stay clear of the race card, and a penalty shows its half seconds.
+
+**Known issues** — Tested less than usual: the automatic tests and a full race were not run on this build.
+
+[Full notes](docs/release/notes/4.5.1.md)
+
 ## 4.5.0 (2026-12-24)
 
 **Ten cars of our own, and drifts you can hold.**

@@ -717,16 +717,34 @@ void AOsdsPlayerController::StopRumble()
 
 void AOsdsPlayerController::OnToggleTransmission()
 {
-	if (IOsdsVehicleControl* Vehicle = GetVehicle())
+	// The button turns between automatic and the manual the driver uses; the clutch stays as it is set.
+	const bool bAutoClutch = OsdsSettingValue(TEXT("osds.Gearbox.AutoClutch")) > 0.5f;
+	SetGearbox(Telemetry.bManualTransmission ? int32(OsdsDriveHintText::Automatic) : OsdsDriveHintText::GearboxOf(true, bAutoClutch));
+}
+
+int32 AOsdsPlayerController::GetGearbox() const
+{
+	// No car yet (the start screen): what the next one gets.
+	const bool bManual = GetVehicle() ? Telemetry.bManualTransmission : OsdsPreferences::GetBool(TEXT("manual"), false);
+	return OsdsDriveHintText::GearboxOf(bManual, OsdsSettingValue(TEXT("osds.Gearbox.AutoClutch")) > 0.5f);
+}
+
+void AOsdsPlayerController::SetGearbox(int32 Gearbox)
+{
+	const bool bManual = Gearbox != OsdsDriveHintText::Automatic;
+	if (bManual)
 	{
-		const bool bManual = !Telemetry.bManualTransmission;
-		Vehicle->SetManualTransmission(bManual);
-		// Read back now: the atlas toggles it while the game is paused.
-		Vehicle->GetVehicleTelemetry(Telemetry);
-		OsdsPreferences::SetBool(TEXT("manual"), bManual);
-		const bool bAutoClutch = OsdsSettingValue(TEXT("osds.Gearbox.AutoClutch")) > 0.5f;
-		ShowMessage(!bManual ? FString(TEXT("Automatic shifting")) : OsdsDriveHintText::Manual(GetDriveDevice(), bAutoClutch), 4.f);
+		// Automatic leaves the clutch as it was: the gearbox button brings the same manual back.
+		const bool bAutoClutch = Gearbox == OsdsDriveHintText::ManualAutoClutch;
+		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Gearbox.AutoClutch"))) Var->Set(bAutoClutch ? 1.f : 0.f, ECVF_SetByCode);
+		OsdsPreferences::SetInt(TEXT("auto_clutch"), bAutoClutch ? 100 : 0);
 	}
+	if (IOsdsVehicleControl* Vehicle = GetVehicle()) Vehicle->SetManualTransmission(bManual);
+	// The car takes it at its next physics step, and there is none while a menu pauses the game: reading it back here gave
+	// the old gearbox, so a second press chose the same one again and "with your clutch" was out of reach (4.5).
+	Telemetry.bManualTransmission = bManual;
+	OsdsPreferences::SetBool(TEXT("manual"), bManual);
+	ShowMessage(!bManual ? FString(TEXT("Automatic shifting")) : OsdsDriveHintText::Manual(GetDriveDevice(), Gearbox == OsdsDriveHintText::ManualAutoClutch), 4.f);
 }
 
 void AOsdsPlayerController::OnShiftUp()
@@ -959,8 +977,7 @@ FOsdsAtlasView AOsdsPlayerController::AtlasView() const
 	const UOsdsGameInstance* GameInstance = GetGameInstance<UOsdsGameInstance>();
 	const FOsdsCarDefinition* CarDef = GameInstance ? GameInstance->FindCarDefinition(Mode->GetCarId()) : nullptr;
 	View.CarName = CarDef ? CarDef->Name : Mode->GetCarId();
-	View.Transmission = !Telemetry.bManualTransmission ? TEXT("Automatic")
-		: OsdsSettingValue(TEXT("osds.Gearbox.AutoClutch")) > 0.5f ? TEXT("Manual · auto clutch") : TEXT("Manual · your clutch");
+	View.Transmission = OsdsDriveHintText::GearboxName(GetGearbox());
 	const AOsdsHUD* Hud = GetSimHUD();
 	static const TCHAR* HudNames[] = { TEXT("Off"), TEXT("Glance"), TEXT("Full") };
 	View.Settings = {

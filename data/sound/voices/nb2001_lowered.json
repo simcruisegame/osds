@@ -1,6 +1,6 @@
 {
  "layout": "i4",
- "source": "Mazda BP 1.8 L inline four, firing order 1-3-4-2, 4-2-1 header, one stock muffler (Mazda). Pipe lengths are estimates from the NB's layout; the pulse model's muffler, pipe and tail were fitted to the exterior idle of the CC BY 4.0 TurboTheSergal Miata recording (Freesound 523352): 3.6 dB median order error against 6.7 dB for the 2.0 voice (lab/sound/README.md).",
+ "source": "1.8 L inline four, firing order 1-3-4-2, 4-2-1 header, one stock muffler (the maker). Pipe lengths are estimates from the roadster's layout; the pulse model's muffler, pipe and tail were fitted to the exterior idle of the CC BY 4.0 TurboTheSergal recording (Freesound 523352): 3.6 dB median order error against 6.7 dB for the 2.0 voice (lab/sound/README.md).",
  "pulse": {
   "header_m": 0.5,
   "header_spread": 0.09,

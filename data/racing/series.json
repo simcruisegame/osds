@@ -1,21 +1,21 @@
 {
  "version": 1,
- "note": "Race control by series: which rules a race runs to, picked by the class of the player's car (OsdsRaceStart::ClassOf). Every rule names its rulebook section in 'cite', or says (estimate). The rulebooks were read on 2026-12-21; the copies are listed in docs/research/race-rules.md. OSDS is not affiliated with or endorsed by any series.",
+ "note": "Race control by series: which rules a race runs to, picked by the class of the player's car (OsdsRaceStart::ClassOf). Every rule names its rulebook section in 'cite', or says (estimate). The rulebooks were read on 2026-12-21. A source says which kind of racing it is from: the series here are OSDS's own. OSDS is not affiliated with or endorsed by any series.",
  "length_presets_percent": [5, 10, 25, 50, 100],
  "default_preset_percent": 10,
- "reference_order": ["nascar_cup", "indycar", "imsa", "f1"],
+ "reference_order": ["stock", "openwheel", "sports", "formula"],
  "classes": {
-  "stockcar": "nascar",
-  "ovalopenwheel": "indycar",
-  "formula": "fia",
-  "sportscar": "imsa",
+  "stockcar": "stock",
+  "ovalopenwheel": "openwheel",
+  "formula": "formula",
+  "sportscar": "sports",
   "road": "club"
  },
  "series": {
-  "nascar": {
+  "stock": {
    "name": "Stock car rules",
    "short": "Stock car",
-   "event_series": "nascar_cup",
+   "event_series": "stock",
    "distance": "event",
    "fallback_miles": 228.0,
    "stages": true,
@@ -48,30 +48,30 @@
    "pack_drafting_tracks": ["daytona", "talladega"],
    "cite": {
     "distance": "The race's scheduled laps (data/racing/events.json)",
-    "stages": "NASCAR 2025 Cup Series stage lengths (rbfiles.ndms.nascar.com/2024/12/2025-STAGE-LENGTHS-NCS_REVA.pdf); 2026 changes from the race pages and nascar.com (Talladega, 13 Apr 2026)",
-    "stage_caution": "A caution follows each stage end, road courses included (NASCAR reversed the 2023 road-course rule for 2024: beyondtheflag.com, 'NASCAR reverses previous rule change', 2024); Wikipedia 'NASCAR rules and regulations': green-and-white checkered flag, then the caution",
-    "stage_break_merge_laps": "nascar.com, 6 Aug 2026, 'NASCAR to implement new stage-break procedure beginning at Iowa Speedway': a natural caution with 10 or fewer laps left in stage 1 or 2 ends the stage there",
-    "fallback_miles": "(estimate) where the track has no Cup race and its top race is timed: 228 miles, the 2026 Cup race at COTA (95 laps)",
-    "fallback_stage_shares_oval": "(estimate) where NASCAR has no Cup race: 80 and 165 of 267 laps, the 1.5-mile ovals' split",
-    "fallback_stage_shares_road": "(estimate) where NASCAR has no Cup race: 20 and 45 of 95 laps, COTA's split",
-    "free_pass": "The first car a lap down gets its lap back at each caution, not the car that caused it, and restarts at the tail (Wikipedia 'Free pass (NASCAR)'; the Cup rule book is not public)",
-    "overtime": "Unlimited attempts since 2017 (nascar.com, 3 Jul 2024, 'Extra innings'); the overtime line is the start/finish line (nascar.com, 2 Aug 2017; ESPN Jayski 2017): two laps from the restart; a caution before the leader reaches the line under green means another attempt, after it the race ends",
-    "finish_under_caution": "A caution once the leader has taken the white flag ends the race; the order is the one at the caution (NASCAR 2025 pit road penalty card, item 24, rule 8.5.3.3.2: the track position of each vehicle is determined when the caution period begins)",
-    "lineup": "Under caution, single file behind the race leader, each car keeping its track position from the moment of the caution; passing not permitted unless directed (NASCAR 2025 pit road penalty card, item 24, rule 8.5.3.3.2)",
-    "restart_abreast": "Double-file restarts since June 2009, the lead-lap cars in front and the lapped cars behind them (Wikipedia 'Rolling start'; 'NASCAR rules and regulations')",
-    "restart_order": "The restart lines up by the running order: the lead-lap cars, then the lapped cars, then the free pass car and the cars sent to the tail (Wikipedia 'Free pass (NASCAR)'; NASCAR 2025 pit road penalty card: 'restart at the tail of the field')",
-    "choose_rule": "Each driver picks the inside or outside lane at the choose cone; used at all Cup races since 2023 (Wikipedia 'NASCAR rules and regulations'; Jayski, 10 Mar 2023)",
-    "road_caution": "No local yellows in NASCAR, full-course cautions only (NASCAR vice president of competition, 2021: NBC Sports, 22 Feb 2021)",
-    "blue_flag": "Blue flag with a yellow stripe: faster cars are coming, hold your line, a courtesy (Hendrick Motorsports, 'NASCAR flags and their meanings', 12 Jan 2026)",
-    "caution_pass": "Passing under caution: restart at the tail of the field (NASCAR 2025 pit road penalty card, items 23-24, yellow-flag column)",
-    "restart_jump": "A pass-through under green (NASCAR 2025 pit road penalty card, green-flag column); OSDS has no pit road: the time a pass-through loses is added (estimate: pit road's length at pit road speed against race speed)",
-    "pack_drafting_tracks": "Bump drafting is the superspeedway pack's way at Daytona and Talladega (Wikipedia 'Drafting (aerodynamics)', 'Restrictor plate'); OSDS lets stock cars push only on the straights (estimate)"
+    "stages": "The published stage lengths of the top stock car series, 2025; 2026 changes from the published race pages (April 2026)",
+    "stage_caution": "A caution follows each stage end, road courses included (the 2023 road-course rule was reversed for 2024, published stock car rules news, 2024); a green-and-white checkered flag, then the caution (encyclopedia page on stock car rules)",
+    "stage_break_merge_laps": "The stock car stage-break rule published on 6 Aug 2026: a natural caution with 10 or fewer laps left in stage 1 or 2 ends the stage there",
+    "fallback_miles": "(estimate) where the track has no stock car race and its top race is timed: 228 miles, the 2026 stock car race at Austin, Texas (95 laps)",
+    "fallback_stage_shares_oval": "(estimate) where there is no stock car race: 80 and 165 of 267 laps, the 1.5-mile ovals' split",
+    "fallback_stage_shares_road": "(estimate) where there is no stock car race: 20 and 45 of 95 laps, the split at Austin, Texas",
+    "free_pass": "The first car a lap down gets its lap back at each caution, not the car that caused it, and restarts at the tail (encyclopedia page on the free pass; the stock car rule book is not public)",
+    "overtime": "Unlimited attempts since 2017 (published stock car rules news, 3 Jul 2024); the overtime line is the start/finish line (the same, 2 Aug 2017): two laps from the restart; a caution before the leader reaches the line under green means another attempt, after it the race ends",
+    "finish_under_caution": "A caution once the leader has taken the white flag ends the race; the order is the one at the caution (published 2025 stock car penalty card, item 24, rule 8.5.3.3.2: the track position of each vehicle is determined when the caution period begins)",
+    "lineup": "Under caution, single file behind the race leader, each car keeping its track position from the moment of the caution; passing not permitted unless directed (published 2025 stock car penalty card, item 24, rule 8.5.3.3.2)",
+    "restart_abreast": "Double-file restarts since June 2009, the lead-lap cars in front and the lapped cars behind them (encyclopedia pages on the rolling start and stock car rules)",
+    "restart_order": "The restart lines up by the running order: the lead-lap cars, then the lapped cars, then the free pass car and the cars sent to the tail (encyclopedia page on the free pass; published 2025 stock car penalty card: 'restart at the tail of the field')",
+    "choose_rule": "Each driver picks the inside or outside lane at the choose cone; used at all top stock car races since 2023 (encyclopedia page on stock car rules; published news, 10 Mar 2023)",
+    "road_caution": "No local yellows in stock car racing, full-course cautions only (the series' competition office, published 22 Feb 2021)",
+    "blue_flag": "Blue flag with a yellow stripe: faster cars are coming, hold your line, a courtesy (a stock car team's published guide to the flags, 12 Jan 2026)",
+    "caution_pass": "Passing under caution: restart at the tail of the field (published 2025 stock car penalty card, items 23-24, yellow-flag column)",
+    "restart_jump": "A pass-through under green (published 2025 stock car penalty card, green-flag column); OSDS has no pit road: the time a pass-through loses is added (estimate: pit road's length at pit road speed against race speed)",
+    "pack_drafting_tracks": "Bump drafting is the pack's way at the two longest high-banked ovals (encyclopedia pages on drafting and the restrictor plate); OSDS lets stock cars push only on the straights (estimate)"
    }
   },
-  "indycar": {
+  "openwheel": {
    "name": "Open-wheel rules",
    "short": "Open-wheel",
-   "event_series": "indycar",
+   "event_series": "openwheel",
    "distance": "event",
    "fallback_miles": 210.0,
    "stages": false,
@@ -101,26 +101,26 @@
    "red_clock_stops": true,
    "pack_drafting_tracks": [],
    "cite": {
-    "distance": "INDYCAR Rulebook 9.10.2026, 7.3.2.1: the scheduled number of laps is announced before the race (data/racing/events.json)",
-    "fallback_miles": "(estimate) where the track has no INDYCAR race and its top race is timed: 210 miles, about the 2026 road races (Barber 214, Laguna Seca 213, Mid-Ohio 203)",
-    "finish_under_caution": "INDYCAR 7.1.3.3: a race completed under yellow is classified by the cars' positions on track at the moment of the yellow; no overtime",
-    "lineup": "INDYCAR 7.1.3.3: single file, pack up behind the pace car; positions from the last timeline at the yellow",
-    "wave_by": "INDYCAR 7.7.1.1: cars between the pace car and the leader are waved by",
-    "lapped_to_rear_late_share": "INDYCAR 7.7.1.2: on a restart late in the race the cars not on the lead lap go to the rear; 'late' is set at each event's meeting, OSDS uses the last 10 % of the laps (estimate)",
-    "restart_abreast": "INDYCAR 7.7.1.2: single file, no gaps, after the one-to-go signal",
-    "local_yellow": "INDYCAR 7.2.2.1 (road and street courses): local yellow, motionless or waved, no overtaking; 7.1.3.2",
-    "road_caution": "INDYCAR 7.2.2.2: full course yellow, double yellows at every post; 7.1.3.3: pit lane closed",
-    "blue_flag": "INDYCAR 7.2.5: blue, a car is about to overtake; 7.2.5.1: on road and street courses, command blue directs a lapped car to give way at once",
-    "caution_pass": "INDYCAR 7.1.3.3: no passing under yellow; 9.2.2.4: on-track repositioning penalty (the place is given back)",
-    "restart_jump": "INDYCAR 7.7.1.3: manipulating the pace or accelerating early is subject to penalty; 7.2.3.3 a: a drive-through (OSDS adds the time it would lose, estimate)",
-    "red": "INDYCAR 7.1 Red Condition: slow to caution speed, hold position, timing and scoring suspended; 7.7.2.1: the restart order is the physical order at the red",
-    "white_flag_last_lap": "INDYCAR 7.2.6.3: from the starter's stand, the leader has started the last lap; 7.2.6.2: at a road-course marshal post, a slow car is ahead"
+    "distance": "Published 2026 open-wheel oval and road rulebook, 7.3.2.1: the scheduled number of laps is announced before the race (data/racing/events.json)",
+    "fallback_miles": "(estimate) where the track has no open-wheel race and its top race is timed: 210 miles, about the 2026 road races (214, 213 and 203)",
+    "finish_under_caution": "Open-wheel rulebook 7.1.3.3: a race completed under yellow is classified by the cars' positions on track at the moment of the yellow; no overtime",
+    "lineup": "Open-wheel rulebook 7.1.3.3: single file, pack up behind the pace car; positions from the last timeline at the yellow",
+    "wave_by": "Open-wheel rulebook 7.7.1.1: cars between the pace car and the leader are waved by",
+    "lapped_to_rear_late_share": "Open-wheel rulebook 7.7.1.2: on a restart late in the race the cars not on the lead lap go to the rear; 'late' is set at each event's meeting, OSDS uses the last 10 % of the laps (estimate)",
+    "restart_abreast": "Open-wheel rulebook 7.7.1.2: single file, no gaps, after the one-to-go signal",
+    "local_yellow": "Open-wheel rulebook 7.2.2.1 (road and street courses): local yellow, motionless or waved, no overtaking; 7.1.3.2",
+    "road_caution": "Open-wheel rulebook 7.2.2.2: full course yellow, double yellows at every post; 7.1.3.3: pit lane closed",
+    "blue_flag": "Open-wheel rulebook 7.2.5: blue, a car is about to overtake; 7.2.5.1: on road and street courses, command blue directs a lapped car to give way at once",
+    "caution_pass": "Open-wheel rulebook 7.1.3.3: no passing under yellow; 9.2.2.4: on-track repositioning penalty (the place is given back)",
+    "restart_jump": "Open-wheel rulebook 7.7.1.3: manipulating the pace or accelerating early is subject to penalty; 7.2.3.3 a: a drive-through (OSDS adds the time it would lose, estimate)",
+    "red": "Open-wheel rulebook 7.1 Red Condition: slow to caution speed, hold position, timing and scoring suspended; 7.7.2.1: the restart order is the physical order at the red",
+    "white_flag_last_lap": "Open-wheel rulebook 7.2.6.3: from the starter's stand, the leader has started the last lap; 7.2.6.2: at a road-course marshal post, a slow car is ahead"
    }
   },
-  "fia": {
+  "formula": {
    "name": "Formula rules",
    "short": "Formula",
-   "event_series": "f1",
+   "event_series": "formula",
    "distance": "fixed_305km",
    "fixed_distance_km": 305.0,
    "stages": false,
@@ -153,23 +153,23 @@
    "red_clock_stops": false,
    "pack_drafting_tracks": [],
    "cite": {
-    "distance": "FIA 2026 F1 Sporting Regulations (Issue 09, 1 Oct 2026) B2.5.2: the least number of whole laps that exceed 305 km (260 km at Monaco)",
+    "distance": "Published 2026 formula car sporting regulations (issue of 1 Oct 2026) B2.5.2: the least number of whole laps that exceed 305 km",
     "safety_car": "B5.13: queue behind the safety car, no more than ten car lengths apart; no overtaking until the line after the safety car enters the pit entry road; 'LAPPED CARS MAY NOW OVERTAKE', then the safety car comes in at the end of the following lap; 'SAFETY CAR IN THIS LAP': orange lights off, the leader dictates the pace; laps under the safety car count",
     "vsc": "B5.12: the virtual safety car when double waved yellows are needed but not the safety car; every car stays above a minimum time (OSDS: 65 % of the driver's own speed plan, estimate); no overtaking; 'VSC ENDING', then green 10 to 15 s later; laps count",
     "vsc_max_s": "(estimate) B5.12 sets no time limit: the race director ends it when it is safe. OSDS says VSC ENDING after 90 s at the latest, though the car is still parked there: its local yellow stays",
     "vsc_after_s": "(estimate) a car stopped beside the track for 10 s brings the VSC; until then, double waved yellows at that post",
-    "local_yellow": "FIA International Sporting Code Appendix H 2026, 2.5.5 b: single waved, reduce speed, do not overtake; double waved, reduce speed significantly; no overtaking between the first yellow and the green after the incident",
+    "local_yellow": "The published international sporting code 2026, Appendix H, 2.5.5 b: single waved, reduce speed, do not overtake; double waved, reduce speed significantly; no overtaking between the first yellow and the green after the incident",
     "red": "B5.14.2: red flag, overtaking forbidden, all cars proceed slowly to the pit lane and form up in the order they arrive; the timing does not stop; B5.15: resumption behind the safety car (OSDS: a rolling resumption, B5.15.5)",
     "blue_flag": "Appendix H 2.5.5 e: shown to a car about to be lapped; the driver must let the following car pass at the earliest opportunity",
-    "white_flag_last_lap": "Appendix H 2.5.5 f: the white flag means a much slower vehicle on that sector; FIA races show no white flag for the last lap",
+    "white_flag_last_lap": "Appendix H 2.5.5 f: the white flag means a much slower vehicle on that sector; formula races show no white flag for the last lap",
     "penalties": "B1.9.6: 5 s, 10 s, drive-through or stop-and-go at the stewards' choice; OSDS gives the lightest, 5 s (the choice is an estimate). B1.9.7 d: a drive-through not served is 20 s, a stop-and-go 30 s: OSDS has no pit lane, so these are what a black flag adds",
     "finish_under_caution": "B5.13.8: a safety car still out on the last lap comes in; the cars take the flag without overtaking"
    }
   },
-  "imsa": {
+  "sports": {
    "name": "Sports car rules",
    "short": "Sports car",
-   "event_series": "imsa",
+   "event_series": "sports",
    "distance": "event_time",
    "fallback_hours": 2.667,
    "stages": false,
@@ -199,12 +199,12 @@
    "red_clock_stops": false,
    "pack_drafting_tracks": [],
    "cite": {
-    "distance": "A timed race: the event's hours (data/racing/events.json); the IMSA Sporting Regulations could not be read by script (imsa.com refuses it), so the finish at the leader's first crossing after the time is up is an estimate",
-    "fallback_hours": "(estimate) 2 h 40 min, the usual WeatherTech sprint length (2026 schedule, data/racing/events.json)",
-    "full_course_yellow": "IMSA WeatherTech driver briefing, Sebring 2026: pits closed, overall leader at safety car speed, safety car picks up the leader, pack up, pass-around, final wave-by, class splits, restart",
-    "restart_abreast": "IMSA WeatherTech driver briefing, Sebring 2026: pair up for the start (OSDS uses it for restarts too, estimate)",
-    "local_yellow": "IMSA WeatherTech driver briefing, Sebring 2026: local yellows",
-    "penalties": "IMSA penalties are 'stop plus N seconds' (driver briefing, Sebring 2026); OSDS adds the time a stop loses (estimate)"
+    "distance": "A timed race: the event's hours (data/racing/events.json); the sporting regulations could not be read by script, so the finish at the leader's first crossing after the time is up is an estimate",
+    "fallback_hours": "(estimate) 2 h 40 min, the usual sports car sprint length (2026 schedule, data/racing/events.json)",
+    "full_course_yellow": "Sports car driver briefing, Sebring, Florida, 2026: pits closed, overall leader at safety car speed, safety car picks up the leader, pack up, pass-around, final wave-by, class splits, restart",
+    "restart_abreast": "Sports car driver briefing, Sebring, Florida, 2026: pair up for the start (OSDS uses it for restarts too, estimate)",
+    "local_yellow": "Sports car driver briefing, Sebring, Florida, 2026: local yellows",
+    "penalties": "Penalties are 'stop plus N seconds' (sports car driver briefing, Sebring, Florida, 2026); OSDS adds the time a stop loses (estimate)"
    }
   },
   "club": {
@@ -240,16 +240,16 @@
    "pack_drafting_tracks": [],
    "cite": {
     "distance": "(estimate) club races have no set length at these tracks: the length of the track's top race (data/racing/events.json)",
-    "start": "SCCA General Competition Rules 2026 (December update) 6.5.3 A: the SCCA standard rolling start at all SCCA races",
-    "full_course_yellow": "GCR 6.6.2: the safety car gathers the field, single file behind it; no passing it unless waved around; cars between it and the leader are waved by (6.6.2 A.3); the safety car extinguishes its lights and leaves before the restart",
-    "local_yellow": "GCR 6.1.1 B: standing yellow, slow, no passing until past the incident; waved, be prepared to stop",
-    "blue_flag": "GCR 6.1.1 C: blue with a diagonal yellow stripe, another car is following closely or trying to overtake (advice)",
-    "surface": "GCR 6.1.1 D: yellow with vertical red stripes, a slippery condition or debris",
-    "white_flag_last_lap": "GCR 6.1.1 E: waved by the starter, the last lap; standing at a post, a slow vehicle ahead",
-    "black_flag": "GCR 6.1.1 F: open black with the car's number, to the pits; G: black with an orange ball, a mechanical problem",
-    "red": "GCR 6.1.1 I: the session is stopped, come to an immediate controlled stop; 6.8: restart under full course yellow, single file in the order of the last completely scored lap",
-    "penalties": "GCR 6.5.2 C.1: a false start may be held in the pits for up to 1 minute; OSDS adds 30 s (estimate) as the stop-and-hold",
-    "checkered_short": "GCR 6.7.1 C: the checkered flag may be shown once 50 % of the time or distance is done"
+    "start": "Published 2026 amateur road racing rules (December update) 6.5.3 A: a standard rolling start at every race",
+    "full_course_yellow": "Amateur rules 6.6.2: the safety car gathers the field, single file behind it; no passing it unless waved around; cars between it and the leader are waved by (6.6.2 A.3); the safety car extinguishes its lights and leaves before the restart",
+    "local_yellow": "Amateur rules 6.1.1 B: standing yellow, slow, no passing until past the incident; waved, be prepared to stop",
+    "blue_flag": "Amateur rules 6.1.1 C: blue with a diagonal yellow stripe, another car is following closely or trying to overtake (advice)",
+    "surface": "Amateur rules 6.1.1 D: yellow with vertical red stripes, a slippery condition or debris",
+    "white_flag_last_lap": "Amateur rules 6.1.1 E: waved by the starter, the last lap; standing at a post, a slow vehicle ahead",
+    "black_flag": "Amateur rules 6.1.1 F: open black with the car's number, to the pits; G: black with an orange ball, a mechanical problem",
+    "red": "Amateur rules 6.1.1 I: the session is stopped, come to an immediate controlled stop; 6.8: restart under full course yellow, single file in the order of the last completely scored lap",
+    "penalties": "Amateur rules 6.5.2 C.1: a false start may be held in the pits for up to 1 minute; OSDS adds 30 s (estimate) as the stop-and-hold",
+    "checkered_short": "Amateur rules 6.7.1 C: the checkered flag may be shown once 50 % of the time or distance is done"
    }
   }
  }

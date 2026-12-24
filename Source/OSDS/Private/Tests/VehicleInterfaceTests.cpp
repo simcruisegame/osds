@@ -176,6 +176,19 @@ bool FOsdsVehicleInterfaceTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("reset heading"), Vehicle->GetActorRotation().Yaw, 90.0, 1.0);
 	TestEqual(TEXT("reset keeps the manual gearbox in neutral"), T.GearText, FString(TEXT("N")));
 	TestEqual(TEXT("four wheels down after reset"), T.WheelContactCount, 4);
+
+	// Put on the road rolling (a rolling start, "back on track" on the move): in gear with either clutch, not in neutral.
+	for (const int32 Auto : { 0, 1 })
+	{
+		if (AutoClutch) AutoClutch->Set(Auto, ECVF_SetByCode);
+		Vehicle->SetClutch(0.0f);
+		Vehicle->GetVehicleMovement()->ResetVehicleRolling(Vehicle->GetActorTransform(), 20.0);
+		WaitSim(0.1);
+		T = Telemetry();
+		TestTrue(FString::Printf(TEXT("placed at 20 m/s with clutch mode %d: in gear (%s)"), Auto, *T.GearText), T.Gear >= 1);
+		TestTrue(FString::Printf(TEXT("placed at 20 m/s with clutch mode %d: the engine turns with the road (%.0f rpm)"), Auto, T.EngineRpm), T.EngineRpm > 2000.0);
+		TestFalse(TEXT("placed rolling: no stall"), T.bStalled);
+	}
 	return true;
 }
 

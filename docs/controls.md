@@ -30,6 +30,8 @@ The first time you drive, a card shows you the main ones.
 
 It shifts for you. For manual, press **T** or click the right stick, then shift with **E / Q** or **RB / LB**. The game works the clutch.
 
+Want to work the clutch yourself? Menu > Your car > **Gearbox** > **Manual with clutch**. Hold **Shift** or **A**, shift, let it go. On a wheel, use the clutch pedal.
+
 If the engine stalls, the screen says so: press **I** or **D-pad left** to start it.
 
 Stuck or spun? The screen tells you after a few seconds: press **R** or **View**. In a race the game waits for a gap (up to 8 seconds), then puts you on the inside edge of the track, facing the right way.

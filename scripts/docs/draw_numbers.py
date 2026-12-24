@@ -23,7 +23,7 @@ def bar(x, y, w, h, col):
 
 
 def sheet():
-    cars = ["911 Carrera S", "MINI Cooper S", "1999 Miata"]
+    cars = ["Danke", "Biggie", "1999 Roadster"]
     tests = [("0 to 60 mph", "seconds, lower is quicker", 9.0, "%.1f s", [(3.13, 3.0), (6.74, 6.6), (7.99, 7.97)]),
              ("70 to 0 mph", "feet, lower stops shorter", 200.0, "%.0f ft", [(134.1, 136), (176.7, 172), (172.9, 173)]),
              ("Cornering", "g, higher holds harder", 1.2, "%.2f g", [(1.065, 1.06), (0.901, 0.91), (0.884, 0.89)])]
@@ -42,7 +42,7 @@ def sheet():
 
 
 def dyno():
-    cars = [("nextgenstock", "Stock car", "#D55181"), ("porsche992", "911 Carrera S", "#4E9BE6"), ("nb2001_lowered", "Turbo Miata", "#C98A1B")]
+    cars = [("nextgenstock", "Stock car", "#D55181"), ("porsche992", "Danke", "#4E9BE6"), ("nb2001_lowered", "Green Bean", "#C98A1B")]
     X, Y = lambda r: 76 + r * 600 / 10000, lambda h: 352 - h * 268 / 800
     b = '<rect x="28" y="68" width="784" height="334" rx="12" fill="%s"/>\n' % PAN
     for h in range(0, 801, 200):

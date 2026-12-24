@@ -45,7 +45,7 @@ def main():
         doc = json.load(f)
     for t in doc['tracks']:
         # A course on an oval's own banking (a roval) takes the oval's published figures there instead.
-        if t['kind'] == 'oval' or t['id'] in ('charlotteroval', 'indianapolisrc') or (want and t['id'] not in want) or not t.get('course'):
+        if t['kind'] == 'oval' or t['id'] in ('concordroad', 'indianapolisrc') or (want and t['id'] not in want) or not t.get('course'):
             continue
         path = os.path.join(SURVEY, t['id'] + '.csv')
         if not os.path.exists(path):

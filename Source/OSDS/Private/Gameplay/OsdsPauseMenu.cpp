@@ -113,7 +113,8 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 		Row(EOsdsMenuRow::PlanRoute, EKind::Action, EIcon::Route, TEXT("Plan a route"), TEXT("Put stops on the map"), TEXT("Move the cross over the map and add stops. The GPS finds the roads between them.")),
 		Row(EOsdsMenuRow::FamousRoads, EKind::Action, EIcon::Star, TEXT("Famous roads"), TEXT("Great drives with the route ready"), TEXT("Go to the start of a famous road. The route to its end starts when you arrive.")),
 		Row(EOsdsMenuRow::RaceTracks, EKind::Action, EIcon::Flag, TEXT("Race tracks"), TEXT("Ovals and road courses across the US"), TEXT("Start on the start/finish straight of a real race track, facing the way the races run.")),
-		Row(EOsdsMenuRow::Race, EKind::Value, EIcon::Flag, TEXT("Race"), TEXT("Against cars like yours, Rookie to Ace"), TEXT("At a race track: race cars the same as yours on the same physics. Left and right choose how good the drivers are; A starts the race from the back of the grid, or ends a race that is on. Away from a race track, A lets you pick one.")),
+		Row(EOsdsMenuRow::Race, EKind::Value, EIcon::Flag, TEXT("Race"), TEXT("Against cars like yours, Rookie to Ace"), TEXT("At a race track: race cars the same as yours on the same physics. Left and right choose how good the drivers are; A starts the race from the back of the grid, or ends a race that is on. Anywhere else, A lets you pick a track and takes you there.")),
+		Row(EOsdsMenuRow::RaceSeason, EKind::Action, EIcon::Flag, TEXT("Race season"), TEXT("A set of races with a points table"), TEXT("Drive the next race of a season, see the points, or pick another season. It takes you to the track.")),
 		Row(EOsdsMenuRow::SportJet, EKind::Action, EIcon::Flag, TEXT("Fly the sport jet"), TEXT("Salina Regional Airport, Kansas"), TEXT("Start on runway 17. Fly with keyboard or controller.")),
 		Row(EOsdsMenuRow::Traffic, EKind::Value, EIcon::Traffic, TEXT("Traffic"), TEXT("Other cars on the road"), TEXT("How many other cars drive near you.")),
 		Row(EOsdsMenuRow::Atlas, EKind::Action, EIcon::Map, TEXT("Road atlas"), TEXT("Jump to any place on the map"), TEXT("The full map. Pin a place and drive there now.")),
@@ -128,8 +129,8 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 	static const TArray<FRowInfo> DriveUpdate = [&]() { TArray<FRowInfo> R = Drive; R.Add(Update); return R; }();
 	static const TArray<FRowInfo> Car = {
 		Row(EOsdsMenuRow::Car, EKind::Value, EIcon::Car, TEXT("Car"), TEXT("Change the car you drive"), TEXT("Pick from the list; only the car you pick is loaded. You keep your place on the road.")),
-		Row(EOsdsMenuRow::Transmission, EKind::Value, EIcon::Gearbox, TEXT("Gearbox"), TEXT("Automatic, manual, or manual with your clutch"), TEXT("Manual: shift with {pad:ShiftUp} and {pad:ShiftDown} ({key:ShiftUp} and {key:ShiftDown}); the game works the clutch and blips the throttle on a downshift. Manual with your clutch: hold {pad:Clutch} ({key:Clutch}) to shift.")),
-		Row(EOsdsMenuRow::Stability, EKind::Value, EIcon::Car, TEXT("Stability control"), TEXT("ESC, on the cars that have it"), TEXT("Brakes one wheel and eases the engine when the car starts to slide, as the real car's system does. Off: you catch the slides yourself. A 2001 Miata and a 1965 Mustang never had it.")),
+		Row(EOsdsMenuRow::Transmission, EKind::Value, EIcon::Gearbox, TEXT("Gearbox"), TEXT("Automatic, manual, or manual with your own clutch"), TEXT("Three choices.\n\nAutomatic: the game shifts.\n\nManual: you shift with {pad:ShiftUp} and {pad:ShiftDown} ({key:ShiftUp} and {key:ShiftDown}). The game works the clutch and blips the throttle on a downshift.\n\nManual with clutch: hold the clutch, shift, let it go. The clutch is {pad:Clutch} on the controller, {key:Clutch} on the keyboard and the clutch pedal on a wheel.")),
+		Row(EOsdsMenuRow::Stability, EKind::Value, EIcon::Car, TEXT("Stability control"), TEXT("ESC, on the cars that have it"), TEXT("Brakes one wheel and eases the engine when the car starts to slide, as the real car's system does. Off: you catch the slides yourself. The old cars and the race cars never had it.")),
 		Row(EOsdsMenuRow::Tune, EKind::Action, EIcon::Wrench, TEXT("Tune car"), TEXT("Springs, dampers, brakes and steering"), TEXT("Change the setup of this car in workshop units. Stop the car first.")),
 		Row(EOsdsMenuRow::Lights, EKind::Value, EIcon::Lights, TEXT("Headlights"), TEXT("On, or on when it gets dark"), TEXT("Auto turns the headlights on at dusk.")),
 		Row(EOsdsMenuRow::Wipers, EKind::Value, EIcon::Seat, TEXT("Wipers"), TEXT("Auto, off, low or high"), TEXT("Auto follows the rain and your speed. You see them from the driver's seat.")),
@@ -520,6 +521,18 @@ namespace
 		static const TArray<FHint> Set = { { TEXT("D-pad Left Right"), TEXT("Change"), TEXT("Left Right") }, { TEXT("A"), TEXT("Next value"), TEXT("Enter") }, { TEXT("Y"), TEXT("Back to stock"), TEXT("Y") }, { TEXT("B"), TEXT("Back to the drive"), TEXT("Esc") }, { TEXT("LB RB"), TEXT("Change page"), TEXT("Q E") } };
 		return Set;
 	}
+	/** A row whose A opens a list to pick from. */
+	const TArray<FHint>& PauseListHints()
+	{
+		static const TArray<FHint> Set = { { TEXT("D-pad Left Right"), TEXT("Change"), TEXT("Left Right") }, { TEXT("A"), TEXT("See the choices"), TEXT("Enter") }, { TEXT("B"), TEXT("Back to the drive"), TEXT("Esc") }, { TEXT("LB RB"), TEXT("Change page"), TEXT("Q E") } };
+		return Set;
+	}
+	/** The Race row: left and right are the drivers' level, A races. */
+	const TArray<FHint>& PauseRaceHints()
+	{
+		static const TArray<FHint> Set = { { TEXT("D-pad Left Right"), TEXT("How good the drivers are"), TEXT("Left Right") }, { TEXT("A"), TEXT("Race"), TEXT("Enter") }, { TEXT("B"), TEXT("Back to the drive"), TEXT("Esc") }, { TEXT("LB RB"), TEXT("Change page"), TEXT("Q E") } };
+		return Set;
+	}
 	const TArray<FHint>& PauseGraphicsHints()
 	{
 		static const TArray<FHint> Set = { { TEXT("D-pad Left Right"), TEXT("Change"), TEXT("Left Right") }, { TEXT("A"), TEXT("Next value"), TEXT("Enter") }, { TEXT("Y"), TEXT("Reset to Auto"), TEXT("Y") }, { TEXT("B"), TEXT("Back to the drive"), TEXT("Esc") }, { TEXT("LB RB"), TEXT("Change page"), TEXT("Q E") } };
@@ -532,6 +545,8 @@ TArray<FHint> SOsdsPauseMenu::GetPadHints() const
 	if (bTabs) return PauseHintSet(3);
 	const FRowInfo& Info = Rows(Page)[FMath::Clamp(Selected[Page], 0, Rows(Page).Num() - 1)];
 	if (Info.Row == EOsdsMenuRow::Graphics) return PauseGraphicsHints();
+	if (Info.Row == EOsdsMenuRow::Transmission || Info.Row == EOsdsMenuRow::Car) return PauseListHints();
+	if (Info.Row == EOsdsMenuRow::Race) return PauseRaceHints();
 	if (Info.Kind == EKind::Slider) return PauseSliderHints();
 	if (Info.Kind != EKind::Action) return PauseHintSet(2);
 	return Page == 0 && State.bRoute ? PauseHintSet(1) : PauseHintSet(0);
@@ -551,6 +566,8 @@ TSharedRef<SWidget> SOsdsPauseMenu::BuildHints()
 			const EKind Kind = Info.Kind;
 			if (Kind == EKind::Slider) return 4;
 			if (Info.Row == EOsdsMenuRow::Graphics) return 5;
+			if (Info.Row == EOsdsMenuRow::Transmission || Info.Row == EOsdsMenuRow::Car) return 6;
+			if (Info.Row == EOsdsMenuRow::Race) return 7;
 			if (Kind != EKind::Action) return 2;
 			return Page == 0 && State.bRoute ? 1 : 0;
 		})
@@ -561,6 +578,8 @@ TSharedRef<SWidget> SOsdsPauseMenu::BuildHints()
 		+ SWidgetSwitcher::Slot()[Hints(PauseHintSet(3), bPad)]
 		+ SWidgetSwitcher::Slot()[Hints(PauseSliderHints(), bPad)]
 		+ SWidgetSwitcher::Slot()[Hints(PauseGraphicsHints(), bPad)]
+		+ SWidgetSwitcher::Slot()[Hints(PauseListHints(), bPad)]
+		+ SWidgetSwitcher::Slot()[Hints(PauseRaceHints(), bPad)]
 	];
 	return Box;
 }

@@ -131,6 +131,24 @@ bool FOsdsDriveHintsDeviceTest::RunTest(const FString& Parameters)
 	{
 		TestFalse(FString::Printf(TEXT("no key in '%s'"), *T), T.Contains(W, ESearchCase::CaseSensitive));
 	}
+	// The gearbox list: three different choices, and the clutch has this device's own name in the last one and on the first drive's card.
+	TestEqual(TEXT("automatic"), OsdsDriveHintText::GearboxOf(false, false), int32(OsdsDriveHintText::Automatic));
+	TestEqual(TEXT("manual"), OsdsDriveHintText::GearboxOf(true, true), int32(OsdsDriveHintText::ManualAutoClutch));
+	TestEqual(TEXT("manual with your clutch"), OsdsDriveHintText::GearboxOf(true, false), int32(OsdsDriveHintText::ManualOwnClutch));
+	for (const EOsdsDriveDevice D : { EOsdsDriveDevice::Keyboard, EOsdsDriveDevice::Pad, EOsdsDriveDevice::Wheel })
+	{
+		TSet<FString> Names, Notes;
+		for (int32 i = 0; i < OsdsDriveHintText::NumGearboxes; ++i)
+		{
+			Names.Add(OsdsDriveHintText::GearboxName(i));
+			Notes.Add(OsdsDriveHintText::GearboxNote(i, D));
+		}
+		TestTrue(TEXT("three names, three notes"), Names.Num() == 3 && Notes.Num() == 3);
+		const FString Clutch = OsdsDriveHintText::ClutchName(D);
+		TestTrue(FString::Printf(TEXT("the clutch is named: '%s'"), *Clutch), !Clutch.IsEmpty() && OsdsDriveHintText::GearboxNote(OsdsDriveHintText::ManualOwnClutch, D).Contains(Clutch)
+			&& OsdsDriveHintText::ManualHelp(D).Contains(Clutch));
+	}
+	TestTrue(TEXT("a wheel's clutch is its pedal"), OsdsDriveHintText::ClutchName(EOsdsDriveDevice::Wheel).Contains(TEXT("pedal")));
 	// A wheel has no button the game reads for these: the text says where the key is.
 	for (const FString& T : { OsdsDriveHintText::Stalled(EOsdsDriveDevice::Wheel, false), OsdsDriveHintText::Stalled(EOsdsDriveDevice::Wheel, true), OsdsDriveHintText::Stuck(EOsdsDriveDevice::Wheel, true) })
 	{

@@ -39,10 +39,10 @@
   [],
   []
  ],
- "_comment": "2018 Honda Odyssey: 3.5 L V6, front-wheel drive, nine-speed automatic (EX-L). Model: Sketchfab 'Honda Odessey' by MattDoesBlender (CC BY 4.0).",
+ "_comment": "2018 minivan: 3.5 L V6, front-wheel drive, nine-speed automatic. Model: Sketchfab 'Honda Odessey' by MattDoesBlender (CC BY 4.0).",
  "id": "odyssey18",
- "name": "Odyssey EX-L",
- "make": "Honda",
+ "name": "Family Minivan",
+ "make": "",
  "body": "minivan",
  "seats": 8,
  "mass_kg": 2036.0,
@@ -179,9 +179,9 @@
   0.2
  ],
  "sources": {
-   "stability_control": "Standard Honda VSA (every US car from model year 2012 has ESC, FMVSS 126). The reference understeer gradient, 2.3 deg/g, is this car's own from the 80 km/h step-steer bench, as a maker calibrates the yaw-rate model to the car.",
-  "calibration": "Car and Driver, 2018 Odyssey nine-speed: 180 ft from 70 mph, 0.74 g (stability control off); ten-speed: 184 ft, 0.75 g. Car and Driver timed the ten-speed Elite at 6.6 s to 60 mph and report the 126 lb lighter nine-speed EX-L 0.1 s behind it (6.7 s, the target), both 15.2 s at 95 mph in the quarter mile.",
-  "engine": "280 hp at 6000 rpm, 262 lb-ft at 4700 rpm (Honda J35Y6); curve shape estimated.",
+   "stability_control": "Standard stability control (every US car from model year 2012 has ESC, FMVSS 126). The reference understeer gradient, 2.3 deg/g, is this car's own from the 80 km/h step-steer bench, as a maker calibrates the yaw-rate model to the car.",
+  "calibration": "Car and Driver, 2018 nine-speed: 180 ft from 70 mph, 0.74 g (stability control off); ten-speed: 184 ft, 0.75 g. Car and Driver timed the ten-speed at 6.6 s to 60 mph and report the 126 lb lighter nine-speed 0.1 s behind it (6.7 s, the target), both 15.2 s at 95 mph in the quarter mile.",
+  "engine": "280 hp at 6000 rpm, 262 lb-ft at 4700 rpm (the maker); curve shape estimated.",
   "gearing": "ZF 9HP ratios; the 3.86 final drive is an estimate.",
   "mass": "About 4488 lb for the EX-L.",
   "estimates": "Weight split, centre of gravity, inertia (scaled), spring and bar rates (1.3/1.5 Hz), dampers, final drive, brakes, tyre grip (calibrated)."

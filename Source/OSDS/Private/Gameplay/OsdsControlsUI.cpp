@@ -2,6 +2,7 @@
 
 #include "Gameplay/OsdsControlsUI.h"
 
+#include "Gameplay/OsdsDriveHints.h"
 #include "Gameplay/OsdsPauseMenu.h"
 #include "Gameplay/OsdsUiPanel.h"
 
@@ -368,7 +369,7 @@ void SOsdsControlsPage::Construct(const FArguments& InArgs)
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 12.f, 0.f, 0.f)
 					[
 						SNew(STextBlock).AutoWrapText(true).Font(Font(EWeight::Regular, 21.f)).ColorAndOpacity(Mist())
-						.Text(FText::FromString(TEXT("Esc and the Menu button always open the menu, so you can always get back here. Inside the menus the keys never change. Put all back is at the end of the list.")))
+						.Text(FText::FromString(TEXT("Esc and the Menu button always open the menu, so you can always get back here. Inside the menus the keys never change. On a wheel, the paddles shift and the clutch pedal is the clutch. Put all back is at the end of the list.")))
 					]
 				]
 			]
@@ -502,11 +503,13 @@ FString SOsdsControlsPage::GetStatus() const
 	if (OsdsControls::IsFixedRow(Line)) return TEXT("The Menu button always opens the menu.");
 	if (R.Action == FName(TEXT("SteerPad"))) return FString::Printf(TEXT("Press %s to steer with the other stick. This one then looks around."), Press);
 	if (OsdsControls::IsAnalogRow(Line)) return FString::Printf(TEXT("Press %s to swap the two triggers."), Press);
+	if (R.Action == FName(TEXT("Clutch"))) return FString::Printf(TEXT("For Manual with clutch (menu: Your car, Gearbox): hold it, shift, let it go. Press %s to change it."), Press);
 	if (R.Slots.Num() > 1)
 	{
 		const TArray<FOsdsBindingSpec>& Now = OsdsControls::Table();
 		return FString::Printf(TEXT("Press %s to change %s. %s stays."), Press, *OsdsControls::KeyName(Now[R.Slots[0]].Key), *OsdsControls::KeyName(Now[R.Slots[1]].Key));
 	}
+	if (R.Action == FName(TEXT("ToggleTransmission"))) return FString::Printf(TEXT("Press %s to change it. The three gearboxes are in the menu: Your car, Gearbox."), Press);
 	return FString::Printf(TEXT("Press %s to change it."), Press);
 }
 
@@ -732,6 +735,11 @@ void SOsdsControlsCard::Construct(const FArguments& InArgs)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(24.f, 0.f, 0.f, 0.f)[Text(Line.Keys, EWeight::Black, 30.f, Amber())]
 			];
 		}
+		Column->AddSlot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
+		[
+			SNew(STextBlock).AutoWrapText(true).Font(Font(EWeight::Regular, 24.f)).ColorAndOpacity(Mist())
+			.Text(FText::FromString(OsdsDriveHintText::ManualHelp(Device == EDevice::Pad ? EOsdsDriveDevice::Pad : bWheel ? EOsdsDriveDevice::Wheel : EOsdsDriveDevice::Keyboard)))
+		];
 		return Column;
 	};
 	const TSharedRef<SWidget> KeySide = Side(EDevice::Keyboard);

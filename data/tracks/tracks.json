@@ -1,15 +1,19 @@
 {
  "version": 1,
- "note": "Race tracks of the pause menu (OsdsTracks), made by scripts/tracks/curate.py. A track is called by its city and state (name). never_shown_names and never_shown_search are only for the search box and for recognising the place in map data: never show them. Start points, bearings, centres, oval loops and road courses' course lines come from OpenStreetMap highway=raceway ways (ODbL). Published dimensions use the sources listed for each track. OSDS is not affiliated with or endorsed by any track or racing series.",
+ "note": "Race tracks of the pause menu (OsdsTracks), made by scripts/tracks/curate.py. A track is called by its city and state (name). old_names, old_words and old_starts are hashes (curate.py, name_hash) of names a track has on the map: the game uses them to put the city in the name's place and to find the track in the search box; old_ids are ids older saves may hold. Start points, bearings, centres, oval loops and road courses' course lines come from OpenStreetMap highway=raceway ways (ODbL). Published dimensions use the sources listed for each track. OSDS is not affiliated with or endorsed by any track or racing series.",
  "tracks": [
   {
    "id": "daytona",
    "name": "Daytona Beach, Florida",
    "place": "Daytona Beach, Florida",
-   "never_shown_names": [
-    "Daytona International Speedway"
+   "old_names": [
+    "0796df7a860978e9"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "4d0ca3ea0e9bd5cd",
+    "e20d5a26afd56645"
+   ],
    "kind": "oval",
    "length_mi": 2.5,
    "mapped_mi": 2.489,
@@ -25,12 +29,12 @@
    "width_m": 12.192,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://www.daytonainternationalspeedway.com/wp-content/uploads/sites/1003/2021/03/05/2020_DIS_Media_Guide.pdf",
-    "https://en.wikipedia.org/wiki/Daytona_International_Speedway"
+    "The track operator's published specification",
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 31°, tri-oval 18°, back straightaway 3°",
    "out_of_bounds_line": "yellow",
-   "out_of_bounds_source": "Yahoo Sports, What Is NASCAR's Double Yellow Line Rule? Explained",
+   "out_of_bounds_source": "A published article on the line at the bottom of the banking",
    "bank_turn_deg": 31,
    "bank_front_deg": 18,
    "bank_back_deg": 3,
@@ -460,7 +464,7 @@
    "surface": "asphalt",
    "repave_year": 2011,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ],
    "surface_note": "2011 full, 2012 partial"
   },
@@ -468,12 +472,17 @@
    "id": "talladega",
    "name": "Lincoln, Alabama",
    "place": "Lincoln, Alabama",
-   "never_shown_names": [
-    "Talladega Superspeedway",
-    "Alabama International Motor Speedway"
+   "old_names": [
+    "e5eec1dbdee704af",
+    "de5a5a8d0d25e361"
    ],
-   "never_shown_search": [
-    "Talladega"
+   "old_words": [
+    "cbcea86d795aed4a"
+   ],
+   "old_starts": [
+    "7e7353f384c29905",
+    "c292d28dd1a3197c",
+    "d9099fd1fc3f7b70"
    ],
    "kind": "oval",
    "length_mi": 2.66,
@@ -490,13 +499,13 @@
    "width_m": 14.6304,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://www.talladegasuperspeedway.com/track-facts/",
-    "https://www.arcaracing.com/2022/04/19/talladega-superspeedway-track-profile/",
-    "https://en.wikipedia.org/wiki/Talladega_Superspeedway"
+    "The track operator's published specification",
+    "A published track profile of this oval (2022)",
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 33°, tri-oval 16.5°, straights 2°",
    "out_of_bounds_line": "yellow",
-   "out_of_bounds_source": "Yahoo Sports, What Is NASCAR's Double Yellow Line Rule? Explained",
+   "out_of_bounds_source": "A published article on the line at the bottom of the banking",
    "bank_turn_deg": 33,
    "bank_front_deg": 16.5,
    "bank_back_deg": 2,
@@ -713,7 +722,7 @@
    "surface": "asphalt",
    "repave_year": 2006,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ],
    "bank_at": [
     33.566075,
@@ -724,11 +733,15 @@
    "id": "richmond",
    "name": "Richmond, Virginia",
    "place": "Richmond, Virginia",
-   "never_shown_names": [
-    "Richmond Raceway",
-    "Richmond International Raceway"
+   "old_names": [
+    "03236e8e521d647d",
+    "81173fa65a342265"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "1d69711e1de394e1",
+    "a5c0e42d5b50af69"
+   ],
    "kind": "oval",
    "length_mi": 0.75,
    "mapped_mi": 0.731,
@@ -744,7 +757,7 @@
    "width_m": 15.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Richmond_Raceway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 14°, frontstretch 8°, backstretch 2°",
    "bank_turn_deg": 14,
@@ -875,19 +888,24 @@
    "surface": "asphalt",
    "repave_year": 2004,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ]
   },
   {
    "id": "bristol",
    "name": "Bristol, Tennessee",
    "place": "Bristol, Tennessee",
-   "never_shown_names": [
-    "Bristol Motor Speedway",
-    "Bristol International Speedway",
-    "Bristol International Raceway"
+   "old_names": [
+    "3ac33e57a2f518e5",
+    "127ae3f70e070bde",
+    "d0af63c43c8c98a8"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "2573c60a351cb7f4",
+    "6bde2bb1d42a48b1",
+    "8e4b43b17f241618"
+   ],
    "kind": "oval",
    "length_mi": 0.533,
    "mapped_mi": 0.523,
@@ -903,7 +921,7 @@
    "width_m": 15.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Bristol_Motor_Speedway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 24° at the bottom to 28° at the top, straights 4° to 8° (progressive)",
    "surface": "concrete",
@@ -1018,8 +1036,8 @@
    ],
    "repave_year": 2007,
    "surface_sources": [
-    "NBC Sports 2022, the concrete facts about Nashville Superspeedway",
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published article on the concrete ovals (2022)",
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ],
    "surface_note": "concrete since 1992; 2007 full, 2012 partial",
    "bank_turn_range_deg": [
@@ -1035,10 +1053,13 @@
    "id": "martinsville",
    "name": "Ridgeway, Virginia",
    "place": "Ridgeway, Virginia",
-   "never_shown_names": [
-    "Martinsville Speedway"
+   "old_names": [
+    "0be2ba1084fb162d"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "32288fb2358fba99"
+   ],
    "kind": "oval",
    "length_mi": 0.526,
    "mapped_mi": 0.511,
@@ -1054,7 +1075,7 @@
    "width_m": 15.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Martinsville_Speedway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 12°, straights 0°",
    "bank_turn_deg": 12,
@@ -1157,8 +1178,8 @@
    "surface": "mixed",
    "repave_year": 2004,
    "surface_sources": [
-    "NBC Sports 2022, the concrete facts about Nashville Superspeedway",
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published article on the concrete ovals (2022)",
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ],
    "surface_note": "concrete turns since 1976, asphalt straights",
    "concrete": {
@@ -1169,11 +1190,18 @@
    "id": "charlotte",
    "name": "Concord, North Carolina (oval)",
    "place": "Concord, North Carolina",
-   "never_shown_names": [
-    "Charlotte Motor Speedway",
-    "Lowe's Motor Speedway"
+   "old_names": [
+    "27b58e2662c1e2f4",
+    "b5728e11b3bdf306"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "158c90c291d416dc",
+    "4b3b5640410dbcab",
+    "6e710a92b0df3656",
+    "82632344214e4835",
+    "ce3dc7ad7119a3cc"
+   ],
    "kind": "oval",
    "length_mi": 1.5,
    "mapped_mi": 1.463,
@@ -1189,7 +1217,7 @@
    "width_m": 16.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Charlotte_Motor_Speedway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 24°, straights 5°",
    "bank_turn_deg": 24,
@@ -1364,17 +1392,20 @@
    "surface": "asphalt",
    "repave_year": 2006,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ]
   },
   {
    "id": "darlington",
    "name": "Darlington, South Carolina",
    "place": "Darlington, South Carolina",
-   "never_shown_names": [
-    "Darlington Raceway"
+   "old_names": [
+    "e06b385815fa78d1"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "1739a4babd94aafd"
+   ],
    "kind": "oval",
    "length_mi": 1.366,
    "mapped_mi": 1.304,
@@ -1390,7 +1421,7 @@
    "width_m": 16.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Darlington_Raceway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 1-2 25°, turns 3-4 23° (24° used), straights 6°",
    "bank_turn_deg": 24,
@@ -1545,7 +1576,7 @@
    "surface": "asphalt",
    "repave_year": 2008,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ],
    "surface_note": "2008 full, 2021 partial"
   },
@@ -1553,14 +1584,19 @@
    "id": "indianapolis",
    "name": "Speedway, Indiana (oval)",
    "place": "Speedway, Indiana",
-   "never_shown_names": [
-    "Indianapolis Motor Speedway",
-    "Indy Motor Speedway"
+   "old_names": [
+    "cfd5fc75a4b4aeb1",
+    "2b209c294e8424e6"
    ],
-   "never_shown_search": [
-    "Indy",
-    "The Brickyard",
-    "Brickyard"
+   "old_words": [
+    "f5dcbec57abde015",
+    "dbdc3a4d29e7bd55",
+    "ffada93829a2e25e"
+   ],
+   "old_starts": [
+    "5c914090d579a9bc",
+    "c76408e62a6e8ab5",
+    "cdc73e8b59d8b82c"
    ],
    "kind": "oval",
    "length_mi": 2.5,
@@ -1577,7 +1613,7 @@
    "width_m": 16.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Indianapolis_Motor_Speedway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 9.2°, straights 0°",
    "bank_turn_deg": 9.2,
@@ -1768,19 +1804,23 @@
    "surface": "asphalt",
    "repave_year": 2004,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ]
   },
   {
    "id": "phoenix",
    "name": "Avondale, Arizona",
    "place": "Avondale, Arizona",
-   "never_shown_names": [
-    "Phoenix Raceway",
-    "Phoenix International Raceway",
-    "ISM Raceway"
+   "old_names": [
+    "eb02f1ef71633390",
+    "2ebf919ae5529f8c",
+    "5bc4b14aee4b70fc"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "6c98bb3fafb9f758",
+    "b21f93fdee8424cc"
+   ],
    "kind": "oval",
    "length_mi": 1.022,
    "mapped_mi": 1.034,
@@ -1796,7 +1836,7 @@
    "width_m": 16.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Phoenix_Raceway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 1-2 9°, turns 3-4 11° (10° used), the dogleg straight 9°, the other straight 3°; the line is where it has been since 2018, before the dogleg",
    "bank_turn_deg": 10,
@@ -1951,7 +1991,7 @@
    "surface": "asphalt",
    "repave_year": 2011,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ],
    "bank_at": [
     33.375431,
@@ -1962,10 +2002,14 @@
    "id": "lasvegas",
    "name": "Las Vegas, Nevada",
    "place": "Las Vegas, Nevada",
-   "never_shown_names": [
-    "Las Vegas Motor Speedway"
+   "old_names": [
+    "fe33a7e32b139dfa"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "10cf0724f1492491",
+    "550a17a2bd61c298"
+   ],
    "kind": "oval",
    "length_mi": 1.5,
    "mapped_mi": 1.535,
@@ -1981,7 +2025,7 @@
    "width_m": 16.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Las_Vegas_Motor_Speedway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 20°, straights 9°",
    "bank_turn_deg": 20,
@@ -2156,17 +2200,21 @@
    "surface": "asphalt",
    "repave_year": 2007,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ]
   },
   {
    "id": "texas",
    "name": "Fort Worth, Texas",
    "place": "Fort Worth, Texas",
-   "never_shown_names": [
-    "Texas Motor Speedway"
+   "old_names": [
+    "6e2de82e311fcc37"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "198a45116b70cf7f",
+    "6bf43f4878d98bba"
+   ],
    "kind": "oval",
    "length_mi": 1.5,
    "mapped_mi": 1.474,
@@ -2182,7 +2230,7 @@
    "width_m": 16.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Texas_Motor_Speedway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 1-2 20°, turns 3-4 24° (22° used), straights 5°",
    "bank_turn_deg": 22,
@@ -2345,17 +2393,20 @@
    "surface": "asphalt",
    "repave_year": 2017,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ]
   },
   {
    "id": "kansas",
    "name": "Kansas City, Kansas",
    "place": "Kansas City, Kansas",
-   "never_shown_names": [
-    "Kansas Speedway"
+   "old_names": [
+    "f4f95187faeb0e54"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "8eb865a7dc2679b6"
+   ],
    "kind": "oval",
    "length_mi": 1.5,
    "mapped_mi": 1.534,
@@ -2371,7 +2422,7 @@
    "width_m": 16.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Kansas_Speedway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 17° at the bottom to 20° at the top (progressive), frontstretch 10°, backstretch 5°",
    "bank_turn_deg": 18.5,
@@ -2570,7 +2621,7 @@
    "surface": "asphalt",
    "repave_year": 2012,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ],
    "bank_turn_range_deg": [
     17,
@@ -2581,10 +2632,14 @@
    "id": "michigan",
    "name": "Brooklyn, Michigan",
    "place": "Brooklyn, Michigan",
-   "never_shown_names": [
-    "Michigan International Speedway"
+   "old_names": [
+    "a7d528e5049aa41f"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "357fdfaedcb8ef07",
+    "35ed84b267b5f89b"
+   ],
    "kind": "oval",
    "length_mi": 2.0,
    "mapped_mi": 2.002,
@@ -2600,7 +2655,7 @@
    "width_m": 16.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Michigan_International_Speedway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 18°, frontstretch 12°, backstretch 5°",
    "bank_turn_deg": 18,
@@ -2819,18 +2874,25 @@
    "surface": "asphalt",
    "repave_year": 2012,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ]
   },
   {
-   "id": "pocono",
+   "id": "longpond",
    "name": "Long Pond, Pennsylvania",
    "place": "Long Pond, Pennsylvania",
-   "never_shown_names": [
-    "Pocono Raceway",
-    "Pocono International Raceway"
+   "old_names": [
+    "1ab971a34f626955",
+    "821dd7a3f825242d"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "5767f034328fcc79",
+    "8df5a054570cc771"
+   ],
+   "old_ids": [
+    "8df5a054570cc771"
+   ],
    "kind": "oval",
    "length_mi": 2.5,
    "mapped_mi": 2.517,
@@ -2846,7 +2908,7 @@
    "width_m": 16.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Pocono_Raceway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turn 1 14°, turn 2 8°, turn 3 6° (9° used for all three)",
    "bank_turn_deg": 9,
@@ -3021,19 +3083,26 @@
    "surface": "asphalt",
    "repave_year": 2012,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ]
   },
   {
    "id": "dover",
    "name": "Dover, Delaware",
    "place": "Dover, Delaware",
-   "never_shown_names": [
-    "Dover Motor Speedway",
-    "Dover International Speedway",
-    "Dover Downs International Speedway"
+   "old_names": [
+    "cb95e1f99ab0c75a",
+    "5d11d88f22d93c0d",
+    "2844980f0a934842"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "67a0e68ee415ed00",
+    "7d7c072492b91a84",
+    "8e8c4bab0d54b371",
+    "c6b9d5116ce6e2f8",
+    "cf5d4857f104d879"
+   ],
    "kind": "oval",
    "length_mi": 1.0,
    "mapped_mi": 1.028,
@@ -3049,7 +3118,7 @@
    "width_m": 16.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Dover_Motor_Speedway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 24°, straights 9°",
    "surface": "concrete",
@@ -3216,8 +3285,8 @@
    ],
    "repave_year": 1995,
    "surface_sources": [
-    "NBC Sports 2022, the concrete facts about Nashville Superspeedway",
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published article on the concrete ovals (2022)",
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ],
    "surface_note": "concrete since 1995"
   },
@@ -3225,10 +3294,13 @@
    "id": "nashville",
    "name": "Lebanon, Tennessee",
    "place": "Lebanon, Tennessee",
-   "never_shown_names": [
-    "Nashville Superspeedway"
+   "old_names": [
+    "ce855b8d459c78d4"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "374f4282033a8645"
+   ],
    "kind": "oval",
    "length_mi": 1.33,
    "mapped_mi": 1.309,
@@ -3244,7 +3316,7 @@
    "width_m": 16.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Nashville_Superspeedway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 14°, frontstretch 9°, backstretch 6°",
    "surface": "concrete",
@@ -3415,7 +3487,7 @@
    ],
    "repave_year": 2001,
    "surface_sources": [
-    "NBC Sports 2022, the concrete facts about Nashville Superspeedway"
+    "A published article on the concrete ovals (2022)"
    ],
    "surface_note": "concrete from new, 2001; never repaved"
   },
@@ -3423,12 +3495,18 @@
    "id": "atlanta",
    "name": "Hampton, Georgia",
    "place": "Hampton, Georgia",
-   "never_shown_names": [
-    "Atlanta Motor Speedway",
-    "EchoPark Speedway",
-    "Atlanta International Raceway"
+   "old_names": [
+    "d6fa876713a23e29",
+    "b15a16e0c7adac76",
+    "65c01cf6c2899df4"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "2c2b6cb1ee48a470",
+    "70e3d0bd070ca26c",
+    "cdeca99f7a97178d",
+    "e8a430b3cf3e3214"
+   ],
    "kind": "oval",
    "length_mi": 1.54,
    "mapped_mi": 1.496,
@@ -3444,11 +3522,11 @@
    "width_m": 16.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Atlanta_Motor_Speedway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 28°, straights 5° (since the 2022 rebuild)",
    "out_of_bounds_line": "white",
-   "out_of_bounds_source": "Yahoo Sports, What Is NASCAR's Double Yellow Line Rule? Explained",
+   "out_of_bounds_source": "A published article on the line at the bottom of the banking",
    "bank_turn_deg": 28,
    "bank_front_deg": 5,
    "bank_back_deg": 5,
@@ -3629,7 +3707,7 @@
    "surface": "asphalt",
    "repave_year": 2022,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ],
    "surface_note": "repaved and reprofiled"
   },
@@ -3637,10 +3715,14 @@
    "id": "homestead",
    "name": "Homestead, Florida",
    "place": "Homestead, Florida",
-   "never_shown_names": [
-    "Homestead-Miami Speedway"
+   "old_names": [
+    "2245f8a31cad6148"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "42e2b872afc7dbb2",
+    "792910b3b10f5221"
+   ],
    "kind": "oval",
    "length_mi": 1.5,
    "mapped_mi": 1.5,
@@ -3656,7 +3738,7 @@
    "width_m": 16.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Homestead%E2%80%93Miami_Speedway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 18° at the bottom to 20° at the top (progressive), straights 4°",
    "bank_turn_deg": 19,
@@ -3823,7 +3905,7 @@
    "surface": "asphalt",
    "repave_year": 2003,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ],
    "bank_turn_range_deg": [
     18,
@@ -3831,13 +3913,19 @@
    ]
   },
   {
-   "id": "chicagoland",
+   "id": "joliet",
    "name": "Joliet, Illinois",
    "place": "Joliet, Illinois",
-   "never_shown_names": [
-    "Chicagoland Speedway"
+   "old_names": [
+    "b8212a01bee8a908"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "8b37cc61626086f2"
+   ],
+   "old_ids": [
+    "8b37cc61626086f2"
+   ],
    "kind": "oval",
    "length_mi": 1.52,
    "mapped_mi": 1.529,
@@ -3853,7 +3941,7 @@
    "width_m": 16.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Chicagoland_Speedway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 18°, frontstretch 11°, backstretch 5°",
    "bank_turn_deg": 18,
@@ -3976,7 +4064,7 @@
    "surface": "asphalt",
    "repave_year": null,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ],
    "surface_note": "repave year not in the source"
   },
@@ -3984,10 +4072,13 @@
    "id": "iowa",
    "name": "Newton, Iowa",
    "place": "Newton, Iowa",
-   "never_shown_names": [
-    "Iowa Speedway"
+   "old_names": [
+    "993360229a7308bd"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "fcbbe7c57e20e009"
+   ],
    "kind": "oval",
    "length_mi": 0.875,
    "mapped_mi": 0.886,
@@ -4003,7 +4094,7 @@
    "width_m": 15.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Iowa_Speedway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 12° at the bottom to 14° at the top (progressive), frontstretch 10°, backstretch 4°",
    "bank_turn_deg": 13,
@@ -4154,7 +4245,7 @@
    "surface": "asphalt",
    "repave_year": 2006,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ],
    "surface_note": "never repaved: the original 2006 surface",
    "bank_turn_range_deg": [
@@ -4167,16 +4258,27 @@
    ]
   },
   {
-   "id": "gateway",
+   "id": "madison",
    "name": "Madison, Illinois",
    "place": "Madison, Illinois",
-   "never_shown_names": [
-    "Gateway Motorsports Park",
-    "World Wide Technology Raceway",
-    "WWT Raceway",
-    "Gateway International Raceway"
+   "old_names": [
+    "6d8b2799440164f5",
+    "5009d4b6bdcd05a4",
+    "278c3150ec974229",
+    "a826e1c0eaebcf55"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "392bbe1e8f0d35c0",
+    "3db37340a79fbd36",
+    "4f59ff5e730c8af3",
+    "714c44ab9ca1071b",
+    "9334b30dc9856d71",
+    "9d2717bfe2cfa019"
+   ],
+   "old_ids": [
+    "9d2717bfe2cfa019"
+   ],
    "kind": "oval",
    "length_mi": 1.25,
    "mapped_mi": 1.264,
@@ -4192,7 +4294,7 @@
    "width_m": 16.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/Gateway_Motorsports_Park"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 1-2 11°, turns 3-4 9° (10° used); straights not published (3° assumed)",
    "bank_turn_deg": 10,
@@ -4335,20 +4437,25 @@
    "surface": "asphalt",
    "repave_year": 2017,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ]
   },
   {
    "id": "newhampshire",
    "name": "Loudon, New Hampshire",
    "place": "Loudon, New Hampshire",
-   "never_shown_names": [
-    "New Hampshire Motor Speedway",
-    "New Hampshire International Speedway"
+   "old_names": [
+    "86a54f6dc62937cd",
+    "8d766d2c06e73d06"
    ],
-   "never_shown_search": [
-    "Loudon",
-    "NHMS"
+   "old_words": [
+    "4af1933379aa8158",
+    "10c128bab8e45de3"
+   ],
+   "old_starts": [
+    "7d33f253afb75bd0",
+    "ac5a7a3ea8d6e4dc",
+    "e9ac180fa5c018b9"
    ],
    "kind": "oval",
    "length_mi": 1.058,
@@ -4365,7 +4472,7 @@
    "width_m": 16.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
-    "https://en.wikipedia.org/wiki/New_Hampshire_Motor_Speedway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Turns 2° at the bottom to 7° at the top (progressive), straights 1°",
    "bank_turn_deg": 4.5,
@@ -4516,7 +4623,7 @@
    "surface": "asphalt",
    "repave_year": 2005,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ],
    "bank_turn_range_deg": [
     2,
@@ -4527,12 +4634,16 @@
    "id": "watkinsglen",
    "name": "Watkins Glen, New York",
    "place": "Watkins Glen, New York",
-   "never_shown_names": [
-    "Watkins Glen International",
-    "Watkins Glen International Raceway"
+   "old_names": [
+    "c721c4c206bc3d2c",
+    "1d56ef6cd5475f70"
    ],
-   "never_shown_search": [
-    "The Glen"
+   "old_words": [
+    "6bdb4a7a24516100"
+   ],
+   "old_starts": [
+    "a984c2e90a0594c0",
+    "d371c92faaacd6bc"
    ],
    "kind": "road",
    "length_mi": 3.45,
@@ -4549,9 +4660,9 @@
    "width_m": 13.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05",
-    "https://en.wikipedia.org/wiki/Watkins_Glen_International"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
-   "note": "Full course with the Boot",
+   "note": "Full course with the long lower loop",
    "course": [
     [
      42.331281,
@@ -4917,7 +5028,7 @@
    "surface": "asphalt",
    "repave_year": 2016,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ],
    "cross_profile": {
     "spacing_m": 10.0,
@@ -5477,13 +5588,18 @@
    "id": "sonoma",
    "name": "Sonoma, California",
    "place": "Sonoma, California",
-   "never_shown_names": [
-    "Sonoma Raceway",
-    "Sears Point Raceway",
-    "Infineon Raceway"
+   "old_names": [
+    "232e6cface118116",
+    "49599a6e07b87ac1",
+    "53969a71ea56801f"
    ],
-   "never_shown_search": [
-    "Sears Point"
+   "old_words": [
+    "eef00248422475cd"
+   ],
+   "old_starts": [
+    "204a29e1e71afbc6",
+    "7f7a483030850c6b",
+    "a61a4455cf693e9f"
    ],
    "kind": "road",
    "length_mi": 2.52,
@@ -5501,9 +5617,9 @@
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05",
     "OpenStreetMap course route (ODbL), fetched 2026-12-20",
-    "https://en.wikipedia.org/wiki/Sonoma_Raceway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
-   "note": "Full course with the Carousel (the 1.99 mi short course leaves it out)",
+   "note": "Full course with the long downhill turn (the 1.99 mi short course leaves it out)",
    "course": [
     [
      38.160248,
@@ -5893,7 +6009,7 @@
    "surface": "asphalt",
    "repave_year": 2024,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ],
    "cross_profile": {
     "spacing_m": 10.0,
@@ -6317,14 +6433,22 @@
    }
   },
   {
-   "id": "cota",
+   "id": "austin",
    "name": "Austin, Texas",
    "place": "Austin, Texas",
-   "never_shown_names": [
-    "Circuit of the Americas"
+   "old_names": [
+    "0c9f5883d5441fef"
    ],
-   "never_shown_search": [
-    "COTA"
+   "old_words": [
+    "0bebf391197a4958"
+   ],
+   "old_starts": [
+    "e734396b5871a5bd",
+    "f1e717d233a3e262",
+    "fb072aa4cde82414"
+   ],
+   "old_ids": [
+    "0bebf391197a4958"
    ],
    "kind": "road",
    "length_mi": 3.426,
@@ -6341,9 +6465,9 @@
    "width_m": 13.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05",
-    "https://en.wikipedia.org/wiki/Circuit_of_the_Americas"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
-   "note": "Grand Prix circuit, counter-clockwise",
+   "note": "Full course, counter-clockwise",
    "course": [
     [
      30.135476,
@@ -6757,7 +6881,7 @@
    "surface": "asphalt",
    "repave_year": 2022,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ],
    "surface_note": "2022, partial 2024",
    "cross_profile": {
@@ -7319,13 +7443,19 @@
    }
   },
   {
-   "id": "roadamerica",
+   "id": "elkhartlake",
    "name": "Elkhart Lake, Wisconsin",
    "place": "Elkhart Lake, Wisconsin",
-   "never_shown_names": [
-    "Road America"
+   "old_names": [
+    "99ced3512707266f"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "a385191ff0edbb1b"
+   ],
+   "old_ids": [
+    "b83265aaed465245"
+   ],
    "kind": "road",
    "length_mi": 4.048,
    "mapped_mi": 4.018,
@@ -7341,7 +7471,7 @@
    "width_m": 13.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05",
-    "https://en.wikipedia.org/wiki/Road_America"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "",
    "course": [
@@ -7725,7 +7855,7 @@
    "surface": "asphalt",
    "repave_year": 2022,
    "surface_sources": [
-    "IMSA 2022-11-17, paving the future (https://www.imsa.com/news/2022/11/17/paving-the-future-with-an-eye-on-the-past/)"
+    "A published article on the repaving (November 2022)"
    ],
    "surface_note": "first since 1995",
    "cross_profile": {
@@ -8387,16 +8517,25 @@
    }
   },
   {
-   "id": "charlotteroval",
+   "id": "concordroad",
    "name": "Concord, North Carolina (road course)",
    "place": "Concord, North Carolina",
-   "never_shown_names": [
-    "Charlotte Motor Speedway Roval",
-    "Charlotte Roval",
-    "Charlotte Motor Speedway road course"
+   "old_names": [
+    "ffba87cf9ed5cf16",
+    "dec27f190af0fdf1",
+    "bda88ad4b0e43ec3"
    ],
-   "never_shown_search": [
-    "Roval"
+   "old_words": [
+    "145e79468e00b6c5"
+   ],
+   "old_starts": [
+    "27b58e2662c1e2f4",
+    "4b3b5640410dbcab",
+    "6e710a92b0df3656",
+    "b54e45b2cba43f1a"
+   ],
+   "old_ids": [
+    "22a365a6c4c6ca33"
    ],
    "kind": "road",
    "length_mi": 2.32,
@@ -8414,7 +8553,7 @@
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
     "OpenStreetMap course route (ODbL), fetched 2026-12-20",
-    "https://en.wikipedia.org/wiki/Charlotte_Motor_Speedway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "The 2024 layout. Oval turns 24°, oval straights 5°, infield flat; starts on the oval frontstretch",
    "bank_turn_deg": 24,
@@ -8963,7 +9102,7 @@
    "surface": "asphalt",
    "repave_year": 2006,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ],
    "surface_note": "the oval's 2006 repave; the infield (estimate)"
   },
@@ -8971,12 +9110,21 @@
    "id": "indianapolisrc",
    "name": "Speedway, Indiana (road course)",
    "place": "Speedway, Indiana",
-   "never_shown_names": [
-    "Indianapolis Motor Speedway road course",
-    "Indianapolis road course",
-    "Indianapolis Motor Speedway grand prix course"
+   "old_names": [
+    "dba51edf0e5e2466",
+    "0cfa18ee535445bb",
+    "7dfd15f5f9301dbb"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "5f5841423e6417d2",
+    "7e1793b216c31fd2",
+    "7f3559622f0b2cdb",
+    "c76408e62a6e8ab5",
+    "cdc73e8b59d8b82c",
+    "cfd5fc75a4b4aeb1",
+    "d1d975cce4c5a361"
+   ],
    "kind": "road",
    "length_mi": 2.439,
    "mapped_mi": 2.418,
@@ -8993,7 +9141,7 @@
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
     "OpenStreetMap course route (ODbL), fetched 2026-12-20",
-    "https://en.wikipedia.org/wiki/Indianapolis_Motor_Speedway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "The main straight and turn 1 of the oval, then the infield; oval turns 9.2°, infield flat",
    "bank_turn_deg": 9.2,
@@ -9486,24 +9634,33 @@
    "surface": "asphalt",
    "repave_year": 2004,
    "surface_sources": [
-    "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+    "A published list of the repave year of every oval stock cars race on (2026)"
    ],
    "surface_note": "the oval's 2004 repave; the infield not known"
   },
   {
-   "id": "lagunaseca",
+   "id": "monterey",
    "name": "Monterey, California",
    "place": "Monterey, California",
-   "never_shown_names": [
-    "Laguna Seca Raceway",
-    "WeatherTech Raceway Laguna Seca",
-    "Mazda Raceway Laguna Seca",
-    "WeatherTech Raceway",
-    "Mazda Raceway"
+   "old_names": [
+    "64917b54d5075f0d",
+    "cda84ba1648d37dd",
+    "37f097cd6ca1e3de",
+    "8a0f4b6988c38d13",
+    "141d47d8944cd5e0"
    ],
-   "never_shown_search": [
-    "Laguna Seca",
-    "Laguna"
+   "old_words": [
+    "5b522c23ce609b59",
+    "3da4a5e05b40adf7"
+   ],
+   "old_starts": [
+    "4c38a2a4bb16dd3c",
+    "82fb9fadf6e93a6b",
+    "b44ebafff1c34cfe",
+    "f57c835a742d6b03"
+   ],
+   "old_ids": [
+    "18e60fe4c7feed5b"
    ],
    "kind": "road",
    "length_mi": 2.238,
@@ -9520,9 +9677,9 @@
    "width_m": 13.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05",
-    "https://en.wikipedia.org/wiki/Laguna_Seca"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
-   "note": "Counter-clockwise, the Corkscrew",
+   "note": "Counter-clockwise, with the steep downhill chicane",
    "course": [
     [
      36.582709,
@@ -9812,7 +9969,7 @@
    "surface": "asphalt",
    "repave_year": 2023,
    "surface_sources": [
-    "Racer 2023-06-14, Laguna Seca completes repaving project"
+    "A published article on the repaving (June 2023)"
    ],
    "surface_note": "first full since 2006",
    "cross_profile": {
@@ -10184,15 +10341,23 @@
    }
   },
   {
-   "id": "roadatlanta",
+   "id": "braselton",
    "name": "Braselton, Georgia",
    "place": "Braselton, Georgia",
-   "never_shown_names": [
-    "Road Atlanta",
-    "Michelin Raceway Road Atlanta",
-    "Michelin Raceway"
+   "old_names": [
+    "0c88e24bbda99548",
+    "655651e1e1de2b4b",
+    "026aca7a97fc68f2"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "52552612d476abd2",
+    "a385191ff0edbb1b",
+    "de1a103dc6cb7f24"
+   ],
+   "old_ids": [
+    "e8e56a1e642f895a"
+   ],
    "kind": "road",
    "length_mi": 2.54,
    "mapped_mi": 2.566,
@@ -10208,7 +10373,7 @@
    "width_m": 13.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05",
-    "https://en.wikipedia.org/wiki/Road_Atlanta"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "",
    "course": [
@@ -10504,7 +10669,7 @@
    "surface": "asphalt",
    "repave_year": null,
    "surface_sources": [
-    "IMSA 2024-05-06, when old becomes new"
+    "A published article on the resurfacing (May 2024)"
    ],
    "surface_note": "within the last decade; year not known",
    "cross_profile": {
@@ -10934,10 +11099,14 @@
    "id": "sebring",
    "name": "Sebring, Florida",
    "place": "Sebring, Florida",
-   "never_shown_names": [
-    "Sebring International Raceway"
+   "old_names": [
+    "6291e61b0caafe87"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "2a1d19244b3aa557",
+    "32823c2fc363d50b"
+   ],
    "kind": "road",
    "length_mi": 3.741,
    "mapped_mi": 3.637,
@@ -10953,7 +11122,7 @@
    "width_m": 13.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05",
-    "https://en.wikipedia.org/wiki/Sebring_International_Raceway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Old airfield concrete in places",
    "course": [
@@ -11341,7 +11510,7 @@
    "surface": "mixed",
    "repave_year": null,
    "surface_sources": [
-    "Wikiwand, Sebring International Raceway",
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)",
     "OpenStreetMap highway=raceway surface=concrete (ODbL)"
    ],
    "surface_note": "asphalt and 1940s concrete runway slabs; the concrete where OpenStreetMap tags it",
@@ -12856,14 +13025,21 @@
    }
   },
   {
-   "id": "limerock",
+   "id": "lakeville",
    "name": "Lakeville, Connecticut",
    "place": "Lakeville, Connecticut",
-   "never_shown_names": [
-    "Lime Rock Park",
-    "Lime Rock Raceway"
+   "old_names": [
+    "83590c4a63be4fdb",
+    "f31183c5851fe4c9"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "bf5595ad6957925c",
+    "f9735b272e23d0a5"
+   ],
+   "old_ids": [
+    "d5d146423645080d"
+   ],
    "kind": "road",
    "length_mi": 1.53,
    "mapped_mi": 1.495,
@@ -12879,7 +13055,7 @@
    "width_m": 13.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05",
-    "https://en.wikipedia.org/wiki/Lime_Rock_Park"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "",
    "course": [
@@ -13362,14 +13538,21 @@
    }
   },
   {
-   "id": "vir",
+   "id": "alton",
    "name": "Alton, Virginia",
    "place": "Alton, Virginia",
-   "never_shown_names": [
-    "Virginia International Raceway"
+   "old_names": [
+    "02f204b7e5df97c6"
    ],
-   "never_shown_search": [
-    "VIR"
+   "old_words": [
+    "68e908194eba7a56"
+   ],
+   "old_starts": [
+    "5c6ec2d0ff152b4e",
+    "6807c3723e112496"
+   ],
+   "old_ids": [
+    "68e908194eba7a56"
    ],
    "kind": "road",
    "length_mi": 3.27,
@@ -13386,7 +13569,7 @@
    "width_m": 13.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05",
-    "https://en.wikipedia.org/wiki/Virginia_International_Raceway"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Full course",
    "course": [
@@ -13842,7 +14025,7 @@
    "surface": "asphalt",
    "repave_year": 2014,
    "surface_sources": [
-    "Racer 2014-08-15, VIR repaving"
+    "A published article on the repaving (August 2014)"
    ],
    "surface_note": "first since 1999",
    "cross_profile": {
@@ -14383,13 +14566,21 @@
    }
   },
   {
-   "id": "midohio",
+   "id": "lexington",
    "name": "Lexington, Ohio",
    "place": "Lexington, Ohio",
-   "never_shown_names": [
-    "Mid-Ohio Sports Car Course"
+   "old_names": [
+    "118d1781dba84e86"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "19ab51bca4904014",
+    "2956bb98e7209b27",
+    "f8c0d8617c0c7b81"
+   ],
+   "old_ids": [
+    "398ec7b415cc0b9a"
+   ],
    "kind": "road",
    "length_mi": 2.258,
    "mapped_mi": 2.237,
@@ -14405,7 +14596,7 @@
    "width_m": 13.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05",
-    "https://en.wikipedia.org/wiki/Mid-Ohio_Sports_Car_Course"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "",
    "course": [
@@ -15081,13 +15272,20 @@
    }
   },
   {
-   "id": "barber",
+   "id": "birmingham",
    "name": "Birmingham, Alabama",
    "place": "Birmingham, Alabama",
-   "never_shown_names": [
-    "Barber Motorsports Park"
+   "old_names": [
+    "025e0eae3fbbb3db"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "17b29f9b206ee71f",
+    "ac50b8fe3c9c1ca5"
+   ],
+   "old_ids": [
+    "17b29f9b206ee71f"
+   ],
    "kind": "road",
    "length_mi": 2.38,
    "mapped_mi": 2.303,
@@ -15103,7 +15301,7 @@
    "width_m": 13.0,
    "sources": [
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05",
-    "https://en.wikipedia.org/wiki/Barber_Motorsports_Park"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "",
    "course": [
@@ -15816,12 +16014,22 @@
    "id": "longbeach",
    "name": "Long Beach, California",
    "place": "Long Beach, California",
-   "never_shown_names": [
-    "Long Beach street circuit",
-    "Long Beach Grand Prix",
-    "Grand Prix of Long Beach"
+   "old_names": [
+    "d74f184a85bff4a0",
+    "c4843578af8ca7a1",
+    "ff49e9d1bdbd9862"
    ],
-   "never_shown_search": [],
+   "old_words": [],
+   "old_starts": [
+    "32bc802977d505fd",
+    "377bccf4f44f3cc1",
+    "892e9565367e7bac",
+    "9515b94139fbb77d",
+    "b50f8fc532287d83",
+    "cde8c9ad70d16733",
+    "f7bc532954452854",
+    "ff4a270b61f9529a"
+   ],
    "kind": "street",
    "length_mi": 1.968,
    "start": [
@@ -15837,7 +16045,7 @@
    "street": "Shoreline Drive",
    "sources": [
     "OpenStreetMap streets (ODbL)",
-    "https://en.wikipedia.org/wiki/Grand_Prix_of_Long_Beach"
+    "The published layout and dimensions of this track (encyclopedia page, read 2026-11)"
    ],
    "note": "Public streets as they are on a normal day: no barriers",
    "surface": "asphalt",

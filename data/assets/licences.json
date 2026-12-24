@@ -29,6 +29,8 @@
    "credit_file": "licenses/OSDS code.txt", "credit_mentions": [], "rules": "Authored in this project; the engine-order data under data/sound/reference is measured from the recordings in licenses/Engine sound recordings.txt; the voices under data/sound/voices are engine and exhaust values (data and estimates, no audio). The cars under data/art/cars are our own models, without maker or badge. data/art/props/mailbox.glb is built from numbers by scripts/props/mailbox.py (Blender); the loading-game cars in data/art/ui are drawn by data/art/ui/make_rally_car.py."},
   {"id": "overpass", "name": "Overpass font", "licence": "OFL-1.1", "url": "https://github.com/RedHatOfficial/Overpass",
    "paths": ["data/fonts/overpass/"], "tracked": true, "credit_file": "licenses/Overpass font (OFL-1.1).txt", "credit_mentions": [], "rules": ""},
+  {"id": "osds-marks", "name": "OSDS Marks font (made from Overpass)", "licence": "OFL-1.1", "url": "https://github.com/RedHatOfficial/Overpass",
+   "paths": ["data/fonts/osds-marks/"], "tracked": true, "credit_file": "data/fonts/osds-marks/OFL.txt", "credit_mentions": [], "rules": "One letter Overpass lacks, the Hawaiian okina, made from its left quote by scripts/make-marks-font.py."},
   {"id": "koppen", "name": "Koppen-Geiger climate classes", "licence": "CC-BY-4.0", "url": "https://doi.org/10.6084/m9.figshare.21789074",
    "paths": ["data/climate/"], "tracked": true, "credit_file": "licenses/Koppen-Geiger (CC BY 4.0).txt", "credit_mentions": ["Geiger"], "rules": ""},
   {"id": "painted-rooms", "name": "Rooms painted with Stable Diffusion XL base 1.0 (Stability AI)", "licence": "CreativeML Open RAIL++-M (model; no rights claimed in its output)", "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0",

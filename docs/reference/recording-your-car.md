@@ -2,7 +2,7 @@
 
 All the details. The short page with pictures: [recording-your-car.md](../recording-your-car.md).
 
-This guide shows how to record your own car on a phone so that OSDS plays its real sound. It was written for a 2001 Miata, but it works for any car with a tachometer.
+This guide shows how to record your own car on a phone so that OSDS plays its real sound. It was written for a 2001 Roadster, but it works for any car with a tachometer.
 
 The game plays a recorded engine the way racing games do. It uses short loops, each recorded at one steady engine speed, with the throttle open and with it closed, inside the car and outside it. When you drive, the game blends the two loops nearest to the engine's speed. Each recording needs only a small pitch change, so it keeps its real character. To build the loops, you hold the engine at a steady speed for a few seconds at each step.
 
@@ -54,7 +54,7 @@ Under load the engine sounds deeper and rougher. This is the "on" sound.
 
 You need a straight, empty road where you can drive legally and safely. A helper should hold the phone and the notebook. **The driver only drives.**
 
-1. Pick a gear where the engine can hold each speed at a legal road speed. In a Miata NB, use 3rd gear for 1500 to 3500 rpm and 2nd gear for higher speeds, only where it is safe and legal.
+1. Pick a gear where the engine can hold each speed at a legal road speed. In a roadster, use 3rd gear for 1500 to 3500 rpm and 2nd gear for higher speeds, only where it is safe and legal.
 2. Press the throttle firmly, about half to three quarters, so the car pulls. Use the brakes lightly with your left foot, or drive up a slight hill, to keep the speed steady. If you cannot hold the speed steady safely, use a **slow, steady pull instead**: full throttle from 1500 to 6500 rpm in 3rd gear, taking 8 to 10 seconds. The script can cut loops from a pull (see Sweep below).
 3. Hold each speed for 4 seconds while the helper records.
 
@@ -70,7 +70,7 @@ Name each file `<where>_<load>_<rpm>` with the phone's own file ending:
 
 - `<where>` is `cabin` or `exterior`.
 - `<load>` is `on` (the engine pulling the car) or `off` (neutral or throttle closed).
-- `<rpm>` is the target speed, for example `3000`. Use `850` for idle in a Miata.
+- `<rpm>` is the target speed, for example `3000`. Use `850` for idle in a roadster.
 
 Examples: `cabin_on_3000.wav`, `exterior_off_850.wav`, `cabin_off_4500.m4a`.
 

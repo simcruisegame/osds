@@ -13,6 +13,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "World/OsdsTileData.h"
+#include "World/OsdsTracks.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsSeason, Log, All);
 
@@ -308,6 +309,7 @@ bool FOsdsSeasonBook::FromJson(const FString& Json)
 			FOsdsSeasonResult R;
 			const TArray<TSharedPtr<FJsonValue>>* Order = nullptr;
 			if (!Race->TryGetStringField(TEXT("track"), R.TrackId) || !Race->TryGetArrayField(TEXT("order"), Order)) break;
+			R.TrackId = OsdsTracks::IdNow(R.TrackId);
 			Race->TryGetNumberField(TEXT("laps"), R.Laps);
 			for (const TSharedPtr<FJsonValue>& Name : *Order)
 			{

@@ -39,7 +39,7 @@ namespace OsdsHudRules
 	OSDS_API EOsdsHudLevel Next(EOsdsHudLevel Level);
 	OSDS_API const TCHAR* Name(EOsdsHudLevel Level);
 	/** Gear readout: R, N, 1..n; automatic shows D before the gear. */
-	OSDS_API FString GearText(int32 Gear, bool bManual);
+	OSDS_API FString GearText(int32 Gear, bool bManual, bool bOneSpeed = false); // bOneSpeed: an electric car, "D" with no number
 	/** Alpha of the Glance panel after DeltaTimeS: 1 while awake, fading to GlanceFaded. */
 	OSDS_API float GlanceAlpha(float Current, bool bAwake, float DeltaTimeS);
 }
@@ -143,6 +143,8 @@ private:
 	float MessageTime = 0.f;
 	/** How long the message now shown by ShowMessage has been up (s). */
 	float MessageShownS = 0.f;
+	/** An electric car: one gear forward. */
+	bool bOneSpeed = false;
 	/** Message is the race queue's. */
 	bool bRaceMessage = false;
 	FOsdsRaceMessages RaceMessages;

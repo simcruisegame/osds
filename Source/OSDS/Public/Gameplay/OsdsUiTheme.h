@@ -45,6 +45,9 @@ namespace OsdsTheme
 	OSDS_API FSlateFontInfo Font(EWeight Weight, float Px);
 	/** data/fonts/overpass/Overpass-<Weight>.ttf */
 	OSDS_API FString FontPath(EWeight Weight);
+	/** data/fonts/osds-marks/OSDSMarks-<Weight>.ttf: the one letter Overpass lacks, the Hawaiian okina. */
+	OSDS_API FString MarksFontPath(EWeight Weight);
+	inline constexpr int32 OkinaLetter = 0x02BB;
 	OSDS_API bool HasOverpass();
 
 	/** A rounded box brush that lives as long as the game (kept by its values). */

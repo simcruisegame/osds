@@ -58,7 +58,7 @@ bool FOsdsStartScreenWhenTest::RunTest(const FString&)
 		{ TEXT("check"), TEXT("\"C:/w/OSDS.uproject\" \"-ExecCmds=Automation RunTests OSDS;Quit\" -unattended -nopause -nullrhi -nosound -nosplash \"-testexit=Automation Test Queue Empty\"") },
 		{ TEXT("cockpit-review"), TEXT("\"C:/w/OSDS.uproject\" -game -OsdsWorld -OsdsBundledStart -OsdsNoLive -OsdsNoNeural -OsdsGraphics=ultra -OsdsCockpitTest -unattended -log -RenderOffScreen") },
 		{ TEXT("drive-robot"), TEXT("\"C:/w/OSDS.uproject\" -game -OsdsWorld -OsdsBundledStart -OsdsCar=nb2001 -OsdsDriveTest -OsdsDriveTestPad -windowed") },
-		{ TEXT("framecheck"), TEXT("\"C:/w/OSDS.uproject\" -game -OsdsWorld -OsdsPreflight -OsdsPreflightNoFrames -windowed -nosplash -unattended -OsdsTrack=lagunaseca") },
+		{ TEXT("framecheck"), TEXT("\"C:/w/OSDS.uproject\" -game -OsdsWorld -OsdsPreflight -OsdsPreflightNoFrames -windowed -nosplash -unattended -OsdsTrack=monterey") },
 		{ TEXT("framecheck -Exe"), TEXT("-OsdsWorld -OsdsNoLive -OsdsPreflight -windowed -nosplash -unattended -OsdsWorld") },
 		{ TEXT("hud-shots"), TEXT("\"C:/w/OSDS.uproject\" -game -OsdsWorld -OsdsBundledStart -OsdsHudShots=C:/out -unattended") },
 		{ TEXT("map-shots"), TEXT("\"C:/w/OSDS.uproject\" -game -OsdsWorld -OsdsStart=25.7,-80.1 \"-OsdsStartRoad=Ocean Drive\" -OsdsMapShots=C:/out") },

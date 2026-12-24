@@ -1,5 +1,5 @@
 {
- "_comment": "1999 Mazda MX-5 Miata Sport (NB), US five-speed. These values are the defaults in CarSpec.gd; loading this file must reproduce checks/Track.gd exactly.",
+ "_comment": "1999 roadster, sport trim, US five-speed. These values are the defaults in CarSpec.gd; loading this file must reproduce checks/Track.gd exactly.",
  "id": "nb1999",
  "name": "1999 Roadster Sport",
  "make": "",
@@ -252,16 +252,16 @@
  "target_70_0_ft": 173.0,
  "target_skidpad_g": 0.89,
  "sources": {
-   "tyre_pressure": "26 psi front and rear cold, the NB door placard for both factory tyre sizes (tirepressure.com 2001 Mazda Miata, secondary); the grip was calibrated at it. Tuning moves it 18-40 psi.",
-  "brake_proportioning": "The non-ABS NA/NB Miata has a rear brake proportioning valve; knee at 30 % pedal and 0.5 slope above it keep the rear share of braking at or under the rear load share from 0.15 to 0.8 g in a straight line (fronts lock first; BRAKESPLIT lines) and the car in line braking in a 0.5 g bend within the friction circle (ISO 7975 bench) (the dynamic front load share at 0.95 g is about 0.70, the brake torque split 0.64). Full-pedal capacity 1600 N m front, 700 rear per wheel (rear share 0.30 below the knee: caliper piston areas about 54 mm front to 35 mm rear on rotors of about the same size, estimate): a panic stop reaches about 80 bar line pressure (estimate), and the full pedal must be able to lock the fronts, as on the non-ABS car; the old 1150/650 could not reach the grip of 1.0 g tyres once the valve cut the rear.",
+   "tyre_pressure": "26 psi front and rear cold, the roadster door placard for both factory tyre sizes (tirepressure.com 2001 entry, secondary); the grip was calibrated at it. Tuning moves it 18-40 psi.",
+  "brake_proportioning": "The non-ABS roadster has a rear brake proportioning valve; knee at 30 % pedal and 0.5 slope above it keep the rear share of braking at or under the rear load share from 0.15 to 0.8 g in a straight line (fronts lock first; BRAKESPLIT lines) and the car in line braking in a 0.5 g bend within the friction circle (ISO 7975 bench) (the dynamic front load share at 0.95 g is about 0.70, the brake torque split 0.64). Full-pedal capacity 1600 N m front, 700 rear per wheel (rear share 0.30 below the knee: caliper piston areas about 54 mm front to 35 mm rear on rotors of about the same size, estimate): a panic stop reaches about 80 bar line pressure (estimate), and the full pedal must be able to lock the fronts, as on the non-ABS car; the old 1150/650 could not reach the grip of 1.0 g tyres once the valve cut the rear.",
   "engine_friction": "Motoring friction 12 N m + 0.005 N m/rpm (27 N m at 3000 rpm, 42 at 6000): a 1.8 L four's friction mean effective pressure of about 1.9 bar at 3000 rpm (estimate from typical SI-engine FMEP), which sets the engine braking on a lift. Full-throttle torque is the published curve either way.",
-  "roll_centre": "Roll centres 45 mm front and 90 mm rear above the ground at the stock ride height: the commonly quoted figures for the NA/NB double wishbones (about 1.7 and 3.5 in), estimates rather than a measurement of this car. A lowered car moves them; the tuning menu's ride height does not move them yet.",
-  "diff_coast": "The NB's Torsen differential is torque-sensing both ways, so it also biases engine braking between the rear wheels; 1.5 on the coast side against 2.0 under drive is an estimate (worm-gear friction differs by direction), not a measurement.",
+  "roll_centre": "Roll centres 45 mm front and 90 mm rear above the ground at the stock ride height: the commonly quoted figures for the roadster double wishbones (about 1.7 and 3.5 in), estimates rather than a measurement of this car. A lowered car moves them; the tuning menu's ride height does not move them yet.",
+  "diff_coast": "This roadster's Torsen differential is torque-sensing both ways, so it also biases engine braking between the rear wheels; 1.5 on the coast side against 2.0 under drive is an estimate (worm-gear friction differs by direction), not a measurement.",
   "engine_pumping": "Closed-throttle pumping 8 N m + 0.001 N m/rpm (11 N m at 3000 rpm): manifold near 0.3 bar absolute on a lift gives a pumping mean effective pressure of about 0.7 bar, x 1.84 L / 4 pi = 10 N m (Heywood, Internal Combustion Engine Fundamentals, ch. 13). With friction that is 38 N m of engine braking at 3000 rpm.",
   "calibration": "Car and Driver 1999 road test: 0-60 mph 7.97 s, 70-0 mph 173 ft, 300 ft skidpad 0.89 g (README).",
-  "springs_bars": "Fat Cat Motorsports NB Ride Harmonizer, NB Sport row.",
-  "rear_damper": "Fat Cat Motorsports Bilstein Hard S rear dyno trace (NB1999Sport.gd).",
-  "gearing": "Mazda specification: 3.136/1.888/1.330/1.000/0.814, 4.30 final drive.",
+  "springs_bars": "Fat Cat Motorsports Ride Harmonizer, roadster Sport row.",
+  "rear_damper": "Fat Cat Motorsports hard sport rear dyno trace (NB1999Sport.gd).",
+  "gearing": "The maker's specification: 3.136/1.888/1.330/1.000/0.814, 4.30 final drive.",
   "tyre_slip": "Slip-ratio curve flat (slip_ratio_falloff 0, CarSpec default): the only braking figure, the 173 ft full-pedal stop without ABS, pins the grip of a locked tyre at 0.963, and a fall-off would need a peak above it with no measurement behind it (peak 1.07 sliding to 0.963 raised trail-braking grip 5.3 % in checks/CombinedSlip.gd). Peak grip 0.963 and lateral scale 1.105 as calibrated before the curve.",
   "estimates": "Front damping, tyre curve, camber gain, inertia and differential bias are development estimates (see Powertrain.gd and NB1999Sport.gd comments)."
  }

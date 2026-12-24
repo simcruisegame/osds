@@ -211,6 +211,7 @@ bool FOsdsLogbook::FromJson(const FString& Json)
 		(*O)->TryGetStringField(TEXT("title"), P.Title);
 		P.Title = OsdsTracks::ShownTitle(P.Title);
 		(*O)->TryGetStringField(TEXT("track"), P.TrackId);
+		P.TrackId = OsdsTracks::IdNow(P.TrackId);
 		(*O)->TryGetNumberField(TEXT("bearing_deg"), P.BearingDeg);
 		if ((*O)->TryGetNumberField(TEXT("lon"), P.Lon) && (*O)->TryGetNumberField(TEXT("lat"), P.Lat)) SetLastPlace(P);
 	}

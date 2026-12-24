@@ -31,10 +31,14 @@ struct OSDS_API FOsdsTrack
 	FString Name;
 	/** The city and state alone. */
 	FString Place;
-	/** The venue's own names, past and present ("never_shown_names"): to recognise it in map data and in the search box. Never shown. */
-	TArray<FString> HiddenNames;
-	/** Short words the search box takes for it ("never_shown_search"). Never shown. */
-	TArray<FString> HiddenSearch;
+	/** Hashes (OsdsTracks::NameHash) of the names the venue has on the map, past and present: to put the city in their place and
+	 *  for the search box. The names themselves are not in the game. */
+	TArray<uint64> OldNames;
+	/** Hashes of short words the search box takes for it, and of the first words of all these. */
+	TArray<uint64> OldWords;
+	TArray<uint64> OldStarts;
+	/** Hashes of the ids it had up to 4.5, for saves. */
+	TArray<uint64> OldIds;
 	FString Note;
 	/** A street circuit's start street (empty for raceways). */
 	FString Street;
@@ -185,16 +189,22 @@ namespace OsdsTracks
 	/** The zoom-16 tiles the track's course crosses, and those within MarginM of it (run-off, wall). Empty without a course. */
 	OSDS_API TSet<FIntPoint> CourseTiles(const FOsdsTrack& Track, double MarginM = 40.0);
 
-	/** The curated track whose hidden name stands in a text (whole words, any case; the longest name wins), or null. A street
-	 *  named after a track ("Pocono Raceway Drive") is a street. */
+	/** FNV-1a (64 bit) over a name's words: lower case, one space between them (scripts/tracks/curate.py, name_hash). */
+	OSDS_API uint64 NameHash(const FString& Name);
+	/** A track id from a save or a command line as this version calls it: an id of 4.5 and before gives today's, any other itself. */
+	OSDS_API FString IdNow(const FString& SavedId);
+	/** The curated track whose old name stands in a text (whole words, any case; the longest name wins), or null. A street
+	 *  named after a track ("<track> Drive") is a street. */
 	OSDS_API const FOsdsTrack* Named(const FString& Text);
-	/** The whole text is a curated track's hidden name or search word, and nothing more. */
+	/** The text with the city and state in place of the old name in it: "<track> Museum" is "Speedway, Indiana Museum". */
+	OSDS_API FString WithCity(const FString& Text);
+	/** The whole text is a curated track's old name or search word, and nothing more. */
 	OSDS_API bool IsOldName(const FString& Text);
 	/** A name from the map as a screen may show it: the city and state for a track's own name, else the text as it is. */
 	OSDS_API FString Shown(const FString& MapName);
 	/** A title kept by an older version ("<venue> · <city, state>"), as this version writes it. */
 	OSDS_API FString ShownTitle(const FString& Title);
-	/** The curated tracks a typed text asks for, the best match first: by city and state, id or hidden name. */
+	/** The curated tracks a typed text asks for, the best match first: by city and state, id or old name. */
 	OSDS_API TArray<const FOsdsTrack*> Search(const FString& Query);
 	/** "Oval, banked 26° in the turns", "Road course" or "Street course": the second line under a track's name. */
 	OSDS_API FString Detail(const FOsdsTrack& Track);

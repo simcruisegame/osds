@@ -140,7 +140,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWetRaceTest, "OSDS.Gameplay.RacingLine.Wet
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 bool FOsdsWetRaceTest::RunTest(const FString& Parameters)
 {
-	const FOsdsTrack* Place = OsdsTracks::All().FindByPredicate([](const FOsdsTrack& X) { return X.Id == TEXT("lagunaseca"); });
+	const FOsdsTrack* Place = OsdsTracks::All().FindByPredicate([](const FOsdsTrack& X) { return X.Id == TEXT("monterey"); });
 	FOsdsCarDefinition Def;
 	if (!TestNotNull(TEXT("the track"), Place) || !OsdsLoadBenchCar(*this, TEXT("gt1"), Def)) return false;
 	OsdsQualifyingFuel(Def);

@@ -10,6 +10,7 @@ struct FOsdsTileData;
 struct FOsdsTileBuild;
 struct FOsdsTrack;
 struct FOsdsRibbon;
+struct FOsdsRacingStrip;
 class FOsdsRoadNetwork;
 namespace OsdsTileDetail { struct FContext; }
 
@@ -119,7 +120,11 @@ namespace OsdsTrackVenue
 	struct FPlace { FVector2d P = FVector2d::ZeroVector; FVector2d Nose = FVector2d(1.0, 0.0); uint32 Hash = 0; };
 	OSDS_API TArray<FPlace> FillRows(const TArray<FVector2d>& Ring, const TArray<double>& RowsM, double ModuleM, double PitchM, double EdgeM, uint32 Seed);
 
-	/** Metres from a point to the nearest racing surface's edge (pit lanes are not racing surfaces), up to ReachM. */
+	/** The mapped race track (its course, its other layouts and its pit lanes) past the tile's edge, as far as FOsdsRoadNetwork::RacingNextDoorM. */
+	OSDS_API TArray<FOsdsRacingStrip> RacingNextDoor(const FOsdsVenueTile& Venue);
+
+	/** Metres from a point to the nearest racing surface's edge (pit lanes are not racing surfaces), up to ReachM. The track in the
+	 *  next tile counts too (FOsdsRoadNetwork::RacingNextDoor). */
 	OSDS_API double RacingEdgeM(const FOsdsRoadNetwork& Roads, const FVector2d& P, double ReachM = 60.0);
 
 	/** The height a swept stand's section stands on at its front P (tile metres): the ground, but never under the oval's run-off. */

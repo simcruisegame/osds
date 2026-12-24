@@ -60,12 +60,6 @@
 
 namespace
 {
-	bool MenuAutoClutchOn()
-	{
-		const IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Gearbox.AutoClutch"));
-		return !Var || Var->GetInt() != 0;
-	}
-
 	/** The driving update's traffic switch (ChangeSetting 13) and seat menu (OpenSeatMenu) are on main. */
 	constexpr bool bTrafficSettingReady() { return true; }
 	constexpr bool bSeatMenuReady() { return true; }
@@ -300,7 +294,12 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 			: Drive.IsValid() && Drive->GetLapTimer().HasTrackGate() ? TEXT("Start box") : TEXT("Drive start"));
 		Set(EOsdsMenuRow::Race, Race && Race->GetPhase() == EOsdsRacePhase::Finished ? FString(TEXT("Results")) : Race && Race->IsOn() ? FString::Printf(TEXT("On · %s"), FOsdsRaceSkill::Name(Race->GetLevel())) : FString(FOsdsRaceSkill::Name(UOsdsRaceSubsystem::GetChosenLevel())));
 	}
-	Set(EOsdsMenuRow::Car, View.CarName);
+	{
+		// A car on its way comes once the menu closes: say so here, the message for it is under this menu.
+		const UOsdsGameInstance* Instance = GetGameInstance<UOsdsGameInstance>();
+		const FOsdsCarDefinition* Next = Instance && !CarLoading.IsEmpty() ? Instance->FindCarDefinition(CarLoading) : nullptr;
+		Set(EOsdsMenuRow::Car, Next ? FString::Printf(TEXT("%s · %s"), *Next->Name, bCarReady ? TEXT("ready, drive on") : TEXT("on its way")) : View.CarName);
+	}
 	Set(EOsdsMenuRow::Transmission, View.Transmission);
 	Set(EOsdsMenuRow::Stability, AfterDot(15));
 	Set(EOsdsMenuRow::Lights, bLightsOn ? TEXT("On") : TEXT("Auto"));
@@ -424,6 +423,10 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 			}
 		}
 		break;
+	case EOsdsMenuRow::RaceSeason:
+		if (OsdsRaceSeason::IsOn()) OpenSeason();
+		else OpenRaceSetup();
+		break;
 	case EOsdsMenuRow::SportJet:
 		if (Mode)
 		{
@@ -453,20 +456,9 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 		else OpenAddCar();
 		break;
 	case EOsdsMenuRow::Transmission:
-		// Automatic -> Manual with the automatic clutch -> Manual with your clutch -> Automatic.
-		if (Telemetry.bManualTransmission && MenuAutoClutchOn())
-		{
-			ChangeSetting(14);
-			ShowMessage(OsdsDriveHintText::Manual(GetDriveDevice(), false), 4.f);
-		}
-		else
-		{
-			if (!Telemetry.bManualTransmission && !MenuAutoClutchOn())
-			{
-				ChangeSetting(14);
-			}
-			OnToggleTransmission();
-		}
+		// Left and right step through the three; A shows them in a list.
+		if (Dir == 0) OpenGearbox();
+		else SetGearbox((GetGearbox() + (Dir > 0 ? 1 : OsdsDriveHintText::NumGearboxes - 1)) % OsdsDriveHintText::NumGearboxes);
 		break;
 	case EOsdsMenuRow::Stability:
 		ChangeSetting(15);
@@ -1455,7 +1447,7 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 				UOsdsRaceSubsystem::SetChosenCars(UOsdsRaceSubsystem::GetChosenCars());
 				FString Why;
 				if (Race->StartRace(UOsdsRaceSubsystem::GetChosenLevel(), &Why)) CloseOverlays();
-				else ShowMessage(Why, 3.f);
+				else OpenRaceSetup();  // the car is not at a track any more: pick one, and go there
 				break;
 			}
 			case RowCars: StepRaceCars(); OpenTrackStart(Index); break;
@@ -1658,6 +1650,36 @@ void AOsdsPlayerController::OpenQuickRace(const FString& QuickId, int32 Row)
 			}
 		})
 		.OnBack_Lambda([this]() { LeaveRaceMenu(); });
+	ListPanel = List;
+	ShowOverlay(List, List);
+}
+
+void AOsdsPlayerController::OpenGearbox()
+{
+	CloseOverlays();
+	TArray<SOsdsListMenu::FItem> Items;
+	const int32 Now = GetGearbox();
+	for (int32 i = 0; i < OsdsDriveHintText::NumGearboxes; ++i)
+	{
+		SOsdsListMenu::FItem Item;
+		Item.Icon = OsdsTheme::EIcon::Gearbox;
+		Item.Title = OsdsDriveHintText::GearboxName(i);
+		Item.Note = OsdsDriveHintText::GearboxNote(i, GetDriveDevice());
+		Item.Value = i == Now ? TEXT("Now") : TEXT("");
+		Items.Add(Item);
+	}
+	TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
+		.Title(TEXT("Gearbox"))
+		.Help(TEXT("How do you want to shift?"))
+		.Items(Items)
+		.Row(Now)
+		.bPad(bUsingGamepad)
+		.OnChoose_Lambda([this](int32 Index)
+		{
+			SetGearbox(Index);
+			LeaveSubScreen();
+		})
+		.OnBack_Lambda([this]() { LeaveSubScreen(); });
 	ListPanel = List;
 	ShowOverlay(List, List);
 }
@@ -2059,7 +2081,7 @@ void AOsdsPlayerController::RestartDrive()
 		}
 		else
 		{
-			ShowMessage(Why, 3.f);
+			OpenRaceSetup();  // the car is not at the track any more: pick one, and go there
 		}
 		return;
 	}

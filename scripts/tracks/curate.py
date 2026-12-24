@@ -25,116 +25,91 @@ from shapely.ops import linemerge, polygonize, unary_union
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import overpass  # noqa: E402
 
-WIKI = 'https://en.wikipedia.org/wiki/'
-PRIMARY_SOURCES = {
-    'daytona': ['https://www.daytonainternationalspeedway.com/wp-content/uploads/sites/1003/2021/03/05/2020_DIS_Media_Guide.pdf'],
-    'talladega': ['https://www.talladegasuperspeedway.com/track-facts/', 'https://www.arcaracing.com/2022/04/19/talladega-superspeedway-track-profile/'],
-}
+PAGE = 'The published layout and dimensions of this track (encyclopedia page, read 2026-11)'
+OPERATOR = "The track operator's published specification"
+PRIMARY_SOURCES = {'daytona': [OPERATOR], 'talladega': [OPERATOR, 'A published track profile of this oval (2022)']}
 # Published racing-surface widths, with aprons and pit roads excluded.
 PUBLISHED_WIDTH_M = {'daytona': 40 * 0.3048, 'talladega': 48 * 0.3048}
-# id, name (never shown, see named()), place, kind, published miles, banking deg (turns, frontstretch, backstretch), Wikipedia title, note, (lat, lon) to search
+# id, place, kind, published miles, banking deg (turns, frontstretch, backstretch), note, (lat, lon) to search
 TRACKS = [
-    ('daytona', 'Daytona International Speedway', 'Daytona Beach, Florida', 'oval', 2.5, (31, 18, 3), 'Daytona_International_Speedway', 'Turns 31°, tri-oval 18°, back straightaway 3°', (29.1852, -81.0705)),
-    ('talladega', 'Talladega Superspeedway', 'Lincoln, Alabama', 'oval', 2.66, (33, 16.5, 2), 'Talladega_Superspeedway', 'Turns 33°, tri-oval 16.5°, straights 2°', (33.5670, -86.0650)),
-    ('richmond', 'Richmond Raceway', 'Richmond, Virginia', 'oval', 0.75, (14, 8, 2), 'Richmond_Raceway', 'Turns 14°, frontstretch 8°, backstretch 2°', (37.5920, -77.4196)),
-    ('bristol', 'Bristol Motor Speedway', 'Bristol, Tennessee', 'oval', 0.533, (26, 6, 6), 'Bristol_Motor_Speedway', 'Turns 24° at the bottom to 28° at the top, straights 4° to 8° (progressive)', (36.5157, -82.2570)),
-    ('martinsville', 'Martinsville Speedway', 'Ridgeway, Virginia', 'oval', 0.526, (12, 0, 0), 'Martinsville_Speedway', 'Turns 12°, straights 0°', (36.6340, -79.8510)),
-    ('charlotte', 'Charlotte Motor Speedway', 'Concord, North Carolina', 'oval', 1.5, (24, 5, 5), 'Charlotte_Motor_Speedway', 'Turns 24°, straights 5°', (35.3520, -80.6830)),
-    ('darlington', 'Darlington Raceway', 'Darlington, South Carolina', 'oval', 1.366, (24, 6, 6), 'Darlington_Raceway', 'Turns 1-2 25°, turns 3-4 23° (24° used), straights 6°', (34.2955, -79.9055)),
-    ('indianapolis', 'Indianapolis Motor Speedway', 'Speedway, Indiana', 'oval', 2.5, (9.2, 0, 0), 'Indianapolis_Motor_Speedway', 'Turns 9.2°, straights 0°', (39.7950, -86.2348)),
+    ('daytona', 'Daytona Beach, Florida', 'oval', 2.5, (31, 18, 3), 'Turns 31°, tri-oval 18°, back straightaway 3°', (29.1852, -81.0705)),
+    ('talladega', 'Lincoln, Alabama', 'oval', 2.66, (33, 16.5, 2), 'Turns 33°, tri-oval 16.5°, straights 2°', (33.5670, -86.0650)),
+    ('richmond', 'Richmond, Virginia', 'oval', 0.75, (14, 8, 2), 'Turns 14°, frontstretch 8°, backstretch 2°', (37.5920, -77.4196)),
+    ('bristol', 'Bristol, Tennessee', 'oval', 0.533, (26, 6, 6), 'Turns 24° at the bottom to 28° at the top, straights 4° to 8° (progressive)', (36.5157, -82.2570)),
+    ('martinsville', 'Ridgeway, Virginia', 'oval', 0.526, (12, 0, 0), 'Turns 12°, straights 0°', (36.6340, -79.8510)),
+    ('charlotte', 'Concord, North Carolina', 'oval', 1.5, (24, 5, 5), 'Turns 24°, straights 5°', (35.3520, -80.6830)),
+    ('darlington', 'Darlington, South Carolina', 'oval', 1.366, (24, 6, 6), 'Turns 1-2 25°, turns 3-4 23° (24° used), straights 6°', (34.2955, -79.9055)),
+    ('indianapolis', 'Speedway, Indiana', 'oval', 2.5, (9.2, 0, 0), 'Turns 9.2°, straights 0°', (39.7950, -86.2348)),
     # "Front" is by BANK_AT here, not by the line: 3 deg on the straight beside the pit lane's middle, 9 deg on the
     # dogleg straight (Jayski 2023 via Wikipedia; USGS 3DEP lidar AZ_MaricopaPinal_2020: 2.8 and 10-11 deg).
-    ('phoenix', 'Phoenix Raceway', 'Avondale, Arizona', 'oval', 1.022, (10, 3, 9), 'Phoenix_Raceway', 'Turns 1-2 9°, turns 3-4 11° (10° used), the dogleg straight 9°, the other straight 3°; the line is where it has been since 2018, before the dogleg', (33.3747, -112.3115)),
-    ('lasvegas', 'Las Vegas Motor Speedway', 'Las Vegas, Nevada', 'oval', 1.5, (20, 9, 9), 'Las_Vegas_Motor_Speedway', 'Turns 20°, straights 9°', (36.2720, -115.0110)),
-    ('texas', 'Texas Motor Speedway', 'Fort Worth, Texas', 'oval', 1.5, (22, 5, 5), 'Texas_Motor_Speedway', 'Turns 1-2 20°, turns 3-4 24° (22° used), straights 5°', (33.0372, -97.2810)),
-    ('kansas', 'Kansas Speedway', 'Kansas City, Kansas', 'oval', 1.5, (18.5, 10, 5), 'Kansas_Speedway', 'Turns 17° at the bottom to 20° at the top (progressive), frontstretch 10°, backstretch 5°', (39.1157, -94.8310)),
-    ('michigan', 'Michigan International Speedway', 'Brooklyn, Michigan', 'oval', 2.0, (18, 12, 5), 'Michigan_International_Speedway', 'Turns 18°, frontstretch 12°, backstretch 5°', (42.0660, -84.2410)),
-    ('pocono', 'Pocono Raceway', 'Long Pond, Pennsylvania', 'oval', 2.5, (9, 0, 0), 'Pocono_Raceway', 'Turn 1 14°, turn 2 8°, turn 3 6° (9° used for all three)', (41.0550, -75.5110)),
-    ('dover', 'Dover Motor Speedway', 'Dover, Delaware', 'oval', 1.0, (24, 9, 9), 'Dover_Motor_Speedway', 'Turns 24°, straights 9°', (39.1900, -75.5300)),
-    ('nashville', 'Nashville Superspeedway', 'Lebanon, Tennessee', 'oval', 1.33, (14, 9, 6), 'Nashville_Superspeedway', 'Turns 14°, frontstretch 9°, backstretch 6°', (36.0450, -86.4120)),
-    ('atlanta', 'Atlanta Motor Speedway', 'Hampton, Georgia', 'oval', 1.54, (28, 5, 5), 'Atlanta_Motor_Speedway', 'Turns 28°, straights 5° (since the 2022 rebuild)', (33.3840, -84.3170)),
-    ('homestead', 'Homestead-Miami Speedway', 'Homestead, Florida', 'oval', 1.5, (19, 4, 4), 'Homestead%E2%80%93Miami_Speedway', 'Turns 18° at the bottom to 20° at the top (progressive), straights 4°', (25.4520, -80.4090)),
-    ('chicagoland', 'Chicagoland Speedway', 'Joliet, Illinois', 'oval', 1.52, (18, 11, 5), 'Chicagoland_Speedway', 'Turns 18°, frontstretch 11°, backstretch 5°', (41.4750, -88.0570)),
-    ('iowa', 'Iowa Speedway', 'Newton, Iowa', 'oval', 0.875, (13, 10, 4), 'Iowa_Speedway', 'Turns 12° at the bottom to 14° at the top (progressive), frontstretch 10°, backstretch 4°', (41.6780, -93.0140)),
-    ('gateway', 'Gateway Motorsports Park', 'Madison, Illinois', 'oval', 1.25, (10, 3, 3), 'Gateway_Motorsports_Park', 'Turns 1-2 11°, turns 3-4 9° (10° used); straights not published (3° assumed)', (38.6505, -90.1360)),
-    ('newhampshire', 'New Hampshire Motor Speedway', 'Loudon, New Hampshire', 'oval', 1.058, (4.5, 1, 1), 'New_Hampshire_Motor_Speedway', 'Turns 2° at the bottom to 7° at the top (progressive), straights 1°', (43.3625, -71.4605)),
-    ('watkinsglen', 'Watkins Glen International', 'Watkins Glen, New York', 'road', 3.45, None, 'Watkins_Glen_International', 'Full course with the Boot', (42.3369, -76.9272)),
-    ('sonoma', 'Sonoma Raceway', 'Sonoma, California', 'road', 2.52, None, 'Sonoma_Raceway', 'Full course with the Carousel (the 1.99 mi short course leaves it out)', (38.1610, -122.4550)),
-    ('cota', 'Circuit of the Americas', 'Austin, Texas', 'road', 3.426, None, 'Circuit_of_the_Americas', 'Grand Prix circuit, counter-clockwise', (30.1340, -97.6360)),
-    ('roadamerica', 'Road America', 'Elkhart Lake, Wisconsin', 'road', 4.048, None, 'Road_America', '', (43.7980, -87.9960)),
-    ('charlotteroval', 'Charlotte Motor Speedway Roval', 'Concord, North Carolina', 'road', 2.32, (24, 5, 5), 'Charlotte_Motor_Speedway', 'The 2024 layout. Oval turns 24°, oval straights 5°, infield flat; starts on the oval frontstretch', (35.3520, -80.6830)),
-    ('indianapolisrc', 'Indianapolis Motor Speedway road course', 'Speedway, Indiana', 'road', 2.439, (9.2, 0, 0), 'Indianapolis_Motor_Speedway', 'The main straight and turn 1 of the oval, then the infield; oval turns 9.2°, infield flat', (39.7950, -86.2348)),
-    ('lagunaseca', 'Laguna Seca Raceway', 'Monterey, California', 'road', 2.238, None, 'Laguna_Seca', 'Counter-clockwise, the Corkscrew', (36.5840, -121.7530)),
-    ('roadatlanta', 'Road Atlanta', 'Braselton, Georgia', 'road', 2.54, None, 'Road_Atlanta', '', (34.1470, -83.8150)),
-    ('sebring', 'Sebring International Raceway', 'Sebring, Florida', 'road', 3.741, None, 'Sebring_International_Raceway', 'Old airfield concrete in places', (27.4560, -81.3480)),
-    ('limerock', 'Lime Rock Park', 'Lakeville, Connecticut', 'road', 1.53, None, 'Lime_Rock_Park', '', (41.9280, -73.3820)),
-    ('vir', 'Virginia International Raceway', 'Alton, Virginia', 'road', 3.27, None, 'Virginia_International_Raceway', 'Full course', (36.5680, -79.2060)),
-    ('midohio', 'Mid-Ohio Sports Car Course', 'Lexington, Ohio', 'road', 2.258, None, 'Mid-Ohio_Sports_Car_Course', '', (40.6890, -82.6360)),
-    ('barber', 'Barber Motorsports Park', 'Birmingham, Alabama', 'road', 2.38, None, 'Barber_Motorsports_Park', '', (33.5320, -86.6190)),
+    ('phoenix', 'Avondale, Arizona', 'oval', 1.022, (10, 3, 9), 'Turns 1-2 9°, turns 3-4 11° (10° used), the dogleg straight 9°, the other straight 3°; the line is where it has been since 2018, before the dogleg', (33.3747, -112.3115)),
+    ('lasvegas', 'Las Vegas, Nevada', 'oval', 1.5, (20, 9, 9), 'Turns 20°, straights 9°', (36.2720, -115.0110)),
+    ('texas', 'Fort Worth, Texas', 'oval', 1.5, (22, 5, 5), 'Turns 1-2 20°, turns 3-4 24° (22° used), straights 5°', (33.0372, -97.2810)),
+    ('kansas', 'Kansas City, Kansas', 'oval', 1.5, (18.5, 10, 5), 'Turns 17° at the bottom to 20° at the top (progressive), frontstretch 10°, backstretch 5°', (39.1157, -94.8310)),
+    ('michigan', 'Brooklyn, Michigan', 'oval', 2.0, (18, 12, 5), 'Turns 18°, frontstretch 12°, backstretch 5°', (42.0660, -84.2410)),
+    ('longpond', 'Long Pond, Pennsylvania', 'oval', 2.5, (9, 0, 0), 'Turn 1 14°, turn 2 8°, turn 3 6° (9° used for all three)', (41.0550, -75.5110)),
+    ('dover', 'Dover, Delaware', 'oval', 1.0, (24, 9, 9), 'Turns 24°, straights 9°', (39.1900, -75.5300)),
+    ('nashville', 'Lebanon, Tennessee', 'oval', 1.33, (14, 9, 6), 'Turns 14°, frontstretch 9°, backstretch 6°', (36.0450, -86.4120)),
+    ('atlanta', 'Hampton, Georgia', 'oval', 1.54, (28, 5, 5), 'Turns 28°, straights 5° (since the 2022 rebuild)', (33.3840, -84.3170)),
+    ('homestead', 'Homestead, Florida', 'oval', 1.5, (19, 4, 4), 'Turns 18° at the bottom to 20° at the top (progressive), straights 4°', (25.4520, -80.4090)),
+    ('joliet', 'Joliet, Illinois', 'oval', 1.52, (18, 11, 5), 'Turns 18°, frontstretch 11°, backstretch 5°', (41.4750, -88.0570)),
+    ('iowa', 'Newton, Iowa', 'oval', 0.875, (13, 10, 4), 'Turns 12° at the bottom to 14° at the top (progressive), frontstretch 10°, backstretch 4°', (41.6780, -93.0140)),
+    ('madison', 'Madison, Illinois', 'oval', 1.25, (10, 3, 3), 'Turns 1-2 11°, turns 3-4 9° (10° used); straights not published (3° assumed)', (38.6505, -90.1360)),
+    ('newhampshire', 'Loudon, New Hampshire', 'oval', 1.058, (4.5, 1, 1), 'Turns 2° at the bottom to 7° at the top (progressive), straights 1°', (43.3625, -71.4605)),
+    ('watkinsglen', 'Watkins Glen, New York', 'road', 3.45, None, 'Full course with the long lower loop', (42.3369, -76.9272)),
+    ('sonoma', 'Sonoma, California', 'road', 2.52, None, 'Full course with the long downhill turn (the 1.99 mi short course leaves it out)', (38.1610, -122.4550)),
+    ('austin', 'Austin, Texas', 'road', 3.426, None, 'Full course, counter-clockwise', (30.1340, -97.6360)),
+    ('elkhartlake', 'Elkhart Lake, Wisconsin', 'road', 4.048, None, '', (43.7980, -87.9960)),
+    ('concordroad', 'Concord, North Carolina', 'road', 2.32, (24, 5, 5), 'The 2024 layout. Oval turns 24°, oval straights 5°, infield flat; starts on the oval frontstretch', (35.3520, -80.6830)),
+    ('indianapolisrc', 'Speedway, Indiana', 'road', 2.439, (9.2, 0, 0), 'The main straight and turn 1 of the oval, then the infield; oval turns 9.2°, infield flat', (39.7950, -86.2348)),
+    ('monterey', 'Monterey, California', 'road', 2.238, None, 'Counter-clockwise, with the steep downhill chicane', (36.5840, -121.7530)),
+    ('braselton', 'Braselton, Georgia', 'road', 2.54, None, '', (34.1470, -83.8150)),
+    ('sebring', 'Sebring, Florida', 'road', 3.741, None, 'Old airfield concrete in places', (27.4560, -81.3480)),
+    ('lakeville', 'Lakeville, Connecticut', 'road', 1.53, None, '', (41.9280, -73.3820)),
+    ('alton', 'Alton, Virginia', 'road', 3.27, None, 'Full course', (36.5680, -79.2060)),
+    ('lexington', 'Lexington, Ohio', 'road', 2.258, None, '', (40.6890, -82.6360)),
+    ('birmingham', 'Birmingham, Alabama', 'road', 2.38, None, '', (33.5320, -86.6190)),
 ]
 # A street circuit: public streets, so no loop and no banking; the start is a point on its front straight.
 STREETS = [
-    dict(id='longbeach', name='Long Beach street circuit', place='Long Beach, California', kind='street', length_mi=1.968,
+    dict(id='longbeach', place='Long Beach, California', kind='street', length_mi=1.968,
          start=[33.76255, -118.19305], bearing=None, centre=[33.7634, -118.1935], width_m=0, street='East Shoreline Drive',
-         sources=['OpenStreetMap streets (ODbL)', WIKI + 'Grand_Prix_of_Long_Beach'], note='Public streets as they are on a normal day: no barriers'),
+         sources=['OpenStreetMap streets (ODbL)', PAGE], note='Public streets as they are on a normal day: no barriers'),
 ]
 # The game and the docs call a track by its city and state only (owner, 2026-12-22): never by a venue, sponsor or nick name.
-# The names in TRACKS and STREETS, and these others the map or a player may use, are kept to search by and to
-# recognise in map data. They are NEVER SHOWN.
-OTHER_NAMES = {
-    'talladega': ['Alabama International Motor Speedway'],
-    'richmond': ['Richmond International Raceway'],
-    'bristol': ['Bristol International Speedway', 'Bristol International Raceway'],
-    'charlotte': ["Lowe's Motor Speedway"],
-    'indianapolis': ['Indy Motor Speedway'],
-    'phoenix': ['Phoenix International Raceway', 'ISM Raceway'],
-    'pocono': ['Pocono International Raceway'],
-    'dover': ['Dover International Speedway', 'Dover Downs International Speedway'],
-    'atlanta': ['EchoPark Speedway', 'Atlanta International Raceway'],
-    'gateway': ['World Wide Technology Raceway', 'WWT Raceway', 'Gateway International Raceway'],
-    'newhampshire': ['New Hampshire International Speedway'],
-    'watkinsglen': ['Watkins Glen International Raceway'],
-    'sonoma': ['Sears Point Raceway', 'Infineon Raceway'],
-    'charlotteroval': ['Charlotte Roval', 'Charlotte Motor Speedway road course'],
-    'indianapolisrc': ['Indianapolis road course', 'Indianapolis Motor Speedway grand prix course'],
-    'lagunaseca': ['WeatherTech Raceway Laguna Seca', 'Mazda Raceway Laguna Seca', 'WeatherTech Raceway', 'Mazda Raceway'],
-    'roadatlanta': ['Michelin Raceway Road Atlanta', 'Michelin Raceway'],
-    'limerock': ['Lime Rock Raceway'],
-    'longbeach': ['Long Beach Grand Prix', 'Grand Prix of Long Beach'],
-}
-# Short words a player may type; too short to recognise a track by in map data (many are towns). NEVER SHOWN either.
-SEARCH_WORDS = {
-    'talladega': ['Talladega'],
-    'indianapolis': ['Indy', 'The Brickyard', 'Brickyard'],
-    'newhampshire': ['Loudon', 'NHMS'],
-    'watkinsglen': ['The Glen'],
-    'sonoma': ['Sears Point'],
-    'cota': ['COTA'],
-    'charlotteroval': ['Roval'],
-    'lagunaseca': ['Laguna Seca', 'Laguna'],
-    'vir': ['VIR'],
-}
+# The names the map may use for it are kept as hashes, in old-names.json beside this file: old_names (whole names), old_words
+# (short words for the search box alone), old_starts (the first words of both) and old_ids (ids up to 4.5, for saves).
+# To add one: python -c "import curate; print(curate.name_hash('<name>'))"
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'old-names.json'), encoding='utf-8') as _f:
+    OLD_NAMES = json.load(_f)
 
 
-def named(e, name):
+def name_hash(name):
+    """FNV-1a (64 bit) over a name's words, lower case, one space between them (OsdsTracks::NameHash)."""
+    h = 0xcbf29ce484222325
+    for c in ' '.join(re.findall(r'[^\W_]+', name.lower())):
+        h = ((h ^ ord(c)) * 0x100000001b3) & 0xffffffffffffffff
+    return f'{h:016x}'
+
+
+def named(e):
     """The shown name: the city and state, with the plainest difference where two tracks share one place."""
-    places = [t[2] for t in TRACKS] + [t['place'] for t in STREETS]
+    places = [t[1] for t in TRACKS] + [t['place'] for t in STREETS]
     shared = places.count(e['place']) > 1
     out = dict(id=e['id'], name=e['place'] + ((' (oval)' if e['kind'] == 'oval' else ' (road course)') if shared else ''), place=e['place'],
-               never_shown_names=[name] + OTHER_NAMES.get(e['id'], []), never_shown_search=SEARCH_WORDS.get(e['id'], []))
+               **OLD_NAMES[e['id']])
     return {**out, **{k: v for k, v in e.items() if k not in out}}
 
 
 # Raceway lines that are not an oval's own racing surface (matched per ';'-separated name part).
 NOT_OVAL = re.compile(r"road course|roval|chicane|pit|flat track|dirt|kart|small oval|1/4|1/3|1/5|half mile|bullring|legends|lil'|drag|horseshoe|le mans|route 66|thunder valley|grand prix|warmup|escape|corner|allison|exotics|the strip|access|ten tenths", re.I)
-# Concrete racing surfaces (each track's Wikipedia infobox): Bristol since 1992, Dover since 1995, Nashville
-# Superspeedway (its ways in OpenStreetMap say surface=concrete too).
+# Concrete racing surfaces (each track's encyclopedia page): Bristol, Tennessee since 1992, Dover, Delaware since 1995 and
+# Lebanon, Tennessee (its ways in OpenStreetMap say surface=concrete too).
 CONCRETE = {'bristol', 'dover', 'nashville'}
-# Racing surface and last repave year of each track (OsdsSurfaces: track age, concrete grip). Repave years: Daily
-# Downforce, "Every NASCAR race track's last repave" (https://dailydownforce.com/?p=16255) unless the note says
-# otherwise; concrete: NBC Sports 2022, "The concrete facts about Nashville Superspeedway". None: not known.
-DD = 'Daily Downforce, every NASCAR track\'s last repave (https://dailydownforce.com/?p=16255)'
-NBC = 'NBC Sports 2022, the concrete facts about Nashville Superspeedway'
+# Racing surface and last repave year of each track (OsdsSurfaces: track age, concrete grip). Repave years: a published list of
+# every oval's last repave (2026) unless the note says otherwise; concrete: a published article (2022). None: not known.
+DD = 'A published list of the repave year of every oval stock cars race on (2026)'
+NBC = 'A published article on the concrete ovals (2022)'
 SURFACES = {
     'daytona': ('asphalt', 2011, [DD], '2011 full, 2012 partial'),
     'talladega': ('asphalt', 2006, [DD], None),
@@ -149,29 +124,29 @@ SURFACES = {
     'texas': ('asphalt', 2017, [DD], None),
     'kansas': ('asphalt', 2012, [DD], None),
     'michigan': ('asphalt', 2012, [DD], None),
-    'pocono': ('asphalt', 2012, [DD], None),
+    'longpond': ('asphalt', 2012, [DD], None),
     'dover': ('concrete', 1995, [NBC, DD], 'concrete since 1995'),
     'nashville': ('concrete', 2001, [NBC], 'concrete from new, 2001; never repaved'),
     'atlanta': ('asphalt', 2022, [DD], 'repaved and reprofiled'),
     'homestead': ('asphalt', 2003, [DD], None),
-    'chicagoland': ('asphalt', None, [DD], 'repave year not in the source'),
+    'joliet': ('asphalt', None, [DD], 'repave year not in the source'),
     'iowa': ('asphalt', 2006, [DD], 'never repaved: the original 2006 surface'),
-    'gateway': ('asphalt', 2017, [DD], None),
+    'madison': ('asphalt', 2017, [DD], None),
     'newhampshire': ('asphalt', 2005, [DD], None),
     'watkinsglen': ('asphalt', 2016, [DD], None),
     'sonoma': ('asphalt', 2024, [DD], None),
-    'cota': ('asphalt', 2022, [DD], '2022, partial 2024'),
-    'roadamerica': ('asphalt', 2022, ['IMSA 2022-11-17, paving the future (https://www.imsa.com/news/2022/11/17/paving-the-future-with-an-eye-on-the-past/)'], 'first since 1995'),
-    'charlotteroval': ('asphalt', 2006, [DD], 'the oval\'s 2006 repave; the infield (estimate)'),
+    'austin': ('asphalt', 2022, [DD], '2022, partial 2024'),
+    'elkhartlake': ('asphalt', 2022, ['A published article on the repaving (November 2022)'], 'first since 1995'),
+    'concordroad': ('asphalt', 2006, [DD], 'the oval\'s 2006 repave; the infield (estimate)'),
     'indianapolisrc': ('asphalt', 2004, [DD], 'the oval\'s 2004 repave; the infield not known'),
-    'lagunaseca': ('asphalt', 2023, ['Racer 2023-06-14, Laguna Seca completes repaving project'], 'first full since 2006'),
-    'roadatlanta': ('asphalt', None, ['IMSA 2024-05-06, when old becomes new'], 'within the last decade; year not known'),
-    'sebring': ('mixed', None, ['Wikiwand, Sebring International Raceway', 'OpenStreetMap highway=raceway surface=concrete (ODbL)'],
+    'monterey': ('asphalt', 2023, ['A published article on the repaving (June 2023)'], 'first full since 2006'),
+    'braselton': ('asphalt', None, ['A published article on the resurfacing (May 2024)'], 'within the last decade; year not known'),
+    'sebring': ('mixed', None, [PAGE, 'OpenStreetMap highway=raceway surface=concrete (ODbL)'],
                 'asphalt and 1940s concrete runway slabs; the concrete where OpenStreetMap tags it'),
-    'limerock': ('asphalt', None, [], 'repave year not known'),
-    'vir': ('asphalt', 2014, ['Racer 2014-08-15, VIR repaving'], 'first since 1999'),
-    'midohio': ('asphalt', None, [], 'repave year not known'),
-    'barber': ('asphalt', None, [], 'repave year not known'),
+    'lakeville': ('asphalt', None, [], 'repave year not known'),
+    'alton': ('asphalt', 2014, ['A published article on the repaving (August 2014)'], 'first since 1999'),
+    'lexington': ('asphalt', None, [], 'repave year not known'),
+    'birmingham': ('asphalt', None, [], 'repave year not known'),
     'longbeach': ('asphalt', None, [], 'public streets: city pavement (OpenStreetMap surface=* where tagged)'),
 }
 
@@ -186,9 +161,9 @@ def concrete_sections(ways):
     return [line for line in out if len(line) >= 2]
 
 
-# The tracks where NASCAR enforces the line at the bottom of the banking, and the line's colour there.
+# The tracks where stock car racing enforces the line at the bottom of the banking, and the line's colour there.
 BOUNDS_LINE = {'daytona': 'yellow', 'talladega': 'yellow', 'atlanta': 'white'}
-BOUNDS_SOURCE = "Yahoo Sports, What Is NASCAR's Double Yellow Line Rule? Explained"
+BOUNDS_SOURCE = 'A published article on the line at the bottom of the banking'
 
 
 def put_surface(e, ways=None):
@@ -210,16 +185,16 @@ def put_surface(e, ways=None):
 # Progressive banking, [bottom, top] in degrees (the mean stays the TRACKS figure): (turns, straights or None).
 # "Progressive" banking rises from the bottom lane to the top lane.
 PROGRESSIVE = {
-    # Wikipedia, Bristol Motor Speedway, citing Jayski "Statistical Advance: Analyzing the Food City 500" (2024-03-13):
+    # Bristol, Tennessee: published figures (2024-03-13):
     # turns 24 to 28 deg, straights 4 deg at the bottom to 8 deg at the top.
     'bristol': ([24, 28], [4, 8]),
-    # Wikipedia, Kansas Speedway, citing ESPN/Jayski "Kansas Speedway" (2018-10-21): 17 deg bottom lane, 20 deg top lane.
+    # Kansas City, Kansas: published figures (2018-10-21): 17 deg bottom lane, 20 deg top lane.
     'kansas': ([17, 20], None),
-    # Wikipedia, Homestead-Miami Speedway, citing ESPN/Jayski (2018-11-19): progressive 18-20 deg.
+    # Homestead, Florida: published figures (2018-11-19): progressive 18-20 deg.
     'homestead': ([18, 20], None),
-    # Wikipedia, Iowa Speedway, citing IndyCar "The Setup: Iowa" (2023-07-18): progressive 12 to 14 deg.
+    # Newton, Iowa: published figures (2023-07-18): progressive 12 to 14 deg.
     'iowa': ([12, 14], None),
-    # Wikipedia, New Hampshire Motor Speedway, citing Jayski (2024-06-18): progressive 2-7 deg.
+    # Loudon, New Hampshire: published figures (2024-06-18): progressive 2-7 deg.
     'newhampshire': ([2, 7], None),
 }
 
@@ -230,7 +205,7 @@ OVERPASS = overpass.ENDPOINT
 ROUTES = {
     # The 2024 layout: the infield's long straight to the hairpin that climbs onto the oval ("Roval 2024" in
     # OpenStreetMap), then both chicanes (a node in the middle of each, or the route stays on the oval).
-    'charlotteroval': [4040734683, 9668619993, 1310156421, 1310156332, 5598633093, 4066108101, 8526490848, 8526490853, 8526490857,
+    'concordroad': [4040734683, 9668619993, 1310156421, 1310156332, 5598633093, 4066108101, 8526490848, 8526490853, 8526490857,
                        6331852926, 6331852931, 6331852936],
     # The same ways as OpenStreetMap's circuit relation 20573734: the square corner after the long infield
     # straight (5622912432), not the older curve, and no motorcycle corners.
@@ -243,7 +218,7 @@ ROUTES = {
 # Where a routed lap starts when the middle of the pit lane is not on its line: a node, and metres on from it.
 ROUTE_STARTS = {
     'indianapolisrc': (9166624174, 0.0),   # OpenStreetMap's mapped start/finish line (way 1213055867)
-    'charlotteroval': (6331852936, 80.0),  # on the frontstretch after the chicane, which lies beside the pit lane's middle (80 m: estimate)
+    'concordroad': (6331852936, 80.0),  # on the frontstretch after the chicane, which lies beside the pit lane's middle (80 m: estimate)
 }
 
 
@@ -254,7 +229,7 @@ OVAL_STARTS = {
     'daytona': (29.187873, -81.072634),
     # The middle of the curved 11 deg frontstretch (lidar IL_19County_2024: 10.4-11.0 deg); the mapped pit
     # lane's middle projected onto the 5 deg backstretch (lidar 4.7-5.1 deg).
-    'chicagoland': (41.473004, -88.059789),
+    'joliet': (41.473004, -88.059789),
     # The middle of the straight on the drag strip's side: the speedway's maps draw the line there
     # (bristolmotorspeedway.com/documents/bms_facility_map.pdf, .../bristol-speedway-seating.pdf). The mapped pit
     # lane is a ring round the whole lap, so its "middle" was a point in a turn.
@@ -289,10 +264,10 @@ BANK_AT = {
     'phoenix': (33.375431, -112.313258),
     'iowa': (41.672708, -93.013177),
 }
-# Ovals whose front is a bend at the line itself (Wikipedia, List of NASCAR tracks: tri-ovals and D-shaped ovals).
+# Ovals whose front is a bend at the line itself (encyclopedia list of stock car tracks: tri-ovals and D-shaped ovals).
 # Every other oval's line lies on a straight piece: a plain oval, the flat of a quad-oval (Charlotte, Texas,
 # Atlanta), past Talladega's tri-oval, before Phoenix's dogleg.
-CURVED_FRONT = {'daytona', 'richmond', 'lasvegas', 'kansas', 'michigan', 'nashville', 'chicagoland', 'iowa'}
+CURVED_FRONT = {'daytona', 'richmond', 'lasvegas', 'kansas', 'michigan', 'nashville', 'joliet', 'iowa'}
 
 
 def bend_at(loop, lat, lon, reach_m):
@@ -391,7 +366,7 @@ def width_m(kind, miles, tid):
     # OpenStreetMap rarely maps a raceway's width and the vector tiles drop it: typical widths
     # by kind (superspeedways about 18 m, intermediate ovals 16 m, short ovals 15 m, road courses 13 m).
     if kind == 'oval':
-        return 18.0 if miles >= 2.4 and tid not in ('indianapolis', 'pocono') else 16.0 if miles >= 1.0 else 15.0
+        return 18.0 if miles >= 2.4 and tid not in ('indianapolis', 'longpond') else 16.0 if miles >= 1.0 else 15.0
     return 13.0
 
 
@@ -478,11 +453,11 @@ def courses(path, cache):
     """--courses: the ROUTES courses into the tracks.json there is, and nothing else."""
     with open(path, encoding='utf-8') as f:
         doc = json.load(f)
-    for tid, name, place, kind, miles, bank, wiki, note, (lat, lon) in TRACKS:
+    for tid, place, kind, miles, bank, note, (lat, lon) in TRACKS:
         if tid not in ROUTES:
             continue
         e = next(t for t in doc['tracks'] if t['id'] == tid)
-        put_route(e, fetch(cache, {'charlotteroval': 'charlotte', 'indianapolisrc': 'indianapolis'}.get(tid, tid), lat, lon))
+        put_route(e, fetch(cache, {'concordroad': 'charlotte', 'indianapolisrc': 'indianapolis'}.get(tid, tid), lat, lon))
         e['note'] = note
         dated = 'OpenStreetMap course route (ODbL), fetched '
         e['sources'] = [s for s in e['sources'] if not s.startswith(dated)] + [dated + time.strftime('%Y-%m-%d')]
@@ -500,7 +475,7 @@ def surfaces(path, cache):
         ways = None
         if SURFACES[e['id']][0] == 'mixed':
             lat, lon = e['centre']
-            ways = fetch(cache, {'charlotteroval': 'charlotte', 'indianapolisrc': 'indianapolis'}.get(e['id'], e['id']), lat, lon)
+            ways = fetch(cache, {'concordroad': 'charlotte', 'indianapolisrc': 'indianapolis'}.get(e['id'], e['id']), lat, lon)
         put_surface(e, ways)
     write(path, doc)
     print(path, 'surfaces of', len(doc['tracks']), 'tracks')
@@ -525,14 +500,14 @@ def main():
     if '--surfaces' in sys.argv:
         return surfaces(path, cache)
     out = []
-    for tid, name, place, kind, miles, bank, wiki, note, (lat, lon) in TRACKS:
-        key = {'charlotteroval': 'charlotte', 'indianapolisrc': 'indianapolis'}.get(tid, tid)
+    for tid, place, kind, miles, bank, note, (lat, lon) in TRACKS:
+        key = {'concordroad': 'charlotte', 'indianapolisrc': 'indianapolis'}.get(tid, tid)
         # A road course on an oval (the Roval, Indianapolis's) starts on the oval's frontstretch and
         # keeps the oval's banked loop where it runs on it.
         a = analyse(fetch(cache, key, lat, lon), lat, lon, oval=kind == 'oval' or key != tid, start_at=OVAL_STARTS.get(tid))
-        e = dict(id=tid, name=name, place=place, kind=kind, length_mi=miles, mapped_mi=a['mapped_mi'], start=a['start'], bearing=a['bearing'],
+        e = dict(id=tid, place=place, kind=kind, length_mi=miles, mapped_mi=a['mapped_mi'], start=a['start'], bearing=a['bearing'],
                  centre=a['centre'], width_m=width_m(kind, miles, tid),
-                 sources=['OpenStreetMap highway=raceway ways (ODbL), fetched ' + time.strftime('%Y-%m-%d'), WIKI + wiki], note=note)
+                 sources=['OpenStreetMap highway=raceway ways (ODbL), fetched ' + time.strftime('%Y-%m-%d'), PAGE], note=note)
         e['sources'][1:1] = PRIMARY_SOURCES.get(tid, [])
         put_surface(e, fetch(cache, key, lat, lon) if SURFACES[tid][0] == 'mixed' else None)
         if tid in BOUNDS_LINE:
@@ -561,12 +536,12 @@ def main():
                 print(f"{tid}: mapped loop or grid moved; resample the elevation profile for the new geometry")
         if tid not in ROUTES and line_fault(e):
             raise SystemExit(line_fault(e) + ': name the point in OVAL_STARTS')
-        out.append(named(e, name))
+        out.append(named(e))
         print(f"{tid:15} {a['mapped_mi']:6.3f} mi mapped / {miles} published, start {a['start']} bearing {a['bearing']}")
     for street in STREETS:
         put_surface(street)
-    out += [named(street, street['name']) for street in STREETS]
-    doc = dict(version=1, note='Race tracks of the pause menu (OsdsTracks), made by scripts/tracks/curate.py. A track is called by its city and state (name). never_shown_names and never_shown_search are only for the search box and for recognising the place in map data: never show them. Start points, bearings, centres and oval loops come from OpenStreetMap highway=raceway ways (ODbL). Published dimensions use the sources listed for each track. OSDS is not affiliated with or endorsed by any track or racing series.', tracks=out)
+    out += [named(street) for street in STREETS]
+    doc = dict(version=1, note="Race tracks of the pause menu (OsdsTracks), made by scripts/tracks/curate.py. A track is called by its city and state (name). old_names, old_words and old_starts are hashes (curate.py, name_hash) of names a track has on the map: the game uses them to put the city in the name's place and to find the track in the search box; old_ids are ids older saves may hold. Start points, bearings, centres, oval loops and road courses' course lines come from OpenStreetMap highway=raceway ways (ODbL). Published dimensions use the sources listed for each track. OSDS is not affiliated with or endorsed by any track or racing series.", tracks=out)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     for e in doc['tracks']:
         old = crossed.get(e['id'])

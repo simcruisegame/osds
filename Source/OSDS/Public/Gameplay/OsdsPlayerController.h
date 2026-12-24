@@ -127,6 +127,11 @@ private:
 	void ChoosePlace(const FOsdsPlace& Place);
 	/** The atlas's cockpit settings: 0 sound, 1 HUD level, 2 head motion, 3 rumble strength. */
 	void ChangeSetting(int32 Index);
+	/** Automatic, manual, or manual with the driver's own clutch (OsdsDriveHintText::EGearbox): set at once, saved, and said. */
+	void SetGearbox(int32 Gearbox);
+	int32 GetGearbox() const;
+	/** The three gearbox choices in a short list, each with this device's buttons. */
+	void OpenGearbox();
 	bool SurpriseMe();
 	FOsdsAtlasView AtlasView() const;
 	AOsdsPlayerCameraManager* GetSimCamera() const;
@@ -396,6 +401,8 @@ protected:
 	TSharedRef<SWidget> ShowCarBusy(const FString& Title, const FString& Help);
 	bool bAddingCar = false;
 	FString CarLoading;
+	/** That car is ready and only waits for the menu to close. */
+	bool bCarReady = false;
 	/** Counts the calls of SwitchCar: an older one's ticker stops itself. */
 	int32 CarSwitchSerial = 0;
 	void StopCarSwitch();

@@ -66,6 +66,11 @@ namespace OsdsTheme
 		return FPaths::Combine(OsdsTileData::RepositoryRoot(), TEXT("data"), TEXT("fonts"), TEXT("overpass"), FString::Printf(TEXT("Overpass-%s.ttf"), WeightName(Weight)));
 	}
 
+	FString MarksFontPath(EWeight Weight)
+	{
+		return FPaths::Combine(OsdsTileData::RepositoryRoot(), TEXT("data"), TEXT("fonts"), TEXT("osds-marks"), FString::Printf(TEXT("OSDSMarks-%s.ttf"), WeightName(Weight)));
+	}
+
 	bool HasOverpass()
 	{
 		static const bool bHas = IFileManager::Get().FileExists(*FontPath(EWeight::Regular));
@@ -84,7 +89,17 @@ namespace OsdsTheme
 		{
 			const FString Path = FontPath(Weight);
 			// Lazy load: FreeType reads the face from the loose file on first use (packaged builds copy data/).
-			Slot = MakeShared<FCompositeFont>(FName(*FString::Printf(TEXT("Overpass%s"), WeightName(Weight))), Path, EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
+			const FName Face(*FString::Printf(TEXT("Overpass%s"), WeightName(Weight)));
+			const TSharedRef<FCompositeFont> Made = MakeShared<FCompositeFont>(Face, Path, EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
+			// The okina of Hawaiian names (U+02BB): Overpass has none, so that one letter comes from a file of its own in
+			// the same weight (scripts/make-marks-font.py).
+			if (const FString Marks = MarksFontPath(Weight); IFileManager::Get().FileExists(*Marks))
+			{
+				FCompositeSubFont& Sub = Made->SubTypefaces.AddDefaulted_GetRef();
+				Sub.Typeface.AppendFont(Face, Marks, EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
+				Sub.CharacterRanges.Add(FInt32Range(FInt32Range::BoundsType::Inclusive(OkinaLetter), FInt32Range::BoundsType::Inclusive(OkinaLetter)));
+			}
+			Slot = Made;
 		}
 		return FSlateFontInfo(Slot, Points);
 	}

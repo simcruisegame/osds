@@ -23,7 +23,7 @@ struct FOsdsTilePlan;
 namespace OsdsSavedTiles
 {
 	/** Raised when what a file holds changes. */
-	inline constexpr uint32 FormatVersion = 1;
+	inline constexpr uint32 FormatVersion = 2;
 	/** The map helper keeps map data for 30 days and then asks if it changed: a finished tile is no older. */
 	inline constexpr int32 FullDays = 30;
 	/** A tile built while a provider did not answer is good for a day, so it is whole soon after (estimate). */

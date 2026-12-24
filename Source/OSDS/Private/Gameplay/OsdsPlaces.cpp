@@ -227,10 +227,7 @@ namespace OsdsPlaces
 					continue;
 				}
 				// Another place with the venue's name in its own (a museum, a campground) stays itself; only the name changes.
-				FString Old;
-				for (const FString& Name : Track->HiddenNames) if (Name.Len() > Old.Len() && Place.Title.Contains(Name)) Old = Name;
-				if (!Old.IsEmpty()) Place.Title.ReplaceInline(*Old, *Track->Place);
-				Place.Title = OsdsTracks::Shown(Place.Title);
+				Place.Title = OsdsTracks::Shown(OsdsTracks::WithCity(Place.Title));
 			}
 			if (Place.IsValid()) Places.Add(MoveTemp(Place));
 		}

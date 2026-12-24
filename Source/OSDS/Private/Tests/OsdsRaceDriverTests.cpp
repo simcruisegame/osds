@@ -123,7 +123,7 @@ bool FOsdsRaceDriverTracksTest::RunTest(const FString&)
 {
 	// The real courses: the top level laps each without leaving the track, near its plan.
 	const FOsdsLineCar Car = FOsdsLineCar::FromCar(FOsdsCarDefinition());
-	for (const TCHAR* Id : { TEXT("lagunaseca"), TEXT("watkinsglen"), TEXT("bristol"), TEXT("limerock") })
+	for (const TCHAR* Id : { TEXT("monterey"), TEXT("watkinsglen"), TEXT("bristol"), TEXT("lakeville") })
 	{
 		const FOsdsTrack* T = OsdsTracks::All().FindByPredicate([Id](const FOsdsTrack& X) { return X.Id == Id; });
 		if (!TestNotNull(FString::Printf(TEXT("%s in the data"), Id), T) || T->CourseLonLat.Num() < 8) continue;
@@ -225,7 +225,7 @@ bool FOsdsRaceDriverHotBrakesTest::RunTest(const FString&)
 	if (!TestNotNull(TEXT("osds.Race.DriverFeel"), Feel)) return false;
 	const int32 Before = Feel->GetInt();
 	ON_SCOPE_EXIT { Feel->Set(Before, ECVF_SetByCode); };
-	const TCHAR* Pairs[][2] = { { TEXT("lagunaseca"), TEXT("meridian_z") }, { TEXT("cota"), TEXT("formulacar") }, { TEXT("cota"), TEXT("nextgenstock") } };
+	const TCHAR* Pairs[][2] = { { TEXT("monterey"), TEXT("meridian_z") }, { TEXT("austin"), TEXT("formulacar") }, { TEXT("austin"), TEXT("nextgenstock") } };
 	for (const auto& Pair : Pairs)
 	{
 		const FOsdsTrack* Place = OsdsTracks::All().FindByPredicate([&Pair](const FOsdsTrack& X) { return X.Id == Pair[0]; });
@@ -616,7 +616,7 @@ bool FOsdsRacePassTracksTest::RunTest(const FString& Parameters)
 	// alone on its line already puts its side up to 0.6 m past the painted edge here (kerbs): two abreast may use the
 	// kerb, as track limits count it, and no more. Bristol with 5 %: a 3 % faster car rarely gets by there, see below.
 	struct FCase { const TCHAR* Track; double Faster; };
-	for (const FCase& Case : { FCase{ TEXT("lagunaseca"), 1.03 }, FCase{ TEXT("limerock"), 1.03 }, FCase{ TEXT("cota"), 1.03 }, FCase{ TEXT("watkinsglen"), 1.03 }, FCase{ TEXT("bristol"), 1.05 } })
+	for (const FCase& Case : { FCase{ TEXT("monterey"), 1.03 }, FCase{ TEXT("lakeville"), 1.03 }, FCase{ TEXT("austin"), 1.03 }, FCase{ TEXT("watkinsglen"), 1.03 }, FCase{ TEXT("bristol"), 1.05 } })
 	{
 		FOsdsRacingLine Line;
 		double Width = 0.0;
@@ -638,7 +638,7 @@ bool FOsdsRacePassTracksTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("%s: no car's side past the kerb (%.2f m)"), Case.Track, WorstOut), WorstOut <= FOsdsTrackLimits::KerbM);
 	}
 	// Two cars just as fast: the second follows, and does not pull out where the first brakes or speeds up before it.
-	for (const TCHAR* Id : { TEXT("lagunaseca"), TEXT("watkinsglen") })
+	for (const TCHAR* Id : { TEXT("monterey"), TEXT("watkinsglen") })
 	{
 		FOsdsRacingLine Line;
 		double Width = 0.0, MostLane = 0.0;

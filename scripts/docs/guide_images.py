@@ -237,7 +237,7 @@ def add_car():
 def cars():
     pick = ['nb2001_lowered', 'mini15s', 'porsche992', 'carboncoupe', 'stockcar', 'nextgenstock', 'ovalcar', 'prototype', 'gt1', 'formulacar']
     measured = {'mini15s', 'porsche992', 'carboncoupe'}  # a road test stands behind all three numbers; see "sources" in the car files
-    names = {'nb2001_lowered': '2001 Miata (turbo)', 'mini15s': '2015 MINI Cooper S', 'porsche992': 'Porsche 911 Carrera S'}
+    names = {'nb2001_lowered': 'Green Bean', 'mini15s': 'Biggie', 'porsche992': 'Danke'}
     cols = [('target_0_60_s', '0-60 mph', 'seconds, shorter is quicker', 7, '{:g}'),
             ('target_70_0_ft', 'Stopping from 70 mph', 'feet, shorter is better', 180, '{:.0f}'),
             ('target_skidpad_g', 'Grip in a corner', 'g, longer is better', 1.75, '{:.2f}')]
@@ -270,7 +270,7 @@ def tracks():
     for name, title, key, per, ch, scale in [('track-ovals', '22 ovals, all at the same scale', 'loop', 6, 162, .051),
                                              ('track-road-courses', '14 road courses, the outlines at the same scale', 'course', 4, 224, .066)]:
         # The two road courses that share a place with an oval are named beside the picture.
-        ts = [t for t in every if t.get(key) and (t['kind'] == 'oval') == (key == 'loop') and t['id'] not in ('charlotteroval', 'indianapolisrc')]
+        ts = [t for t in every if t.get(key) and (t['kind'] == 'oval') == (key == 'loop') and t['id'] not in ('concordroad', 'indianapolisrc')]
         oval = key == 'loop'
         cw = (W - 56) / per
         b = ''

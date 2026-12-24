@@ -1,0 +1,481 @@
+{
+ "daytona": {
+  "old_names": [
+   "0796df7a860978e9"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "4d0ca3ea0e9bd5cd",
+   "e20d5a26afd56645"
+  ]
+ },
+ "talladega": {
+  "old_names": [
+   "e5eec1dbdee704af",
+   "de5a5a8d0d25e361"
+  ],
+  "old_words": [
+   "cbcea86d795aed4a"
+  ],
+  "old_starts": [
+   "7e7353f384c29905",
+   "c292d28dd1a3197c",
+   "d9099fd1fc3f7b70"
+  ]
+ },
+ "richmond": {
+  "old_names": [
+   "03236e8e521d647d",
+   "81173fa65a342265"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "1d69711e1de394e1",
+   "a5c0e42d5b50af69"
+  ]
+ },
+ "bristol": {
+  "old_names": [
+   "3ac33e57a2f518e5",
+   "127ae3f70e070bde",
+   "d0af63c43c8c98a8"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "2573c60a351cb7f4",
+   "6bde2bb1d42a48b1",
+   "8e4b43b17f241618"
+  ]
+ },
+ "martinsville": {
+  "old_names": [
+   "0be2ba1084fb162d"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "32288fb2358fba99"
+  ]
+ },
+ "charlotte": {
+  "old_names": [
+   "27b58e2662c1e2f4",
+   "b5728e11b3bdf306"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "158c90c291d416dc",
+   "4b3b5640410dbcab",
+   "6e710a92b0df3656",
+   "82632344214e4835",
+   "ce3dc7ad7119a3cc"
+  ]
+ },
+ "darlington": {
+  "old_names": [
+   "e06b385815fa78d1"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "1739a4babd94aafd"
+  ]
+ },
+ "indianapolis": {
+  "old_names": [
+   "cfd5fc75a4b4aeb1",
+   "2b209c294e8424e6"
+  ],
+  "old_words": [
+   "f5dcbec57abde015",
+   "dbdc3a4d29e7bd55",
+   "ffada93829a2e25e"
+  ],
+  "old_starts": [
+   "5c914090d579a9bc",
+   "c76408e62a6e8ab5",
+   "cdc73e8b59d8b82c"
+  ]
+ },
+ "phoenix": {
+  "old_names": [
+   "eb02f1ef71633390",
+   "2ebf919ae5529f8c",
+   "5bc4b14aee4b70fc"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "6c98bb3fafb9f758",
+   "b21f93fdee8424cc"
+  ]
+ },
+ "lasvegas": {
+  "old_names": [
+   "fe33a7e32b139dfa"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "10cf0724f1492491",
+   "550a17a2bd61c298"
+  ]
+ },
+ "texas": {
+  "old_names": [
+   "6e2de82e311fcc37"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "198a45116b70cf7f",
+   "6bf43f4878d98bba"
+  ]
+ },
+ "kansas": {
+  "old_names": [
+   "f4f95187faeb0e54"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "8eb865a7dc2679b6"
+  ]
+ },
+ "michigan": {
+  "old_names": [
+   "a7d528e5049aa41f"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "357fdfaedcb8ef07",
+   "35ed84b267b5f89b"
+  ]
+ },
+ "longpond": {
+  "old_names": [
+   "1ab971a34f626955",
+   "821dd7a3f825242d"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "5767f034328fcc79",
+   "8df5a054570cc771"
+  ],
+  "old_ids": [
+   "8df5a054570cc771"
+  ]
+ },
+ "dover": {
+  "old_names": [
+   "cb95e1f99ab0c75a",
+   "5d11d88f22d93c0d",
+   "2844980f0a934842"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "67a0e68ee415ed00",
+   "7d7c072492b91a84",
+   "8e8c4bab0d54b371",
+   "c6b9d5116ce6e2f8",
+   "cf5d4857f104d879"
+  ]
+ },
+ "nashville": {
+  "old_names": [
+   "ce855b8d459c78d4"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "374f4282033a8645"
+  ]
+ },
+ "atlanta": {
+  "old_names": [
+   "d6fa876713a23e29",
+   "b15a16e0c7adac76",
+   "65c01cf6c2899df4"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "2c2b6cb1ee48a470",
+   "70e3d0bd070ca26c",
+   "cdeca99f7a97178d",
+   "e8a430b3cf3e3214"
+  ]
+ },
+ "homestead": {
+  "old_names": [
+   "2245f8a31cad6148"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "42e2b872afc7dbb2",
+   "792910b3b10f5221"
+  ]
+ },
+ "joliet": {
+  "old_names": [
+   "b8212a01bee8a908"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "8b37cc61626086f2"
+  ],
+  "old_ids": [
+   "8b37cc61626086f2"
+  ]
+ },
+ "iowa": {
+  "old_names": [
+   "993360229a7308bd"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "fcbbe7c57e20e009"
+  ]
+ },
+ "madison": {
+  "old_names": [
+   "6d8b2799440164f5",
+   "5009d4b6bdcd05a4",
+   "278c3150ec974229",
+   "a826e1c0eaebcf55"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "392bbe1e8f0d35c0",
+   "3db37340a79fbd36",
+   "4f59ff5e730c8af3",
+   "714c44ab9ca1071b",
+   "9334b30dc9856d71",
+   "9d2717bfe2cfa019"
+  ],
+  "old_ids": [
+   "9d2717bfe2cfa019"
+  ]
+ },
+ "newhampshire": {
+  "old_names": [
+   "86a54f6dc62937cd",
+   "8d766d2c06e73d06"
+  ],
+  "old_words": [
+   "4af1933379aa8158",
+   "10c128bab8e45de3"
+  ],
+  "old_starts": [
+   "7d33f253afb75bd0",
+   "ac5a7a3ea8d6e4dc",
+   "e9ac180fa5c018b9"
+  ]
+ },
+ "watkinsglen": {
+  "old_names": [
+   "c721c4c206bc3d2c",
+   "1d56ef6cd5475f70"
+  ],
+  "old_words": [
+   "6bdb4a7a24516100"
+  ],
+  "old_starts": [
+   "a984c2e90a0594c0",
+   "d371c92faaacd6bc"
+  ]
+ },
+ "sonoma": {
+  "old_names": [
+   "232e6cface118116",
+   "49599a6e07b87ac1",
+   "53969a71ea56801f"
+  ],
+  "old_words": [
+   "eef00248422475cd"
+  ],
+  "old_starts": [
+   "204a29e1e71afbc6",
+   "7f7a483030850c6b",
+   "a61a4455cf693e9f"
+  ]
+ },
+ "austin": {
+  "old_names": [
+   "0c9f5883d5441fef"
+  ],
+  "old_words": [
+   "0bebf391197a4958"
+  ],
+  "old_starts": [
+   "e734396b5871a5bd",
+   "f1e717d233a3e262",
+   "fb072aa4cde82414"
+  ],
+  "old_ids": [
+   "0bebf391197a4958"
+  ]
+ },
+ "elkhartlake": {
+  "old_names": [
+   "99ced3512707266f"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "a385191ff0edbb1b"
+  ],
+  "old_ids": [
+   "b83265aaed465245"
+  ]
+ },
+ "concordroad": {
+  "old_names": [
+   "ffba87cf9ed5cf16",
+   "dec27f190af0fdf1",
+   "bda88ad4b0e43ec3"
+  ],
+  "old_words": [
+   "145e79468e00b6c5"
+  ],
+  "old_starts": [
+   "27b58e2662c1e2f4",
+   "4b3b5640410dbcab",
+   "6e710a92b0df3656",
+   "b54e45b2cba43f1a"
+  ],
+  "old_ids": [
+   "22a365a6c4c6ca33"
+  ]
+ },
+ "indianapolisrc": {
+  "old_names": [
+   "dba51edf0e5e2466",
+   "0cfa18ee535445bb",
+   "7dfd15f5f9301dbb"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "5f5841423e6417d2",
+   "7e1793b216c31fd2",
+   "7f3559622f0b2cdb",
+   "c76408e62a6e8ab5",
+   "cdc73e8b59d8b82c",
+   "cfd5fc75a4b4aeb1",
+   "d1d975cce4c5a361"
+  ]
+ },
+ "monterey": {
+  "old_names": [
+   "64917b54d5075f0d",
+   "cda84ba1648d37dd",
+   "37f097cd6ca1e3de",
+   "8a0f4b6988c38d13",
+   "141d47d8944cd5e0"
+  ],
+  "old_words": [
+   "5b522c23ce609b59",
+   "3da4a5e05b40adf7"
+  ],
+  "old_starts": [
+   "4c38a2a4bb16dd3c",
+   "82fb9fadf6e93a6b",
+   "b44ebafff1c34cfe",
+   "f57c835a742d6b03"
+  ],
+  "old_ids": [
+   "18e60fe4c7feed5b"
+  ]
+ },
+ "braselton": {
+  "old_names": [
+   "0c88e24bbda99548",
+   "655651e1e1de2b4b",
+   "026aca7a97fc68f2"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "52552612d476abd2",
+   "a385191ff0edbb1b",
+   "de1a103dc6cb7f24"
+  ],
+  "old_ids": [
+   "e8e56a1e642f895a"
+  ]
+ },
+ "sebring": {
+  "old_names": [
+   "6291e61b0caafe87"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "2a1d19244b3aa557",
+   "32823c2fc363d50b"
+  ]
+ },
+ "lakeville": {
+  "old_names": [
+   "83590c4a63be4fdb",
+   "f31183c5851fe4c9"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "bf5595ad6957925c",
+   "f9735b272e23d0a5"
+  ],
+  "old_ids": [
+   "d5d146423645080d"
+  ]
+ },
+ "alton": {
+  "old_names": [
+   "02f204b7e5df97c6"
+  ],
+  "old_words": [
+   "68e908194eba7a56"
+  ],
+  "old_starts": [
+   "5c6ec2d0ff152b4e",
+   "6807c3723e112496"
+  ],
+  "old_ids": [
+   "68e908194eba7a56"
+  ]
+ },
+ "lexington": {
+  "old_names": [
+   "118d1781dba84e86"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "19ab51bca4904014",
+   "2956bb98e7209b27",
+   "f8c0d8617c0c7b81"
+  ],
+  "old_ids": [
+   "398ec7b415cc0b9a"
+  ]
+ },
+ "birmingham": {
+  "old_names": [
+   "025e0eae3fbbb3db"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "17b29f9b206ee71f",
+   "ac50b8fe3c9c1ca5"
+  ],
+  "old_ids": [
+   "17b29f9b206ee71f"
+  ]
+ },
+ "longbeach": {
+  "old_names": [
+   "d74f184a85bff4a0",
+   "c4843578af8ca7a1",
+   "ff49e9d1bdbd9862"
+  ],
+  "old_words": [],
+  "old_starts": [
+   "32bc802977d505fd",
+   "377bccf4f44f3cc1",
+   "892e9565367e7bac",
+   "9515b94139fbb77d",
+   "b50f8fc532287d83",
+   "cde8c9ad70d16733",
+   "f7bc532954452854",
+   "ff4a270b61f9529a"
+  ]
+ }
+}

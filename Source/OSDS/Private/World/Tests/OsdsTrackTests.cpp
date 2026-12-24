@@ -83,17 +83,17 @@ bool FOsdsTrackDataTest::RunTest(const FString& Parameters)
 			// An oval's published length is measured on a line away from the centre, which its loop on
 			// the map follows (Darlington maps 4.5 % short): 5 % there (estimate).
 			TestTrue(FString::Printf(TEXT("%s: course %.3f mi against %.3f published (%+.1f %%)"), *T.Id, Mi, T.LengthMi, Off * 100.0),
-				FMath::Abs(Off) <= (T.Kind == EOsdsTrackKind::Oval ? 0.05 : T.Id == TEXT("barber") ? 0.035 : 0.03));  // Barber: the map's one closed course; 2.38 mi and 2.3 mi are both published (bugs.md T2)
+				FMath::Abs(Off) <= (T.Kind == EOsdsTrackKind::Oval ? 0.05 : T.Id == TEXT("birmingham") ? 0.035 : 0.03));  // Barber: the map's one closed course; 2.38 mi and 2.3 mi are both published (bugs.md T2)
 		}
 	}
 	TestTrue(TEXT("22 ovals"), Ovals >= 22);
 	TestTrue(TEXT("12 road courses"), Roads >= 12);
-	for (const TCHAR* Must : { TEXT("richmond"), TEXT("daytona"), TEXT("talladega"), TEXT("bristol"), TEXT("watkinsglen"), TEXT("lagunaseca"), TEXT("cota"), TEXT("charlotteroval") })
+	for (const TCHAR* Must : { TEXT("richmond"), TEXT("daytona"), TEXT("talladega"), TEXT("bristol"), TEXT("watkinsglen"), TEXT("monterey"), TEXT("austin"), TEXT("concordroad") })
 	{
 		TestTrue(FString::Printf(TEXT("%s is in the list"), Must), Ids.Contains(Must));
 	}
 	// A road course on an oval is its own course, not the oval it starts on.
-	for (const TCHAR* Id : { TEXT("charlotteroval"), TEXT("indianapolisrc") })
+	for (const TCHAR* Id : { TEXT("concordroad"), TEXT("indianapolisrc") })
 	{
 		const FOsdsTrack* T = All.FindByPredicate([Id](const FOsdsTrack& R) { return R.Id == Id; });
 		if (!TestNotNull(Id, T)) continue;
@@ -507,7 +507,7 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 	// 1/m over a 4 m span: 0.01 is about 9 m/s^2 at 30 m/s (estimate of what a banked track should stay under).
 	constexpr double MaxCurvature = 0.01;
 	constexpr double LengthM = 800.0;
-	const TSet<FString> Ids = { TEXT("daytona"), TEXT("talladega"), TEXT("bristol"), TEXT("martinsville"), TEXT("roadamerica"), TEXT("cota") };
+	const TSet<FString> Ids = { TEXT("daytona"), TEXT("talladega"), TEXT("bristol"), TEXT("martinsville"), TEXT("elkhartlake"), TEXT("austin") };
 	for (const FOsdsTrack& T : OsdsTracks::All())
 	{
 		// OSDS_ALL_TRACKS=1 checks every track in data/tracks (about 30 s each), not only the six;
@@ -1197,7 +1197,7 @@ bool FOsdsTrackAcrossStepsTest::RunTest(const FString&)
 	constexpr double MaxWebShare = 0.10, MaxWebTileShare = 0.15; // #281: a track's tiles together, and any one tile
 	constexpr double StepM = 0.25, SiteEveryM = 10.0, InfieldM = 15.0, WallClearM = 0.4;
 	const FOsdsAtlasConfig Config = FOsdsAtlasConfig::ResolveDefault();
-	const TSet<FString> Ids = { TEXT("bristol"), TEXT("martinsville"), TEXT("richmond"), TEXT("daytona"), TEXT("kansas"), TEXT("roadamerica"), TEXT("watkinsglen") };
+	const TSet<FString> Ids = { TEXT("bristol"), TEXT("martinsville"), TEXT("richmond"), TEXT("daytona"), TEXT("kansas"), TEXT("elkhartlake"), TEXT("watkinsglen") };
 	const FString Pick = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_ALL_TRACKS"));
 	TArray<FString> Picked;
 	Pick.ParseIntoArray(Picked, TEXT(","));
@@ -1724,17 +1724,14 @@ bool FOsdsTrackCityNamesTest::RunTest(const FString& Parameters)
 {
 	const TArray<FOsdsTrack>& All = OsdsTracks::All();
 	TestEqual(TEXT("the curated tracks"), All.Num(), 36);
-	TArray<FString> OldNames;
-	for (const FOsdsTrack& T : All) OldNames.Append(T.HiddenNames);
-	TestTrue(TEXT("the old names are kept to search by"), OldNames.Num() >= All.Num());
+	// The data has hashes of the old names, not the names: the hash of a made-up name, in Python (curate.py, name_hash) and here.
+	TestEqual(TEXT("FNV-1a's published value for 'a'"), OsdsTracks::NameHash(TEXT("a")), 0xaf63dc4c8601ec8cull);
+	TestEqual(TEXT("words alone count"), OsdsTracks::NameHash(TEXT("Otto's  Speed-Way, 2")), OsdsTracks::NameHash(TEXT("otto s speed way 2")));
 
 	// No old name, and no word of one, in anything shown. The town of Speedway, Indiana is a real place.
-	auto Clean = [this, &OldNames](const FString& Id, const FString& Text)
+	auto Clean = [this](const FString& Id, const FString& Text)
 	{
-		for (const FString& Old : OldNames)
-		{
-			if (Text.Contains(Old)) AddError(FString::Printf(TEXT("%s: '%s' shows the old name %s"), *Id, *Text, *Old));
-		}
+		if (OsdsTracks::Named(Text)) AddError(FString::Printf(TEXT("%s: '%s' shows an old name"), *Id, *Text));
 		const FString Rest = Text.Replace(TEXT("Speedway, Indiana"), TEXT("Indiana"));
 		for (const TCHAR* Word : { TEXT("Speedway"), TEXT("Raceway"), TEXT("International"), TEXT("Motor"), TEXT("Circuit"), TEXT("Roval"), TEXT("Park") })
 		{
@@ -1758,23 +1755,35 @@ bool FOsdsTrackCityNamesTest::RunTest(const FString& Parameters)
 		Clean(T.Id, OsdsTracks::Detail(T));
 
 		// Every old name finds it first, in the search box too, and the map's use of the name shows the city.
-		TestTrue(FString::Printf(TEXT("%s: has an old name"), *T.Id), T.HiddenNames.Num() > 0);
-		TArray<FString> Typed = T.HiddenNames;
-		Typed.Append(T.HiddenSearch);
-		for (const FString& Old : Typed)
-		{
-			const TArray<const FOsdsTrack*> Hits = OsdsTracks::Search(Old.ToLower());
-			TestTrue(FString::Printf(TEXT("'%s' finds %s"), *Old, *T.Id), Hits.Num() > 0 && Hits[0]->Id == T.Id);
-			const OsdsPlaces::FQueryAnswer Answer = OsdsPlaces::ParseQuery(Old);
-			TestTrue(FString::Printf(TEXT("'%s' in the search box"), *Old), Answer.Places.Num() > 0 && Answer.Places[0].TrackId == T.Id && Answer.bTracksFirst);
-			for (const FOsdsPlace& P : Answer.Places) Clean(P.TrackId, P.Title);
-		}
-		for (const FString& Old : T.HiddenNames)
-		{
-			TestEqual(FString::Printf(TEXT("'%s' on the map"), *Old), OsdsTracks::Shown(Old), T.Place);
-			TestEqual(FString::Printf(TEXT("'%s' in an older save"), *Old), OsdsTracks::ShownTitle(Old + TEXT(" · ") + T.Place), T.Name);
-		}
+		TestTrue(FString::Printf(TEXT("%s: has an old name"), *T.Id), T.OldNames.Num() > 0);
+		for (const uint64 Hash : T.OldNames) TestEqual(FString::Printf(TEXT("%s: an old name is one track's"), *T.Id), All.FilterByPredicate([Hash](const FOsdsTrack& X) { return X.OldNames.Contains(Hash); }).Num(), 1);
 	}
+	const TPair<const TCHAR*, const TCHAR*> Known[] = { { TEXT("Bristol Motor Speedway"), TEXT("bristol") }, { TEXT("Pocono Raceway"), TEXT("longpond") },
+		{ TEXT("Indianapolis Motor Speedway"), TEXT("indianapolis") }, { TEXT("World Wide Technology Raceway"), TEXT("madison") } };
+	for (const TPair<const TCHAR*, const TCHAR*>& Pair : Known)
+	{
+		const FString Old = Pair.Key;
+		const FOsdsTrack* Track = OsdsTracks::Find(Pair.Value);
+		if (!TestNotNull(Pair.Value, Track)) continue;
+		const FOsdsTrack& T = *Track;
+		const TArray<const FOsdsTrack*> Hits = OsdsTracks::Search(Old.ToLower());
+		TestTrue(FString::Printf(TEXT("'%s' finds %s"), *Old, *T.Id), Hits.Num() > 0 && Hits[0]->Id == T.Id);
+		const OsdsPlaces::FQueryAnswer Answer = OsdsPlaces::ParseQuery(Old);
+		TestTrue(FString::Printf(TEXT("'%s' in the search box"), *Old), Answer.Places.Num() > 0 && Answer.Places[0].TrackId == T.Id && Answer.bTracksFirst);
+		for (const FOsdsPlace& P : Answer.Places) Clean(P.TrackId, P.Title);
+		TestEqual(FString::Printf(TEXT("'%s' on the map"), *Old), OsdsTracks::Shown(Old), T.Place);
+		TestEqual(FString::Printf(TEXT("'%s' in a text"), *Old), OsdsTracks::WithCity(TEXT("The ") + Old + TEXT(" shop")), TEXT("The ") + T.Place + TEXT(" shop"));
+		TestEqual(FString::Printf(TEXT("'%s' in an older save"), *Old), OsdsTracks::ShownTitle(Old + TEXT(" · ") + T.Place), T.Name);
+	}
+	// An id of 4.5 in a save, a command line or a script gives the track of today; every other id stays itself.
+	const TPair<const TCHAR*, const TCHAR*> Ids[] = { { TEXT("cota"), TEXT("austin") }, { TEXT("vir"), TEXT("alton") }, { TEXT("pocono"), TEXT("longpond") }, { TEXT("gateway"), TEXT("madison") } };
+	for (const TPair<const TCHAR*, const TCHAR*>& Pair : Ids)
+	{
+		TestEqual(FString::Printf(TEXT("the old id %s"), Pair.Key), OsdsTracks::IdNow(Pair.Key), FString(Pair.Value));
+		const FOsdsTrack* Track = OsdsTracks::Find(Pair.Key);
+		TestTrue(FString::Printf(TEXT("%s is found"), Pair.Key), Track && Track->Id == Pair.Value);
+	}
+	for (const TCHAR* Same : { TEXT("bristol"), TEXT("osm79367315"), TEXT("a-road"), TEXT("") }) TestEqual(TEXT("an id that has not changed"), OsdsTracks::IdNow(Same), FString(Same));
 	const TArray<const FOsdsTrack*> Talladega = OsdsTracks::Search(TEXT("Talladega"));
 	TestTrue(TEXT("Talladega"), Talladega.Num() == 1 && Talladega[0]->Name == TEXT("Lincoln, Alabama"));
 	TestEqual(TEXT("Charlotte finds both"), OsdsTracks::Search(TEXT("Charlotte")).Num(), 2);
@@ -1808,7 +1817,7 @@ bool FOsdsTrackCityNamesTest::RunTest(const FString& Parameters)
 	const TArray<FOsdsPlace> Museum = FromHelper(TEXT("Indianapolis Motor Speedway Museum, Marion, Indiana"));
 	TestTrue(TEXT("a museum is not the track"), Museum.Num() == 1 && Museum[0].TrackId.IsEmpty() && Museum[0].Title == TEXT("Speedway, Indiana Museum, Marion, Indiana"));
 	const TArray<FOsdsPlace> Gateway = FromHelper(TEXT("World Wide Technology Raceway, St. Clair, Illinois"));
-	TestTrue(TEXT("a town after the comma"), Gateway.Num() == 1 && Gateway[0].TrackId == TEXT("gateway"));
+	TestTrue(TEXT("a town after the comma"), Gateway.Num() == 1 && Gateway[0].TrackId == TEXT("madison"));
 
 	// A city's name asks for the city: the helper's answers come first, then the track. An old name asks for the track.
 	const TArray<FOsdsPlace> City = { FOsdsPlace::Make(-86.78, 36.16, TEXT("The city")) };

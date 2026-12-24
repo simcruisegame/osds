@@ -135,6 +135,7 @@ void AOsdsPlayerController::SwitchCar(const FString& CarId, bool bRemember)
 	StopCarSwitch(); // the last one asked for counts, also when it is the car being driven
 	if (!Mode || !Car || CarId == Mode->GetCarId()) return;
 	CarLoading = CarId;
+	bCarReady = false;
 	ShowMessage(FString::Printf(TEXT("Loading %s..."), *Car->Name), 60.f);
 
 	struct FSwitch
@@ -197,7 +198,16 @@ void AOsdsPlayerController::SwitchCar(const FString& CarId, bool bRemember)
 			if (FPlatformTime::Seconds() > End) return true;
 		}
 		// Not under a menu, and not while the present car is being put down.
-		if (Self->IsOverlayOpen() || !Drive->IsDriveReady()) return true;
+		if (Self->IsOverlayOpen() || !Drive->IsDriveReady())
+		{
+			// It waits for the menu, not for the disk: no "Loading ..." any more (the menu's Car row says it is ready).
+			if (!Self->bCarReady)
+			{
+				Self->bCarReady = true;
+				if (AOsdsHUD* Hud = Self->GetSimHUD(); Hud && Hud->GetMessage().StartsWith(TEXT("Loading "))) Hud->ShowMessage(TEXT("The car is ready"), 1.f);
+			}
+			return true;
+		}
 		Self->StopCarSwitch();
 		if (S->bRemember) OsdsPreferences::SetString(TEXT("car"), S->CarId);
 		Drive->RespawnCar(Self, S->CarId);
@@ -211,6 +221,7 @@ void AOsdsPlayerController::StopCarSwitch()
 	++CarSwitchSerial;
 	if (CarLoading.IsEmpty()) return;
 	CarLoading.Reset();
+	bCarReady = false;
 	// In place of its own message only: a race's stays. (An empty one would drop the race's queue.)
 	if (AOsdsHUD* Hud = GetSimHUD(); Hud && Hud->GetMessage().StartsWith(TEXT("Loading "))) Hud->ShowMessage(TEXT("Keeping your car"), 2.f);
 }

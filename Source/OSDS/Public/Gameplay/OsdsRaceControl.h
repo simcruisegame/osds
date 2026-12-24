@@ -277,6 +277,8 @@ public:
 	double PenaltyTimeS(EOsdsPenalty P) const;
 	/** The penalty's words for the board. */
 	static FString PenaltyText(EOsdsPenalty P, double AddS);
+	/** Seconds as shown: "5", or "13.5" where they are not whole, so a penalty and its total always agree. */
+	static FString SecondsText(double S);
 
 private:
 	double Progress(const FOsdsRcCar& C) const { return C.Laps * LapM + C.S; }

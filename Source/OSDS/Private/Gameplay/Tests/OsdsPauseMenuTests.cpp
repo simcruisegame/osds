@@ -102,6 +102,9 @@ bool FOsdsPauseMenuPadTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("the gearbox row"), Menu->GetSelectedRow(), EOsdsMenuRow::Transmission);
 	Press(*Menu, EKeys::Gamepad_DPad_Right);
 	TestTrue(TEXT("right changes the gearbox"), Actions.Last().Key == EOsdsMenuRow::Transmission && Actions.Last().Value == 1);
+	TestTrue(TEXT("the hint for A says there are choices to see"), Menu->GetPadHints().ContainsByPredicate([](const OsdsTheme::FHint& H) { return H.Glyph == TEXT("A") && H.Text == TEXT("See the choices"); }));
+	Press(*Menu, EKeys::Gamepad_FaceButton_Bottom);
+	TestTrue(TEXT("A asks for the gearbox list"), Actions.Last().Key == EOsdsMenuRow::Transmission && Actions.Last().Value == 0);
 	Press(*Menu, EKeys::Gamepad_RightShoulder);
 	TestEqual(TEXT("RB: Seat & view"), Menu->GetPage(), 2);
 	Press(*Menu, EKeys::Gamepad_DPad_Down);
@@ -132,6 +135,39 @@ bool FOsdsPauseMenuPadTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Menu closes"), Closed, 2);
 	Press(*Menu, EKeys::Escape);
 	TestEqual(TEXT("Esc closes"), Closed, 3);
+	return true;
+}
+
+// The season's races were only on the first screen (4.5): the pause menu has them under Race, for the pad and the keys.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPauseMenuSeasonTest, "OSDS.UI.PauseMenuSeason", OsdsPauseMenuTest::Flags)
+bool FOsdsPauseMenuSeasonTest::RunTest(const FString& Parameters)
+{
+	const TArray<SOsdsPauseMenu::FRowInfo>& Drive = SOsdsPauseMenu::Rows(0);
+	const int32 Race = Drive.IndexOfByPredicate([](const SOsdsPauseMenu::FRowInfo& R) { return R.Row == EOsdsMenuRow::Race; });
+	const int32 Season = Drive.IndexOfByPredicate([](const SOsdsPauseMenu::FRowInfo& R) { return R.Row == EOsdsMenuRow::RaceSeason; });
+	if (!TestTrue(TEXT("the season is right under Race"), Race != INDEX_NONE && Season == Race + 1)) return false;
+	TestTrue(TEXT("a row to choose, not a value"), Drive[Season].Kind == SOsdsPauseMenu::EKind::Action);
+	if (!FSlateApplication::IsInitialized())
+	{
+		AddWarning(TEXT("No Slate application: the menu test needs one"));
+		return true;
+	}
+	using OsdsPauseMenuTest::Press;
+	for (const bool bPad : { true, false })
+	{
+		TArray<EOsdsMenuRow> Chosen;
+		auto Make = [&Chosen](int32 Row)
+		{
+			return TSharedRef<SOsdsPauseMenu>(SNew(SOsdsPauseMenu).Row(Row).GetState_Lambda([]() { return FOsdsMenuState(); })
+				.OnAction_Lambda([&Chosen](EOsdsMenuRow R, int32 Dir) { if (Dir == 0) Chosen.Add(R); }));
+		};
+		const TSharedRef<SOsdsPauseMenu> Menu = Make(0);
+		for (int32 i = 0; i < Season; ++i) Press(*Menu, bPad ? EKeys::Gamepad_DPad_Down : EKeys::Down);
+		Press(*Menu, bPad ? EKeys::Gamepad_FaceButton_Bottom : EKeys::Enter);
+		TestTrue(bPad ? TEXT("the pad opens it") : TEXT("the keys open it"), Chosen.Num() == 1 && Chosen[0] == EOsdsMenuRow::RaceSeason);
+		// B in the season's screen opens this menu again with the page and row it was opened from (LeaveSubScreen).
+		TestEqual(TEXT("and back is on the same row"), Make(Menu->GetSelected())->GetSelectedRow(), EOsdsMenuRow::RaceSeason);
+	}
 	return true;
 }
 
@@ -307,6 +343,15 @@ bool FOsdsThemeTest::RunTest(const FString& Parameters)
 {
 	using namespace OsdsTheme;
 	TestTrue(TEXT("the Overpass files are in data/fonts/overpass"), HasOverpass());
+	for (const EWeight W : { EWeight::Regular, EWeight::SemiBold, EWeight::Bold, EWeight::ExtraBold, EWeight::Black })
+	{
+		// The okina: Overpass has none, and Hawaiian names were drawn with an empty box in it (4.5).
+		TestTrue(TEXT("the okina has its file in this weight"), IFileManager::Get().FileExists(*MarksFontPath(W)));
+		const FSlateFontInfo Info = Font(W, 26.f);
+		const FCompositeFont* Face = Info.GetCompositeFont();
+		TestTrue(TEXT("and the font takes it from there"), Face && Face->SubTypefaces.Num() == 1 && Face->SubTypefaces[0].CharacterRanges.Num() == 1
+			&& Face->SubTypefaces[0].CharacterRanges[0].Contains(OkinaLetter));
+	}
 	// Text on the row the player is on and on a row at rest: WCAG AA (4.5) on the darkest and the brightest metal.
 	auto Contrast = [](const FLinearColor& A, const FLinearColor& B)
 	{

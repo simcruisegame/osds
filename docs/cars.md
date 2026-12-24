@@ -21,11 +21,11 @@ Twelve cars to drive: five road cars, six race cars and a drift car. We made all
 
 ## How they compare
 
-![Bar chart of 0-60 mph, stopping from 70 mph and cornering grip for all ten cars. The MINI, the Porsche and the Carbon Coupe use real road tests (the Coupe's is of one real car of its kind); all other numbers are estimates.](images/guide/cars-compare.svg)
+![Bar chart of 0-60 mph, stopping from 70 mph and cornering grip for all ten cars. Biggie, Danke and the Carbon Coupe use real road tests (the Coupe's is of one real car of its kind); all other numbers are estimates.](images/guide/cars-compare.svg)
 
 These are the numbers we aim for. Three are not there yet:
 
-- Green Bean (the turbo Miata in the chart) takes about 6.0 s to 60 mph in our test, not 5.
+- Green Bean (a turbocharged 2001 roadster) takes about 6.0 s to 60 mph in our test, not 5.
 - The Carbon Coupe is new and has not been measured in our tests yet.
 - Real formula cars need about 2.6 s. Ours takes 3.27 s.
 

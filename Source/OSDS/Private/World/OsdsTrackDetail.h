@@ -57,6 +57,15 @@ namespace OsdsTrackDetail
 	 *  unless it GoesOn past one of its ends (in the next tile). */
 	OSDS_API TArray<bool> KeepLongRuns(const TArray<TPair<FVector2d, FVector2d>>& Pieces, double LeastM, TFunctionRef<bool(const FVector2d&)> GoesOn);
 
+	/** The foot of an oval's outside wall may lie this far inside the lap's top edge, where the lap's own ribbon builds it (m): the
+	 *  map's line and the list's differ by up to 3.8 m (measured on the 22 ovals' cards). */
+	inline constexpr double WallInLapM = 4.0;
+	/** ... and where another track does (a road course that shares the lap's edge; estimate). */
+	inline constexpr double WallInYieldM = 1.0;
+	/** Whether the outside wall may have its foot PastTopM out from the lap's top edge (under 0: on the racing surface).
+	 *  bYields: the ribbon that would build it is not the lap. */
+	OSDS_API bool WallFootStands(double PastTopM, bool bYields);
+
 	/** How far the ground under a wall's piece (either face, HalfM off its middle) lies below the line from Za to Zb at
 	 *  most, m (0 to 6): its foot goes that much deeper. */
 	OSDS_API double FootDropM(const FVector2d& A, const FVector2d& B, double Za, double Zb, double HalfM, TFunctionRef<double(const FVector2d&)> GroundAt);

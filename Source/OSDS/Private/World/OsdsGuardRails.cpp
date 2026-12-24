@@ -205,13 +205,18 @@ void AOsdsGuardRails::BuildTile(const FIntPoint& Id)
 		{
 			TArray<double> Drop;
 			Drop.Init(0.0, Ribbon.St.Num());
+			// Nor on a race track or its pit road at the street's own level: a street that ends at one has its shoulder on it.
+			auto OnTrack = [&](const FOsdsRibbonStation& St, int32 At)
+			{
+				return Build->Roads.OnRacingSurface(St.C + St.R * At * (St.HalfW + RailOffsetM), 0.5, St.Height(At * St.HalfW), 1.5);
+			};
 			for (int32 k = 0; k < Ribbon.St.Num(); ++k)
 			{
 				const FOsdsRibbonStation& St = Ribbon.St[k];
 				// Not across a junction: the cut stations are the crossing road.
 				const bool bCut = Ribbon.Sides[Side > 0 ? 1 : 0].Cut.IsValidIndex(k) && Ribbon.Sides[Side > 0 ? 1 : 0].Cut[k];
 				double Edge = 0.0, Out = 0.0;
-				if (bCut || !Ground(St.C + St.R * Side * (St.HalfW + RailOffsetM), Edge) || !Ground(St.C + St.R * Side * (St.HalfW + RailOffsetM + ProbeM), Out)) continue;
+				if (bCut || OnTrack(St, Side) || !Ground(St.C + St.R * Side * (St.HalfW + RailOffsetM), Edge) || !Ground(St.C + St.R * Side * (St.HalfW + RailOffsetM + ProbeM), Out)) continue;
 				Drop[k] = Edge - Out;
 				// OpenStreetMap maps a guard rail beside this station (the tile's context record):
 				// a rail there, whatever the drop (bridges' approaches, curves, medians).
@@ -221,8 +226,12 @@ void AOsdsGuardRails::BuildTile(const FIntPoint& Id)
 					if (Cell && Cell->Sides[Side > 0 ? 1 : 0].Barrier == TEXT("guard_rail")) Drop[k] = FMath::Max(Drop[k], 10.0);
 				}
 			}
-			for (const FIntPoint& Run : HazardRuns(S, Drop))
+			for (FIntPoint Run : HazardRuns(S, Drop))
 			{
+				// The rail's lead past the hazard stops at a race track.
+				while (Run.X < Run.Y && OnTrack(Ribbon.St[Run.X], Side)) ++Run.X;
+				while (Run.Y > Run.X && OnTrack(Ribbon.St[Run.Y], Side)) --Run.Y;
+				if (Run.X >= Run.Y) continue;
 				if (Metres == 0.0)
 				{
 					double Lon = 0.0, Lat = 0.0;

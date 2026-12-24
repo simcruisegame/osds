@@ -11,7 +11,7 @@ Step 2 ran once here. Steps 3 and 4 are not built yet.
 
 ## What ran
 
-- **View:** chase camera on Laguna Seca, 300 m round the course from the line (`-OsdsTrack=lagunaseca -OsdsTrackAt=300`, a new start option). Ultra, 1920x1080, traffic off. The camera transform is in `C:\aiwork\look-lane\match\repaint-sd15-laguna.txt`.
+- **View:** chase camera on Laguna Seca, 300 m round the course from the line (`-OsdsTrack=monterey -OsdsTrackAt=300`, a new start option). Ultra, 1920x1080, traffic off. The camera transform is in `C:\aiwork\look-lane\match\repaint-sd15-laguna.txt`.
 - **Buffers:** Unreal's own buffer dump, `r.BufferVisualizationDumpFrames 1` and `r.BufferVisualizationDumpFramesAsHDR 1` with `HighResShot 1`. It writes BaseColor, SceneDepthWorldUnits (half float, in metres, with the sky at 65504), WorldNormal, Roughness and more as EXR, at no code cost. The 8-bit SceneDepth dump wraps every few metres and is useless as depth.
 - **Model:** Stable Diffusion 1.5 (`stable-diffusion-v1-5/stable-diffusion-v1-5`, fp16, CreativeML OpenRAIL-M) with ControlNet v1.1 depth (`lllyasviel/control_v11f1p_sd15_depth`, fp16, OpenRAIL). That is 2.7 GB on disk, because there is no room for SDXL yet. [repaint_views.py](repaint_views.py) uses diffusers, and an SDXL folder swaps in by path.
 - **Cost:** 48 s for the view with two rules at 768 px and 20 steps; 38 s to load the model; 3.75 GB VRAM peak.
@@ -45,7 +45,7 @@ Estimate (not measured): 100 views × 6 rules × about 25 s ≈ 4 h offline per 
 What ran, in order (tools in this folder):
 
 1. `osds.Look.IdView 1` paints each surface by its class (`data/look/id-map.json`). Anything the id view leaves unchanged keeps its own base colour, so cars, trees and other non-tile actors are never repainted.
-2. `bake_poses.py lagunaseca --from 250 --to 450 --step 10` gives 63 views, at -4, 0 and +4 m across the track, 1.65 m above the ground and pitched down 18 degrees. `-OsdsRealismPose=<poses> -OsdsRealismDump` captures each view with its buffers, then the id view. While the car is hidden, the world now streams around the pose camera; before that change every pose 300 m from the car timed out.
+2. `bake_poses.py monterey --from 250 --to 450 --step 10` gives 63 views, at -4, 0 and +4 m across the track, 1.65 m above the ground and pitched down 18 degrees. `-OsdsRealismPose=<poses> -OsdsRealismDump` captures each view with its buffers, then the id view. While the car is hidden, the world now streams around the pose camera; before that change every pose 300 m from the car timed out.
 3. `bake_corner.py` repaints each view with SD 1.5 + ControlNet depth, per rule (asphalt, cured grass, run-off), at 768 px and 16 steps. It projects each ground pixel within 30 m into a 5 cm top-down grid in tile coordinates, weighted 1/depth². The result is `bake.png` (2126 x 3955, 6.5 MB) and `bake.json`.
 4. `-OsdsBake=<dir>` or `osds.Look.Bake <dir>` lays the bake over the ground as a translucent deferred decal, 106 x 198 m. The decal places the texture by world position, and only world tiles receive it.
 
