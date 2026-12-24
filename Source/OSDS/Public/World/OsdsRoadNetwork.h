@@ -407,6 +407,9 @@ public:
 	const FOsdsTrackFrame* GetOvalFrame() const { return OvalFrame.Get(); }
 
 private:
+	friend struct FOsdsTilePacker; // OsdsSavedTiles: every member is kept, or found again
+	/** For a network read from the disk: the oval's frame and surface again, from the track lists. False where they are gone. */
+	bool TakeOval(bool bThere, const FIntPoint& Tile);
 	bool FindCarriagewayAtHeight(const FVector2d& P, FOsdsRoadHit& OutHit, int32 ExcludeRibbon, double Margin, int32 MinRank,
 		double NearZ, double MaxDz, double MaxDzToDeck, TFunctionRef<TOptional<double>(const FOsdsRoadHit&)> HeightAt) const;
 	static constexpr double BinM = 16.0;

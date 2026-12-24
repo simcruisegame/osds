@@ -153,6 +153,8 @@ public:
 	/** The slope of the track along the line at each of its points (rad, + uphill in the racing direction;
 	 *  NaN where not yet known), kept by the caller. The driver brakes earlier downhill. */
 	void SetGrades(const TArray<double>* InGrades) { Grades = InGrades; }
+	/** The track got wetter or drier: a new speed plan for it when that is worth one (a tenth of the wet loss). Whether it made one. */
+	bool SetWet(double WetShare, double RoadWater);
 	/** Body slip (rad, + the car travelling to the left of its nose) last frame. */
 	double GetSlipRad() const { return SlipRad; }
 	/** The car is lost and stands on its brakes, or it turns round to face the race's way (FOsdsRaceDriverView::bSpinCare). */

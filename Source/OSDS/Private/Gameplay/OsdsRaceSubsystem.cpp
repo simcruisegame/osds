@@ -42,14 +42,14 @@ DEFINE_LOG_CATEGORY_STATIC(LogOsdsRace, Log, All);
 
 namespace
 {
-	TAutoConsoleVariable<int32> CVarRaceWet(TEXT("osds.Race.WetDrivers"), 1, TEXT("1: race drivers plan their speed for the rain on the road at the start. 0: they drive a dry plan on a wet track."));
+	TAutoConsoleVariable<int32> CVarRaceWet(TEXT("osds.Race.WetDrivers"), 1, TEXT("1: race drivers plan their speed for the water on the track, anew when it gets wetter or drier. 0: they drive a dry plan on a wet track."));
 
-	/** The car as its driver finds it on the grid: with the rain's grip, 30 % less on soaked asphalt (the tiles' wet loss). */
+	/** The car as its driver finds it on the grid: with the grip its tyres have on a wet track (FOsdsLineCar::WetHold). */
 	FOsdsLineCar CarOnTheRoad(const FOsdsLineCar& Dry, const UWorld* World)
 	{
 		const UOsdsEnvironmentSubsystem* Environments = CVarRaceWet.GetValueOnGameThread() != 0 ? UOsdsEnvironmentSubsystem::Get(World) : nullptr;
 		const AOsdsEnvironment* Environment = Environments ? Environments->GetEnvironment() : nullptr;
-		return Environment ? Dry.InRain(FOsdsWeather::WetGripShare(Environment->GetRoadWetness())) : Dry;
+		return Environment ? Dry.InRain(FOsdsWeather::WetGripShare(Environment->GetRoadWetness()), Environment->GetRoadWetness()) : Dry;
 	}
 
 	TAutoConsoleVariable<int32> CVarRaceCars(TEXT("osds.Race.Cars"), 5, TEXT("Race cars against the player (0-11; 0 a lap alone)."));
@@ -122,17 +122,19 @@ namespace
 	constexpr float PaceLightCd = 400.f;
 	constexpr double PaceFlashS = 0.25;
 
-	/** Car paints (linear) and numbers for the field. */
+	/**
+	 * The field's numbers, paints (linear) and the colours in words. A race car's liveries (liveries.json and the pictures
+	 * beside its model) are in this order, so a rival wears what the race board shows. The pairs of number and colour are our own: keep clear of the ones real teams are known by.
+	 */
+	const int32 Numbers[] = { 7, 12, 23, 31, 44, 58, 66, 88, 9, 17, 71, 52 };
 	const FLinearColor Paints[] = {
-		FLinearColor(0.55f, 0.02f, 0.02f), FLinearColor(0.02f, 0.07f, 0.45f), FLinearColor(0.75f, 0.5f, 0.02f),
-		FLinearColor(0.03f, 0.28f, 0.06f), FLinearColor(0.75f, 0.75f, 0.75f), FLinearColor(0.02f, 0.02f, 0.02f),
-		FLinearColor(0.75f, 0.18f, 0.01f), FLinearColor(0.42f, 0.43f, 0.45f), FLinearColor(0.25f, 0.02f, 0.3f),
-		FLinearColor(0.02f, 0.35f, 0.4f), FLinearColor(0.6f, 0.45f, 0.3f),
+		FLinearColor(0.571f, 0.337f, 0.138f), FLinearColor(0.004f, 0.195f, 0.040f), FLinearColor(0.905f, 0.565f, 0.004f),
+		FLinearColor(0.009f, 0.009f, 0.012f), FLinearColor(0.855f, 0.855f, 0.823f), FLinearColor(0.011f, 0.175f, 0.723f),
+		FLinearColor(0.216f, 0.238f, 0.266f), FLinearColor(0.863f, 0.150f, 0.006f), FLinearColor(0.117f, 0.019f, 0.305f),
+		FLinearColor(0.003f, 0.283f, 0.305f), FLinearColor(0.546f, 0.007f, 0.012f), FLinearColor(0.888f, 0.184f, 0.423f),
 	};
-	const int32 Numbers[] = { 7, 12, 23, 31, 44, 58, 66, 88, 9, 17, 71 };
-	/** The colours in words, as painted (Paints) and as on the numbered liveries (12 is white with blue stripes there). */
-	const TCHAR* const PaintNames[] = { TEXT("red"), TEXT("blue"), TEXT("yellow"), TEXT("green"), TEXT("white"), TEXT("black"), TEXT("orange"), TEXT("grey"), TEXT("purple"), TEXT("teal"), TEXT("tan") };
-	const TCHAR* const LiveryNames[] = { TEXT("red"), TEXT("white"), TEXT("yellow"), TEXT("green"), TEXT("white"), TEXT("black"), TEXT("orange"), TEXT("grey"), TEXT("purple"), TEXT("teal"), TEXT("tan") };
+	const TCHAR* const PaintNames[] = { TEXT("tan"), TEXT("green"), TEXT("yellow"), TEXT("black"), TEXT("white"), TEXT("blue"), TEXT("grey"), TEXT("orange"), TEXT("purple"), TEXT("teal"), TEXT("red"), TEXT("pink") };
+	static_assert(UE_ARRAY_COUNT(Numbers) == UE_ARRAY_COUNT(Paints) && UE_ARRAY_COUNT(Numbers) == UE_ARRAY_COUNT(PaintNames), "one of each for every rival");
 }
 
 UOsdsRaceSubsystem* UOsdsRaceSubsystem::Get(const UWorld* World)
@@ -164,6 +166,10 @@ int32 UOsdsRaceSubsystem::GetChosenCars()
 {
 	return FMath::Clamp(CVarRaceCars.GetValueOnGameThread(), 0, 11);
 }
+
+TConstArrayView<int32> UOsdsRaceSubsystem::FieldNumbers() { return Numbers; }
+TConstArrayView<FLinearColor> UOsdsRaceSubsystem::FieldPaints() { return Paints; }
+TConstArrayView<const TCHAR*> UOsdsRaceSubsystem::FieldColours() { return PaintNames; }
 
 void UOsdsRaceSubsystem::SetChosenCars(int32 InCars)
 {
@@ -1014,9 +1020,8 @@ void UOsdsRaceSubsystem::TryPlaceGrid()
 		if (UOsdsCarPresentationComponent* Model = Car->GetCarModel())
 		{
 			// Livery k carries Numbers[k]: the car wears the number the race board shows.
-			const bool bLivery = Model->SetLivery(k % UE_ARRAY_COUNT(Numbers));
-			if (!bLivery) Model->SetPaintColor(R.Paint);
-			R.Colour = bLivery ? LiveryNames[k % UE_ARRAY_COUNT(LiveryNames)] : PaintNames[k % UE_ARRAY_COUNT(PaintNames)];
+			if (!Model->SetLivery(k % UE_ARRAY_COUNT(Numbers))) Model->SetPaintColor(R.Paint, true);
+			R.Colour = PaintNames[k % UE_ARRAY_COUNT(PaintNames)];
 		}
 		// Each driver a shade different within the level (a hundredth of the grip either way), so the field spreads.
 		FOsdsRaceSkill Skill = FOsdsRaceSkill::ForLevel(Level);
@@ -1140,7 +1145,7 @@ bool UOsdsRaceSubsystem::MakePaceCar(const FVector2d& LocalM, const FVector2d& D
 	Pace.bPace = true;
 	Pace.Name = TEXT("Pace car");
 	Pace.Paint = FLinearColor(0.8f, 0.8f, 0.8f);
-	if (UOsdsCarPresentationComponent* Model = Car->GetCarModel()) Model->SetPaintColor(Pace.Paint);
+	if (UOsdsCarPresentationComponent* Model = Car->GetCarModel()) Model->SetPaintColor(Pace.Paint, true);
 	Pace.Driver.Init(&Line, CarOnTheRoad(LineCar, GetWorld()), FOsdsRaceSkill::ForLevel(3), Def.WheelbaseM, FMath::DegreesToRadians(Def.ParkingRackAngleDeg), 3u);
 	Pace.Driver.SetGrades(&Grades);
 	Pace.LastZCm = Z;
@@ -1554,6 +1559,12 @@ void UOsdsRaceSubsystem::TickControl(float Dt)
 	const UOsdsEnvironmentSubsystem* Environments = UOsdsEnvironmentSubsystem::Get(GetWorld());
 	const AOsdsEnvironment* Environment = Environments ? Environments->GetEnvironment() : nullptr;
 	Control.SetSurface(Environment && Environment->GetRoadWetness() > 0.5f);
+	if (Environment && CVarRaceWet.GetValueOnGameThread() != 0)
+	{
+		// The rain came or went: one driver a frame makes a new plan.
+		const double Water = Environment->GetRoadWetness(), Share = FOsdsWeather::WetGripShare(Environment->GetRoadWetness());
+		for (FRacer& R : Racers) if ((!R.bPlayer || CVarRaceBot.GetValueOnGameThread() != 0) && R.Driver.SetWet(Share, Water)) break;
+	}
 
 	Control.Update(RaceClock, Dt, Cars);
 	for (FOsdsRcEvent& E : Control.TakeEvents())

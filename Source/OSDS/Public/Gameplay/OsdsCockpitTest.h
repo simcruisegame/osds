@@ -50,7 +50,7 @@ namespace OsdsCockpitRules
 	/**
 	 * The same two measures for a yoke (a rectangle with cut corners; a circle through its few corner points is off by
 	 * a centimetre whichever way they fall). Centre: the middle of its extent across and up. Tilt: how far its left and
-	 * right grips, and its top and bottom bars, stand apart along the column. Half sizes out, cm. False when a side is empty.
+	 * right grips, and its top and bottom bars, stand apart along the column (the middles of their extents). Half sizes out, cm. False when a side is empty.
 	 */
 	OSDS_API bool MeasureYoke(const TArray<FVector>& Points, double& OutTiltDeg, double& OutAxisOffsetCm, double& OutHalfWidthCm, double& OutHalfHeightCm);
 

@@ -422,9 +422,11 @@ OsdsCarTextures::EState OsdsCarTextures::WantCar(const FString& CarId)
 	return Want(CarId, PicturesOf(*Built));
 }
 
-FString OsdsCarTextures::LiveryFile(const FString& File, int32 Index)
+FString OsdsCarTextures::LiveryFile(const FOsdsGltfModel& Model, int32 Image, int32 Index)
 {
-	return FString::Printf(TEXT("%s-livery%d.%s"), *FPaths::Combine(FPaths::GetPath(File), FPaths::GetBaseFilename(File)), Index, *FPaths::GetExtension(File));
+	if (Index < 0 || !Model.ImageFiles.IsValidIndex(Image) || !Model.ImageStems.IsValidIndex(Image) || Model.ImageStems[Image].IsEmpty()) return FString();
+	const FString File = FString::Printf(TEXT("%s-livery%d.%s"), *Model.ImageStems[Image], Index, *FPaths::GetExtension(Model.ImageFiles[Image]));
+	return FPaths::FileExists(File) ? File : FString();
 }
 
 OsdsCarTextures::EState OsdsCarTextures::WantLivery(const FOsdsBuiltCar& Car, int32 Index)
@@ -435,11 +437,12 @@ OsdsCarTextures::EState OsdsCarTextures::WantLivery(const FOsdsBuiltCar& Car, in
 	TArray<FWanted> Pictures;
 	for (const TPair<int32, EOsdsCarMaterialRole>& Pair : Car.Roles)
 	{
-		if (Pair.Value != EOsdsCarMaterialRole::Paint || !Car.Model.Materials.IsValidIndex(Pair.Key)) continue;
+		// The body's picture, or a race number's on a plate of its own.
+		if (!Car.Model.Materials.IsValidIndex(Pair.Key)) continue;
 		const int32 Image = Car.Model.Materials[Pair.Key].BaseColorImage;
-		if (!Car.Model.ImageFiles.IsValidIndex(Image)) continue;
-		const FString File = LiveryFile(Car.Model.ImageFiles[Image], Index);
-		if (FPaths::FileExists(File)) Pictures.Add({ File, EKind::Colour, SpanOf(Car, Image) });
+		const FString File = LiveryFile(Car.Model, Image, Index);
+		if (File.IsEmpty() || Pictures.ContainsByPredicate([&File](const FWanted& W) { return W.File == File; })) continue;
+		Pictures.Add({ File, EKind::Colour, SpanOf(Car, Image) });
 	}
 	return Want(Owner, Pictures, true);
 }

@@ -1,0 +1,17 @@
+{
+ "_comment": "The race field's paints: row N is livery N (<picture>-livery<N>.png beside it), its number and its colour word as on the race board, and the colours of plain surfaces (sRGB) by material name.",
+ "liveries": [
+  {"number": 7, "colour": "tan"},
+  {"number": 12, "colour": "green"},
+  {"number": 23, "colour": "yellow"},
+  {"number": 31, "colour": "black"},
+  {"number": 44, "colour": "white"},
+  {"number": 58, "colour": "blue"},
+  {"number": 66, "colour": "grey"},
+  {"number": 88, "colour": "orange"},
+  {"number": 9, "colour": "purple"},
+  {"number": 17, "colour": "teal"},
+  {"number": 71, "colour": "red"},
+  {"number": 52, "colour": "pink"}
+ ]
+}

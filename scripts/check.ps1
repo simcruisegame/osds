@@ -166,10 +166,6 @@ foreach ($Script in 'test_imagery_credits.py', 'imagery-credits.py') {
 & python -I (Join-Path $PSScriptRoot 'test_carla_asset_map.py') | Out-Host
 if ($LASTEXITCODE -ne 0) { Write-Host 'ASSET MAP CHECK FAILED'; Write-CheckTime 'asset-map'; exit 1 }
 
-# The race cars' models: no cage tube outside the car, no lining through the paint. No network.
-& python -I (Join-Path $PSScriptRoot 'test_race_shells.py') | Out-Host
-if ($LASTEXITCODE -ne 0) { Write-Host 'RACE CAR MODEL CHECK FAILED'; Write-CheckTime 'race-shells'; exit 1 }
-
 # Every model the catalogue may place is a file, and the hand-kept rows (more.json) are whole. No network.
 foreach ($Script in 'test_check_assets.py', 'check-assets.py') {
     & python -I (Join-Path $PSScriptRoot $Script) | Out-Host

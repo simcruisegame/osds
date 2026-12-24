@@ -41,6 +41,14 @@ namespace OsdsGeo
 	/** Ground metres along one side of a zoom-16 tile at a latitude (Drive.gd scale_at). */
 	OSDS_API double TileSizeMetres(double LatDeg);
 
+	/**
+	 * The tile size of a drive that starts at a latitude: the scale in the middle of its band of 16 tile rows (about 8 km), so
+	 * drives from anywhere in a town share their finished tiles on the disk (OsdsSavedTiles). At most 0.08 % off the scale at the
+	 * start, 0.4 m a tile; the scale of one drive is off by as much after 5 to 10 km anyway.
+	 */
+	inline constexpr int64 ScaleBandRows = 16;
+	OSDS_API double DriveTileSizeMetres(double LatDeg);
+
 	/** Latitude of the centre of a zoom-16 tile row. */
 	OSDS_API double TileRowLatitudeDeg(int64 TileY);
 

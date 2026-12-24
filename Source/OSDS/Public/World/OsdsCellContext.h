@@ -141,6 +141,9 @@ namespace OsdsCellContext
 	inline constexpr int32 RulesVersion = 1;
 	inline constexpr double CellM = 32.0;
 
+	/** A name as a number for dice and data hashes: by its text, any case. GetTypeHash(FName) is its place in this run's list of names, another one at the next start. */
+	inline uint32 NameHash(FName Name) { return GetTypeHash(Name.ToString()); }
+
 	struct FInputs
 	{
 		const FOsdsTileData& Data;

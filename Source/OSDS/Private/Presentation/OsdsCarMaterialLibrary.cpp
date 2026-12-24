@@ -6,12 +6,15 @@
 #include "World/OsdsWorldResources.h"
 #include "Rendering/OsdsShaderSafety.h"
 
+#include "Async/Async.h"
 #include "Engine/Texture2D.h"
 #include "ImageCore.h"
+#include "IImageWrapperModule.h"
 #include "ImageUtils.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/Paths.h"
+#include "Modules/ModuleManager.h"
 #include "Presentation/OsdsCarTextures.h"
 #include "Presentation/OsdsGltfModel.h"
 #include "Presentation/OsdsPresentationProfile.h"
@@ -44,6 +47,50 @@ namespace OsdsCarMaterialsPrivate
 
 	TStrongObjectPtr<UMaterialInterface> Masters[4];
 	TMap<FString, TStrongObjectPtr<UTexture2D>> TextureCache;
+
+	/** A picture file read and unpacked: all that comes before the texture object. */
+	struct FPicture
+	{
+		FImage Image;
+		/** Outside the editor: its mip chain, where it gets one. */
+		TArray<TArray<FColor>> Mips;
+		bool bOk = false;
+	};
+	/** Pictures being read on workers (ReadTextureAsync), by cache key. Game thread only. */
+	TMap<FString, TFuture<TSharedPtr<FPicture>>> Reading;
+
+	FString TextureKey(const FString& File, bool bSRGB, bool bNormalMap)
+	{
+		return File + (bSRGB ? TEXT("|srgb") : TEXT("|lin")) + (bNormalMap ? TEXT("|n") : TEXT(""));
+	}
+
+	/** Any thread, once the ImageWrapper module is loaded. */
+	TSharedPtr<FPicture> ReadPicture(const FString& File, bool bSRGB, bool bNormalMap)
+	{
+		TSharedPtr<FPicture> Out = MakeShared<FPicture>();
+		FImage& Image = Out->Image;
+		Out->bOk = FImageUtils::LoadImage(*File, Image);
+#if !WITH_EDITOR
+		if (!Out->bOk) return Out;
+		// Cooked games: an uncompressed transient texture. Normal maps get the same
+		// green flip (glTF +Y to DirectX) the editor path asks the texture build for.
+		Image.ChangeFormat(ERawImageFormat::BGRA8, bSRGB ? EGammaSpace::sRGB : EGammaSpace::Linear);
+		if (bNormalMap)
+		{
+			for (FColor& Texel : Image.AsBGRA8())
+			{
+				Texel.G = 255 - Texel.G;
+			}
+		}
+		// With a mip chain where the size allows it: without one, small things far away shimmer.
+		if (FMath::IsPowerOfTwo(Image.SizeX) && FMath::IsPowerOfTwo(Image.SizeY) && FMath::Max(Image.SizeX, Image.SizeY) <= 2048)
+		{
+			const TArray<FColor> Pixels(Image.AsBGRA8().GetData(), static_cast<int32>(Image.AsBGRA8().Num()));
+			UOsdsWorldResources::BuildMipChain(Pixels, Image.SizeX, Image.SizeY, bSRGB, Out->Mips);
+		}
+#endif
+		return Out;
+	}
 
 	// Detail kinds understood by the surface HLSL (Det.x).
 	enum EKind : int32
@@ -742,7 +789,7 @@ EOsdsCarMaster OsdsCarMaterials::MasterFor(EOsdsCarMaterialRole Role, const FOsd
 UTexture2D* OsdsCarMaterials::LoadTexture(const FString& File, bool bSRGB, bool bNormalMap)
 {
 	using namespace OsdsCarMaterialsPrivate;
-	const FString Key = File + (bSRGB ? TEXT("|srgb") : TEXT("|lin")) + (bNormalMap ? TEXT("|n") : TEXT(""));
+	const FString Key = TextureKey(File, bSRGB, bNormalMap);
 	if (TStrongObjectPtr<UTexture2D>* Found = TextureCache.Find(Key))
 	{
 		return Found->Get();
@@ -750,9 +797,16 @@ UTexture2D* OsdsCarMaterials::LoadTexture(const FString& File, bool bSRGB, bool 
 	OSDS_HITCH_SCOPE("car texture");
 	const double LoadStart = FPlatformTime::Seconds();
 	UTexture2D* Texture = nullptr;
+	TSharedPtr<FPicture> Picture;
+	if (TFuture<TSharedPtr<FPicture>>* Running = Reading.Find(Key))
+	{
+		Picture = Running->Get();
+		Reading.Remove(Key);
+	}
+	if (!Picture) Picture = ReadPicture(File, bSRGB, bNormalMap);
+	FImage& Image = Picture->Image;
 #if WITH_EDITOR
-	FImage Image;
-	if (FImageUtils::LoadImage(*File, Image))
+	if (Picture->bOk)
 	{
 		Texture = Cast<UTexture2D>(FImageUtils::CreateTexture(ETextureClass::TwoD, Image, GetTransientPackage(),
 			FPaths::GetBaseFilename(File), RF_Transient, false));
@@ -775,26 +829,11 @@ UTexture2D* OsdsCarMaterials::LoadTexture(const FString& File, bool bSRGB, bool 
 		}
 	}
 #else
-	// Cooked games: an uncompressed transient texture. Normal maps get the same
-	// green flip (glTF +Y to DirectX) the editor path asks the texture build for.
-	FImage Image;
-	if (FImageUtils::LoadImage(*File, Image))
+	if (Picture->bOk)
 	{
-		Image.ChangeFormat(ERawImageFormat::BGRA8, bSRGB ? EGammaSpace::sRGB : EGammaSpace::Linear);
-		if (bNormalMap)
+		if (!Picture->Mips.IsEmpty())
 		{
-			for (FColor& Texel : Image.AsBGRA8())
-			{
-				Texel.G = 255 - Texel.G;
-			}
-		}
-		// With a mip chain where the size allows it: without one, small things far away shimmer.
-		if (FMath::IsPowerOfTwo(Image.SizeX) && FMath::IsPowerOfTwo(Image.SizeY) && FMath::Max(Image.SizeX, Image.SizeY) <= 2048)
-		{
-			const TArray<FColor> Pixels(Image.AsBGRA8().GetData(), static_cast<int32>(Image.AsBGRA8().Num()));
-			TArray<TArray<FColor>> Mips;
-			UOsdsWorldResources::BuildMipChain(Pixels, Image.SizeX, Image.SizeY, bSRGB, Mips);
-			Texture = UOsdsWorldResources::CreateTextureFromMips(GetTransientPackage(), NAME_None, MoveTemp(Mips), Image.SizeX, Image.SizeY, bSRGB, true);
+			Texture = UOsdsWorldResources::CreateTextureFromMips(GetTransientPackage(), NAME_None, MoveTemp(Picture->Mips), Image.SizeX, Image.SizeY, bSRGB, true);
 		}
 		else Texture = FImageUtils::CreateTexture2DFromImage(Image);
 		if (Texture)
@@ -812,6 +851,33 @@ UTexture2D* OsdsCarMaterials::LoadTexture(const FString& File, bool bSRGB, bool 
 	UE_LOG(LogOsdsCarMaterials, Display, TEXT("Car texture %s: %d x %d in %.1f ms on the game thread"), *File, Image.SizeX, Image.SizeY, (FPlatformTime::Seconds() - LoadStart) * 1000.0);
 	TextureCache.Add(Key, TStrongObjectPtr<UTexture2D>(Texture));
 	return Texture;
+}
+
+void OsdsCarMaterials::ReadTextureAsync(const FString& File, bool bSRGB, bool bNormalMap)
+{
+	using namespace OsdsCarMaterialsPrivate;
+	check(IsInGameThread());
+	const FString Key = TextureKey(File, bSRGB, bNormalMap);
+	if (TextureCache.Contains(Key) || Reading.Contains(Key)) return;
+	// A worker may use this module but not load it.
+	FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
+	Reading.Add(Key, Async(EAsyncExecution::ThreadPool, [File, bSRGB, bNormalMap]() { return ReadPicture(File, bSRGB, bNormalMap); }));
+}
+
+bool OsdsCarMaterials::IsTextureRead(const FString& File, bool bSRGB, bool bNormalMap)
+{
+	using namespace OsdsCarMaterialsPrivate;
+	const FString Key = TextureKey(File, bSRGB, bNormalMap);
+	if (TextureCache.Contains(Key)) return true;
+	const TFuture<TSharedPtr<FPicture>>* Running = Reading.Find(Key);
+	return Running && Running->IsReady();
+}
+
+void OsdsCarMaterials::DrainPictures()
+{
+	using namespace OsdsCarMaterialsPrivate;
+	for (const TPair<FString, TFuture<TSharedPtr<FPicture>>>& Entry : Reading) Entry.Value.Wait();
+	Reading.Reset();
 }
 
 UMaterialInstanceDynamic* OsdsCarMaterials::MakeInstance(UObject* Outer, EOsdsCarMaterialRole Role,

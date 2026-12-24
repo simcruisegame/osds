@@ -558,6 +558,7 @@ struct OSDS_API FOsdsTileBuild
 		bool IsEmpty() const { return Triangles.IsEmpty(); }
 		void Empty() { Triangles.Empty(); Cells.Empty(); }
 	private:
+		friend struct FOsdsTilePacker; // OsdsSavedTiles
 		static constexpr double CellM = 4.0;
 		struct FTriangle { FVector3f A, B, C; bool bRoad; };
 		TArray<FTriangle> Triangles;
@@ -588,6 +589,7 @@ struct OSDS_API FOsdsTileBuild
 	void ForEachBuildingFootprint(TFunctionRef<void(const TArray<FVector2d>& RingM)> Visit) const { for (const FBuildingFootprint& F : BuildingFootprints) Visit(F.RingM); }
 
 private:
+	friend struct FOsdsTilePacker; // OsdsSavedTiles: every member is kept, or named there as made again
 	struct FBuildingFootprint
 	{
 		TArray<FVector2d> RingM;
@@ -636,6 +638,13 @@ namespace OsdsTileBuilder
 	/** Aerial: the tile's photograph when it is on disk already (roof colours); null builds by the rules. RoofPhoto: the sharp one of this tile alone, if here. */
 	OSDS_API TSharedRef<FOsdsTileBuild> Build(const FOsdsTileData& Data, double TileSizeM, const TArray<FOsdsSeamEnd>& NeighbourEnds = TArray<FOsdsSeamEnd>(),
 		const FOsdsAerialImage* Aerial = nullptr, const FOsdsAerialImage* RoofPhoto = nullptr);
+
+	/**
+	 * The last part of Build that needs nothing but the build itself: the graphics card's buffers and the pictures of the mask
+	 * and the ground recipe (with bDraw), and the road faces of the start pick. A tile read from the disk (OsdsSavedTiles)
+	 * goes through the same code. Any worker.
+	 */
+	OSDS_API void MakeDrawn(FOsdsTileBuild& Build, bool bDraw);
 
 	/** Seam contracts of built edge neighbours, moved into the frame of Tile. */
 	OSDS_API TArray<FOsdsSeamEnd> NeighbourContracts(const FIntPoint& Tile, double TileSizeM, TFunctionRef<const FOsdsTileBuild*(const FIntPoint&)> Find);

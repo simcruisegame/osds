@@ -1,7 +1,7 @@
 {
  "_comment": "Generic stock car in the shape of the 2000s US stock cars (the 'Generation 4' rules, about 1992-2007): steel tube frame, front engine, rear drive, 358 cu in pushrod V8, four-speed manual, locking rear axle, slick tyres on 15 in steel wheels, no driver aids. No series or maker is named in the game. Model: Sketchfab 'Custom Gen 4 Stock Car' by SpeedX06, CC BY 4.0.",
  "id": "stockcar",
- "name": "Stock Car",
+ "name": "Otto",
  "make": "",
  "body": "coupe",
  "seats": 1,
@@ -216,7 +216,7 @@
  "target_70_0_ft": 134,
  "target_skidpad_g": 1.42,
  "exhaust_pops": 0.3,
- "model_scene": "data/art/traffic/stockcar-1154e18c/scene.gltf",
+ "model_scene": "data/art/cars/stockcar/stockcar.glb",
  "model_rig": {
   "fit": true
  },

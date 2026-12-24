@@ -599,7 +599,7 @@ return IC * VC * lerp(0.85, 1.12, v);
 		const double Z0 = bBedded ? -0.7 : -0.3, Z1 = bBedded ? 0.45 : 0.7;
 		for (FVector& P : V) P = FVector(P.X * 50.0, P.Y * 50.0, FMath::GetMappedRangeValueUnclamped(FVector2d(-1.0, 1.0), FVector2d(Z0, Z1), P.Z) * 100.0);
 		auto Light = [&](const FVector& P) { return static_cast<float>(FMath::GetMappedRangeValueClamped(FVector2d(Z0 * 100.0, Z1 * 100.0), FVector2d(0.55, 1.0), P.Z)); };
-		for (const FIntVector& Tri : F) Facet(Out, V[Tri.X], V[Tri.Z], V[Tri.Y], Light(V[Tri.X]), Light(V[Tri.Z]), Light(V[Tri.Y]));
+		for (const FIntVector& Tri : F) Facet(Out, V[Tri.X], V[Tri.Y], V[Tri.Z], Light(V[Tri.X]), Light(V[Tri.Y]), Light(V[Tri.Z]));
 	}
 
 	/** A strip of tread thrown from a lorry's tyre: 1 m along an arc, 0.2 m wide, 12 mm thick, lying on its back (estimate). */

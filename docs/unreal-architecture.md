@@ -164,6 +164,20 @@ its collision, so a car placed after it lands on the road. Tiles of one
 zoom-14 photograph that build together run the helper's `aerial` command
 once; the others wait for that file.
 
+### Finished tiles on the disk (`World/OsdsSavedTiles`)
+
+A tile is built once and then read. After `OsdsTileBuilder::Build` a worker copies the result (`ToBytes`) and a background task packs and writes it; at the next visit `AOsdsWorldStreamer::Launch` reads it before it asks the map helper for anything.
+
+- **Kept:** ground, roads and seam ends, every mesh layer, buildings, placements, signs, the mask, grass and the building plans. **Made again on loading** by the same code as in a build (`OsdsTileBuilder::MakeDrawn`): the graphics card's buffers, mip chains, road faces, the oval's frame. **After loading, as after a build:** road history, the Brush, photographs.
+- **The name of a file** holds the tile, a hash of its size, track and look (changed `osds.World`, `osds.Track`, `osds.Ground` and `osds.Lumen` variables, switches, month, usable models) and a stamp of the game's own binary and data files. An update makes another stamp; `RemoveOld` deletes the old files at the next start.
+- **Checks:** a hash over the header and each 4 MB chunk. A file that fails is deleted and the tile is built.
+- **Not used, and built again,** when it is over 30 days old (1 day if a provider did not answer), a photograph has come since, the area's prior changed, or its road ends miss those of a neighbour that stands by over 2 cm. The log says which.
+- **Space:** shares the player's limit with the sharpened pictures, least recently driven first, at the start and after every 32 saved tiles. **Clear saved places** clears both.
+- **One size for a town:** a drive's tile size is that of the middle of its band of 16 tile rows (`OsdsGeo::DriveTileSizeMetres`), at a track the track's own, so two starts in one town share files.
+- **Cost** (2026-12-24, no window, no pictures, PC shared with other builds): nine Miami Beach tiles stand after 26.9 s built and 6.4 s read; the build part is 4848 ms a tile against 335 ms. A full town tile is 12 to 25 MB on the disk, so 5 GB holds about 200 to 400 of them if no sharpened picture is there. Packing and writing take 110 to 600 ms on a background task, the copy before it 20 to 150 ms on the tile's worker.
+- **Tests:** `OSDS.World.SavedTiles.*`. `SameTile` compares every byte and what is made again; `SecondVisit` goes through the streamer; `Places` does the same for any US places in `OSDS_SAVED_TILES_AT="lat,lon;lat,lon"`.
+- **A new member** of a kept struct stops the compile in `OsdsSavedTiles.cpp` (`OSDS_KEEP`) until it is kept there too.
+
 ### Roads (`World/OsdsRoadNetwork`)
 
 1. Pieces in tile metres; ends on the tile edge are exact, and they are

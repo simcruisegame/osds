@@ -117,6 +117,8 @@ public:
 	double WaterDepthM(const FVector& GroundCm) const;
 	/** How far down (m) the road is at a point (world cm) in a pothole the Brush painted (OsdsBrush::DipM), 0 elsewhere. Any thread. */
 	double BrushDipM(const FVector& GroundCm) const;
+	/** The puddle over a face of a paved road (m deep; OsdsPuddles), with the environment's road water 0-1. Any thread. */
+	double PuddleDepthM(int32 FaceIndex, const FVector& GroundCm, const FVector& Normal, double Wetness) const;
 	/** Whether the Brush painted this tile when it was built. */
 	bool HasBrushPaint() const { return bBrushPainted; }
 	/** osds.Brush and its families again: the marks, the things and the old shader layers they replace. */
@@ -246,6 +248,9 @@ private:
 		double TileSizeM = 0.0;
 		/** FOsdsBrushPaint::Bumps. */
 		TArray<FOsdsBrushBump> Bumps;
+		/** The asphalt layer for its wheel paths: a vertex's x, y (tile metres), metres from the centre line and half width; three a face. */
+		TArray<FVector4f> RoadAcross;
+		TArray<int32> RoadFaces;
 	};
 	TSharedPtr<const FSurfaceMap, ESPMode::ThreadSafe> SurfaceMap;
 	mutable FCriticalSection SurfaceLock;

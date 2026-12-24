@@ -614,7 +614,18 @@ bool OsdsGltf::Load(const FString& Path, FOsdsGltfModel& OutModel, FString& OutE
 		{
 			File = ExtractImage(Context, GetInt(Image, TEXT("bufferView"), INDEX_NONE), MimeType);
 		}
+		FString Stem, Name;
+		if (!Uri.IsEmpty())
+		{
+			if (!File.IsEmpty()) Stem = FPaths::Combine(FPaths::GetPath(File), FPaths::GetBaseFilename(File));
+		}
+		else if (Image->TryGetStringField(TEXT("name"), Name) && !Name.IsEmpty())
+		{
+			// The name comes from the file: no folders in it.
+			Stem = FPaths::Combine(FPaths::GetPath(FPaths::ConvertRelativePathToFull(OutModel.SourcePath)), FPaths::MakeValidFileName(Name, TEXT('_')));
+		}
 		OutModel.ImageFiles.Add(File);
+		OutModel.ImageStems.Add(Stem);
 		++ImageIndex;
 	}
 	for (const TSharedPtr<FJsonValue>& Value : GetArray(Context.Root, TEXT("textures")))

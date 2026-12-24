@@ -308,7 +308,13 @@ bool FOsdsRacingLineCarDataTest::RunTest(const FString&)
 	TestTrue(TEXT("and the brakes too"), Winged.StopHold(80.0, G0) > 1.8 * Winged.StopHold(10.0, G0));
 	TestTrue(TEXT("a car without wings holds the same at any speed"), FMath::IsNearlyEqual(Plain.SideHold(50.0, G0), Plain.SideHold(5.0, G0), 1.0e-6));
 	TestTrue(TEXT("twice the load, less than twice the grip"), Plain.SideHold(20.0, 2.0 * G0) < 1.98 * Plain.SideHold(20.0, G0) && Plain.SideHold(20.0, 2.0 * G0) > 1.4 * Plain.SideHold(20.0, G0));
-	TestTrue(TEXT("rain takes from all of it"), FMath::IsNearlyEqual(Winged.InRain(1.0).SideHold(60.0, G0), 0.7 * Winged.SideHold(60.0, G0), 1.0e-6));
+	// 4.5: the plan loses what the tyres lose on wet track asphalt, more with speed (before: 30 % at any speed).
+	const FOsdsLineCar Rain = Plain.InRain(1.0);
+	const double At60 = Rain.WetHold(60.0 / 3.6), At200 = Rain.WetHold(200.0 / 3.6);
+	AddInfo(FString::Printf(TEXT("WETPLAN grip left on a soaked track: %.2f at 60 km/h, %.2f at 120, %.2f at 200"), At60, Rain.WetHold(120.0 / 3.6), At200));
+	TestTrue(TEXT("rain takes from all of it"), FMath::IsNearlyEqual(Rain.SideHold(30.0, G0), Rain.WetHold(30.0) * Plain.SideHold(30.0, G0), 1.0e-6) && Rain.StopHold(30.0, G0) < 0.9 * Plain.StopHold(30.0, G0));
+	TestTrue(TEXT("and more at speed"), At200 < At60 - 0.1 && At200 >= 0.1 && At60 < 0.95);
+	TestTrue(TEXT("a damp track is between"), Plain.InRain(0.5).WetHold(40.0) > Rain.WetHold(40.0) && Plain.InRain(0.5).WetHold(40.0) < 1.0);
 	TestTrue(TEXT("the Formula car's brakes can lock its wheels at low speed, not at 90 m/s"), Winged.PedalG * G0 > Winged.StopHold(20.0, G0) && Winged.PedalG > 3.0);
 	// A car made by hand (no data) plans as it always did: the grip figure times the load.
 	FOsdsLineCar Hand;

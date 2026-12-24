@@ -20,6 +20,7 @@ All the details. The short page with pictures: [data-sources.md](../data-sources
 - The MIT license in [LICENSE](../../LICENSE) covers the original game code, shaders, the helper's JavaScript, the authoring tools and the tests.
 - Everything geographic or photographic keeps its own terms, recorded per source in [`licenses/`](../../licenses/) (start with `licenses/Road Atlas.txt`) and summarised in [Credits.txt](../../Credits.txt).
 - The rule for bundling: ODbL and ShareAlike data is fetched at runtime and cached on the player's machine, never redistributed in the MIT repository. The exceptions are the small bundled offline-start tiles under `data/tiles/` (the Miami Beach start) and `data/observed/`, which are derivative databases (ODbL) as `licenses/Road Atlas.txt` records, and the race tracks in `data/tracks/` (`tracks.json`, `raceways.json` and the track cards in `cards/`), derived from OpenStreetMap and under the ODbL.
+- Finished tiles (`Saved\WorldCache`, since 4.5) are made from those same cached sources and stay on the player's machine under the same rule. They are never uploaded, shared or put in a package. They hold no live data: weather, traffic and aircraft positions are not part of a tile.
 
 ## Every source
 

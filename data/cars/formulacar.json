@@ -1,7 +1,7 @@
 {
  "_comment": "Generic top-class formula car in the shape of the 2022 rules: carbon tub, 1.6 L turbo V6 with electric assist, eight-speed paddle-shift gearbox, ground-effect floor, 18 in wheels. No series, maker or team is named in the game. Model: Sketchfab 'Formula F222 Ultimate' by CarlosCG31, CC BY 4.0.",
  "id": "formulacar",
- "name": "Formula Car",
+ "name": "E2",
  "make": "",
  "body": "open-wheel",
  "seats": 1,
@@ -209,15 +209,11 @@
  "target_70_0_ft": 100,
  "target_skidpad_g": 1.54,
  "exhaust_pops": 0.2,
- "model_scene": "data/art/traffic/formulacar-de780743/scene.gltf",
+ "model_scene": "data/art/cars/formulacar/formulacar.glb",
  "model_rig": {
   "fit": true
  },
- "driver_eye": [
-  0.0,
-  0.9,
-  -0.22
- ],
+ "driver_eye": [0.0, 0.772, -0.215],
  "card": {
   "steering_ratio": 9.0,
   "handling": "The fastest car here around a road course: about 1,000 hp in under 800 kg, and a floor that pushes the car down harder the faster it goes. Slow corners need care with the throttle. No ABS, no traction or stability control. (description, from the published rules)"

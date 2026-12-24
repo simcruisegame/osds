@@ -68,7 +68,7 @@ bool FOsdsCarPickerDataTest::RunTest(const FString& Parameters)
 
 	// The Audi joins from its own fit ticket. The Corvette (meridian_z) waits for a clean model
 	// (issue 211). The race cars follow the four road cars (the stock car is the first).
-	const TArray<FString> DataPicker = { TEXT("nb2001_lowered"), TEXT("mini15s"), TEXT("porsche992"), TEXT("carboncoupe"), TEXT("stockcar"), TEXT("nextgenstock"), TEXT("ovalcar"), TEXT("prototype"), TEXT("gt1"), TEXT("formulacar") };
+	const TArray<FString> DataPicker = { TEXT("nb2001_lowered"), TEXT("mini15s"), TEXT("porsche992"), TEXT("carboncoupe"), TEXT("stockcar"), TEXT("nextgenstock"), TEXT("ovalcar"), TEXT("prototype"), TEXT("gt1"), TEXT("formulacar"), TEXT("ecross24"), TEXT("driftcar") };
 	TestEqual(TEXT("data/cars flags the Miata, Mini, Porsche, Carbon Coupe and the race cars"), OsdsCarPicker::DrivableIdsInPickerOrder(Pointers), DataPicker);
 	for (const FOsdsCarDefinition& Car : Cars)
 	{

@@ -1,6 +1,8 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsWorldTile.h"
+
+#include "World/OsdsPuddles.h"
 #include "World/OsdsWorldBuildView.h"
 #include "World/OsdsHitch.h"
 #include "World/OsdsGroundRecipe.h"
@@ -640,6 +642,16 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 					// Vertex colour R marks gravel (an unpaved road, a rural shoulder).
 					Surfaces->AsphaltFirstFace = FaceCount;
 					Surfaces->GravelAsphalt.Init(false, Faces);
+					if (Layer.UV2.Num() == Layer.Positions.Num())
+					{
+						Surfaces->RoadFaces = Layer.Indices;
+						Surfaces->RoadAcross.SetNumUninitialized(Layer.Positions.Num());
+						for (int32 V = 0; V < Layer.Positions.Num(); ++V)
+						{
+							const FVector2D& Uv = Layer.UV2[V];
+							Surfaces->RoadAcross[V] = FVector4f(static_cast<float>(Layer.Positions[V].X * 0.01), static_cast<float>(Layer.Positions[V].Y * 0.01), static_cast<float>((Uv.X - 0.5) * 2.0 * Uv.Y), static_cast<float>(Uv.Y));
+						}
+					}
 					if (Layer.Colors.Num() == Layer.Positions.Num())
 					{
 						for (int32 F = 0; F < Faces; ++F)
@@ -1691,6 +1703,36 @@ double AOsdsWorldTile::WaterDepthM(const FVector& GroundCm) const
 	const int32 I = FMath::FloorToInt32(Local.X / Map->TileSizeM * Map->WaterCells), J = FMath::FloorToInt32(Local.Y / Map->TileSizeM * Map->WaterCells);
 	if (I < 0 || J < 0 || I >= Map->WaterCells || J >= Map->WaterCells) return 0.0;
 	return FMath::Max(0.0, static_cast<double>(Map->WaterLevels[J * Map->WaterCells + I]) - Local.Z);
+}
+
+double AOsdsWorldTile::PuddleDepthM(int32 FaceIndex, const FVector& GroundCm, const FVector& Normal, double Wetness) const
+{
+	if (Wetness <= 0.4) return 0.0; // no water stands yet (OsdsPuddles::DepthM)
+	TSharedPtr<const FSurfaceMap, ESPMode::ThreadSafe> Map;
+	{
+		FScopeLock Lock(&SurfaceLock);
+		Map = SurfaceMap;
+	}
+	if (!Map.IsValid()) return 0.0;
+	const int32 Face = FaceIndex - Map->AsphaltFirstFace;
+	if (Map->AsphaltFirstFace < 0 || !Map->GravelAsphalt.IsValidIndex(Face) || Map->GravelAsphalt[Face]) return 0.0; // the shader draws them on the asphalt layer only
+	const FVector Local = (GroundCm - GetActorLocation()) / 100.0;
+	double Rut = 0.0;
+	const uint8 Type = Map->AsphaltType.IsValidIndex(Face) ? Map->AsphaltType[Face] : 0;
+	if (Type != static_cast<uint8>(EOsdsSurfaceType::TrackAsphalt) && Type != static_cast<uint8>(EOsdsSurfaceType::TrackConcrete) && Map->RoadFaces.IsValidIndex(3 * Face + 2))
+	{
+		const FVector4f& A = Map->RoadAcross[Map->RoadFaces[3 * Face]];
+		const FVector4f& B = Map->RoadAcross[Map->RoadFaces[3 * Face + 1]];
+		const FVector4f& C = Map->RoadAcross[Map->RoadFaces[3 * Face + 2]];
+		const double Ex = B.X - A.X, Ey = B.Y - A.Y, Fx = C.X - A.X, Fy = C.Y - A.Y, Px = Local.X - A.X, Py = Local.Y - A.Y;
+		const double Det = Ex * Fy - Ey * Fx;
+		if (FMath::Abs(Det) > 1.0e-8)
+		{
+			const double U = (Px * Fy - Py * Fx) / Det, V = (Ex * Py - Ey * Px) / Det;
+			Rut = OsdsPuddles::Rut(A.Z + U * (B.Z - A.Z) + V * (C.Z - A.Z), A.W + U * (B.W - A.W) + V * (C.W - A.W));
+		}
+	}
+	return OsdsPuddles::DepthM(FVector2d(Local.X, Local.Y) + Map->AnchorM, Rut, Wetness, FVector2d(Normal.X, Normal.Y).Size());
 }
 
 double AOsdsWorldTile::BrushDipM(const FVector& GroundCm) const

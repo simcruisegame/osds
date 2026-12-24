@@ -1,7 +1,7 @@
 {
  "_comment": "2020 Porsche 911 Carrera S coupe (992.1, US), 3.0 L twin-turbo flat six, 8-speed PDK, rear-wheel drive, PTV Plus. Draft from lab/cars/porsche992-research.md; model fields (model_scene, rig, collision, mount) come from the fit.",
  "id": "porsche992",
- "name": "911 Carrera S",
+ "name": "Danke",
  "make": "Porsche",
  "body": "coupe",
  "seats": 4,
@@ -186,7 +186,7 @@
  },
  "static_mu": 1.1,
  "reference_corner_load_n": 3762.1,
- "model_scene": "data/art/traffic/porsche992-318cfb72/scene.gltf",
+ "model_scene": "data/art/cars/porsche992/porsche992.glb",
  "model_rig": {
   "fit": true
  },

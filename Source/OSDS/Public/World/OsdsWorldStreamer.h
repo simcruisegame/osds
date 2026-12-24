@@ -93,6 +93,8 @@ public:
 	 * would then read the layers an install is emptying, so it must stay on the game thread.
 	 */
 	bool ShareStartTiles(TArray<FOsdsStartTile>& OutTiles, TArray<TSharedPtr<FOsdsTileBuild>>& OutKeep) const;
+	/** The road under the car the way it drives, in its lane, round its bends, as far as it is built (tile units, a point every StepM); empty off the road. */
+	TArray<FVector2d> RoadAhead(const FVector& Focus, const FVector2d& Way, double LengthM, double StepM = 40.0) const;
 
 	/**
 	 * Hold a race track's whole course for the stay (OsdsTracks::CourseTiles; empty or unknown id: nothing held).
@@ -267,8 +269,6 @@ private:
 	FVector2d PhotosWay = FVector2d::ZeroVector;
 	/** The tiles the car is about to cross and when: round the held track's lap, else along the road it is on and the line ahead. */
 	TArray<OsdsStatePhotos::FVisit> WayAhead(const FVector& Focus, const FVector2d& FocusTile, double SpeedMps, const FVector2d& Ahead) const;
-	/** The road under the car the way it drives, round its bends, as far as it is built (tile units, a point every 40 m); empty off the road. */
-	TArray<FVector2d> RoadAhead(const FVector& Focus, const FVector2d& Way, double LengthM) const;
 	double RoadAskedAt = 0.0;
 	FString HeldTrackId;
 	OsdsStartProgress::FBookPtr StartBook;

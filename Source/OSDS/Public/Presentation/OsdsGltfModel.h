@@ -71,6 +71,11 @@ struct FOsdsGltfModel
 	TArray<FOsdsGltfPrimitive> Primitives;
 	/** Absolute paths of the images: external files, or a cache file under Saved/Cache/GltfImages for an image stored in a .glb. */
 	TArray<FString> ImageFiles;
+	/**
+	 * For each image, where files that belong to it lie, without extension: the file itself, or for an image stored in a
+	 * .glb <the .glb's folder>/<the image's name> (the cache file's name changes with every export). Empty when it has no name.
+	 */
+	TArray<FString> ImageStems;
 	/** asset.extras: title/author/license/source when the exporter wrote them. */
 	TMap<FString, FString> AssetExtras;
 

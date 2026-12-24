@@ -43,7 +43,7 @@
  "id": "mini15s",
  "drivable": true,
  "picker_order": 3,
- "name": "Cooper S",
+ "name": "Biggie",
  "make": "MINI",
  "body": "hatchback",
  "seats": 4,
@@ -194,7 +194,7 @@
  "target_0_60_s": 6.6,
  "target_70_0_ft": 172.0,
  "target_skidpad_g": 0.91,
- "model_scene": "data/art/traffic/minif56-carla/scene.gltf",
+ "model_scene": "data/art/cars/mini15s/mini15s.glb",
  "model_rig": {
   "fit": true
  },

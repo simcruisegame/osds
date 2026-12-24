@@ -151,6 +151,15 @@ namespace OsdsTyreFx
 			// The bed counts as grass: without this a dry day gave dust under water.
 			Out.Kind = EKind::Splash;
 			Out.Strength = bSpray ? Splash(Wheel.WaterDepthM, Busy) : 0.0;
+			const EOsdsSurfaceKind Bed = static_cast<EOsdsSurfaceKind>(Wheel.SurfaceKind);
+			if (Bed == EOsdsSurfaceKind::Asphalt || Bed == EOsdsSurfaceKind::Concrete)
+			{
+				// A puddle: millimetres, but hit fast. What it throws goes with the water met a second: full at 5 mm and 20 m/s (estimate); never
+				// less than the wet road's own spray. A film under 1.5 mm is the road's spray alone.
+				if (Wheel.WaterDepthM < 0.0015) Out.Kind = EKind::Spray;
+				const double Met = Wheel.WaterDepthM < 0.0015 ? 0.0 : FMath::Clamp(Wheel.WaterDepthM * Busy / 0.1, 0.0, 1.0);
+				Out.Strength = bSpray ? FMath::Max(Met, Spray(RoadWet, SpeedMps)) : 0.0;
+			}
 			Out.PerSecond = PuffsPerSecond(Out.Kind, Busy);
 			return Out;
 		}

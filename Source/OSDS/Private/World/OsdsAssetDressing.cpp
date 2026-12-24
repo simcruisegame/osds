@@ -635,13 +635,78 @@ namespace
 			return true;
 		}
 
-		/** People on the walks of busy streets: some walk to and fro, the rest stand alone or in twos (how many: estimates). */
+		/**
+		 * A round way along a walk from station S0: out on one line, back on another at least 0.7 m from it, each going round what
+		 * stands in its way. The one who walks keeps to the right. Empty where the walk is too narrow or too short.
+		 */
+		TArray<FVector3f> RoundWay(int32 Ribbon, int32 Side, double S0, double S1, double Space, uint32 H, double& OutEndS) const
+		{
+			constexpr double ApartM = 0.7, ShiftM = 0.25;
+			constexpr int32 Least = 14;
+			TArray<FVector3f> Way;
+			OutEndS = S0;
+			const double Near0 = OsdsPeople::BehindKerbM, Far0 = Near0 + Space;
+			if (Space < ApartM) return Way;
+			double A = Near0 + 0.5 * FMath::Max(0.0, Space - 1.6) * Unit(Mix(H, 1u)), B = FMath::Min(Far0, A + ApartM + 0.6 * Unit(Mix(H, 2u)));
+			TArray<FVector> Near, Far;
+			FVector2d Unused;
+			// A line shifts by at most half a metre a metre: a bend round a post, not a jump.
+			auto Next = [&](double S, double& L, double Lo, double Hi, const TArray<FVector>& Line, FVector& P)
+			{
+				for (const double D : { 0.0, ShiftM, -ShiftM, 2.0 * ShiftM, -2.0 * ShiftM })
+				{
+					const double Try = L + D;
+					if (Try < Lo - 1.0e-6 || Try > Hi + 1.0e-6 || !PersonAt(Ribbon, Side, S, Try, 0.4, P, Unused)) continue;
+					if (Line.Num() > 0 && FMath::Abs(P.Z - Line.Last().Z) > 0.15) continue; // a step in the ground
+					L = Try;
+					return true;
+				}
+				return false;
+			};
+			for (double S = S0; S <= S1; S += 1.0)
+			{
+				FVector P, Q;
+				double A1 = A, B1 = B;
+				if (!Next(S, A1, Near0, Far0 - ApartM, Near, P) || !Next(S, B1, A1 + ApartM, Far0, Far, Q)) break;
+				A = A1; B = B1;
+				Near.Add(P);
+				Far.Add(Q);
+				OutEndS = S;
+			}
+			if (Near.Num() < Least) return Way;
+			// Side 1 is the right of the stations' way: there the far line is the right one going on, on the other side the near one.
+			const TArray<FVector>& Out = Side == 1 ? Far : Near;
+			const TArray<FVector>& Home = Side == 1 ? Near : Far;
+			TArray<FVector2d> Go, Back;
+			for (const FVector& P : Out) Go.Emplace(P.X, P.Y);
+			for (int32 i = Home.Num() - 1; i >= 0; --i) Back.Emplace(Home[i].X, Home[i].Y);
+			double StepM = 1.0;
+			for (const FVector2d& P : OsdsPeople::LoopWay(Go, Back, StepM))
+			{
+				// The height of the nearest point that was asked, then the ground there.
+				double Best = 1.0e9, Z = 0.0;
+				for (const TArray<FVector>* Line : { &Near, &Far }) for (const FVector& Q : *Line)
+				{
+					const double D = FMath::Square(Q.X - P.X) + FMath::Square(Q.Y - P.Y);
+					if (D < Best) { Best = D; Z = Q.Z; }
+				}
+				Way.Emplace(static_cast<float>(P.X * 100.0), static_cast<float>(P.Y * 100.0), static_cast<float>(X.B.StandingHeightAt(P, Z) * 100.0));
+			}
+			if (Way.Num() > 1) Way.Last() = Way[0];
+			return Way;
+		}
+
+		/**
+		 * People on the walks of busy streets. Most walk: round ways, several on each. Some stand, alone or in twos. How many: a busy
+		 * downtown walk has 6 who walk and 2.5 who stand on 100 m at noon (estimates; 6 at 1.18 m/s are 255 an hour past a point).
+		 */
 		void People()
 		{
 			if (!X.Cells) return;
-			constexpr double WalkerEveryM = 60.0, StandPer100M = 6.0;
-			constexpr int32 LeastWalk = 14, MostWalk = 40; // m
-			TMap<int32, double> LastWalker; // station by ribbon side
+			constexpr double WalkPer100M = 6.0, StandPer100M = 2.5;
+			constexpr int32 LeastWalk = 14, MostWalk = 40; // m, to and fro on a narrow walk
+			constexpr double MostRoundM = 90.0;
+			TMap<int32, double> LastWalker; // the station up to which a ribbon side is done
 			auto YawOf = [](const FVector2d& D) { return static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X))); };
 			auto Put = [&](const FVector& P, float YawDeg, double Share, uint32 H)
 			{
@@ -679,7 +744,33 @@ namespace
 					{
 						const int32 Key = Cell.Ribbon * 2 + Side;
 						const double* Last = LastWalker.Find(Key);
-						if (Walking >= OsdsPeople::MaxWalkSpots || (Last && FMath::Abs(Cell.S0 - *Last) < WalkerEveryM)) continue;
+						if (Walking >= OsdsPeople::MaxWalkSpots || (Last && Cell.S0 < *Last)) continue;
+						// Who would never show, as the place's share is less than his rank, is not planned at all: most of a street of homes.
+						TArray<uint32, TInlineAllocator<8>> Who;
+						const int32 Most = FMath::FloorToInt32(WalkPer100M * MostRoundM / 100.0) + 1;
+						for (int32 i = 0; i < Most; ++i) if (const uint32 H = Mix(H0, 100u + static_cast<uint32>(i)); 0.999 * Unit(Mix(H, 40u)) < Share) Who.Add(H);
+						if (Who.IsEmpty()) { LastWalker.Add(Key, Cell.S0 + MostRoundM); continue; }
+						double EndS = Cell.S0;
+						const TArray<FVector3f> Round = RoundWay(Cell.Ribbon, Side, Cell.S0, Cell.S0 + MostRoundM, Space, H0, EndS);
+						if (Round.Num() > 1)
+						{
+							LastWalker.Add(Key, EndS + 2.0);
+							for (const FVector3f& Q : Round) Taken.Add(FVector2d(Q.X, Q.Y) * 0.01, 0.3);
+							const double N = WalkPer100M * (EndS - Cell.S0) / 100.0;
+							const int32 Many = FMath::FloorToInt32(N) + (Unit(Mix(H0, 7u)) < N - FMath::FloorToDouble(N) ? 1 : 0);
+							for (int32 i = 0; i < Many && Walking < OsdsPeople::MaxWalkSpots; ++i)
+							{
+								const uint32 H = Mix(H0, 100u + static_cast<uint32>(i));
+								if (0.999 * Unit(Mix(H, 40u)) >= Share) continue;
+								// Spread over the way, each somewhere in its own part.
+								const int32 At = FMath::Clamp(FMath::FloorToInt32((i + 0.8 * Unit(Mix(H, 8u))) / Many * (Round.Num() - 1)), 0, Round.Num() - 2);
+								Put(FVector(Round[At]) * 0.01, 0.f, Share, H);
+								X.B.PeopleSpots.Last().PathCm = Round;
+								++Walking;
+							}
+							continue;
+						}
+						if (Unit(Mix(Mix(H0, 2u), 40u)) * 0.999 >= Share) { LastWalker.Add(Key, Cell.S0 + 20.0); continue; }
 						const double L = OsdsPeople::BehindKerbM + 0.2 + FMath::Max(0.0, Space - 0.2) * Unit(Mix(H0, 1u));
 						TArray<FVector3f> Path;
 						TArray<FVector2d> Way;
@@ -692,7 +783,7 @@ namespace
 						}
 						if (Path.Num() <= LeastWalk) continue;
 						for (const FVector2d& Q : Way) Taken.Add(Q, 0.35);
-						LastWalker.Add(Key, Cell.S0);
+						LastWalker.Add(Key, Cell.S0 + 60.0);
 						Put(FVector(Path[Path.Num() / 2]) * 0.01, 0.f, Share, Mix(H0, 2u));
 						X.B.PeopleSpots.Last().PathCm = MoveTemp(Path);
 						++Walking;
@@ -704,6 +795,7 @@ namespace
 					for (int32 i = 0; i < N && Standing < OsdsPeople::MaxStreetSpots; ++i)
 					{
 						const uint32 H = Mix(H0, 10u + static_cast<uint32>(i));
+						if (0.999 * Unit(Mix(H, 40u)) >= Share) continue;
 						const double S = FMath::Lerp(Cell.S0, Cell.S1, Unit(Mix(H, 1u))), L = OsdsPeople::BehindKerbM + Space * Unit(Mix(H, 2u));
 						if (!PersonAt(Cell.Ribbon, Side, S, L, 0.4, P, ToRoad)) continue;
 						const FVector2d Along(-ToRoad.Y, ToRoad.X);

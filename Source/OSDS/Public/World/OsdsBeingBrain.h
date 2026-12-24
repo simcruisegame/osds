@@ -211,6 +211,7 @@ namespace OsdsBeings
 		float MoveYaw = 0.0f;     // rad, the way it goes against the body: legs swing along it, the body leans along it
 		float Lean = 0.0f;        // rad
 		float BobM = 0.0f;
+		float HopM = 0.0f;        // off the ground: a jump clear (Slide)
 		float StridePhase = 0.0f; // rad, 0 .. 2 pi
 		float Stride = 0.0f;      // 0 stands .. 1 full stride
 		float Show = 1.0f;        // 1 there, 0 faded out (only when there is no way out at all)
@@ -416,6 +417,7 @@ namespace OsdsBeings
 			double CarS = -1e9;         // when a car last gave a reason
 			double LookedS = -1e9, StuckS = 0.0;
 			double NearS = 0.0;
+			double HopS = 0.0;          // how long its jump clear takes
 			double SeenM = 0.0;         // deer: how far the car was when it was first noticed
 			bool bUsed = false, bGoing = false, bEye = false, bGhost = false, bTrapped = false, bHeld = false;
 		};
@@ -495,7 +497,7 @@ namespace OsdsBeings
 				B.bEye = false;
 				B.O.Pose = EPose::Stand;
 				B.O.State = Length(B.O.P - B.S.Room.Home) < 0.1 ? EState::Calm : EState::Watch;
-				B.O.SpeedMps = B.O.Stride = B.O.StridePhase = B.O.BobM = B.O.Lean = B.O.HeadYaw = 0.0f;
+				B.O.SpeedMps = B.O.Stride = B.O.StridePhase = B.O.BobM = B.O.HopM = B.O.Lean = B.O.HeadYaw = 0.0f;
 				B.O.Show = 1.0f;
 				B.bGhost = false;
 				Changed.push_back(Id);
@@ -726,6 +728,7 @@ namespace OsdsBeings
 				// Speed up for a third of the time, slow down for a third. Once on its way it only hurries when it would be late.
 				const double LeftS = std::max(0.9 * AtS, 0.05);
 				const bool bInTime = B.O.State == EState::Slide && B.bGoing && std::max(0.0, M - 0.2) <= std::max(Speed, 0.7 * B.Pace) * AtS;
+				if (B.O.State != EState::Slide) B.HopS = LeftS;
 				Enter(B, EState::Slide);
 				if (bInTime) B.To = To;
 				else Go(B, To, Clamp(1.6 * M / LeftS, B.T.RunMps, SlideMps), Clamp(4.5 * M / (LeftS * LeftS), B.T.Gain, 120.0));
@@ -1083,6 +1086,9 @@ namespace OsdsBeings
 			if (B.O.Stride < 1e-4f) { B.O.Stride = 0.0f; Phase = 0.0; }
 			B.O.StridePhase = static_cast<float>(Phase);
 			B.O.BobM = static_cast<float>((B.S.Kind == EKind::Cow ? 0.025 : B.S.Kind == EKind::Dog ? 0.012 : 0.03) * B.O.Stride * std::fabs(std::sin(Phase)));
+			// A slide is a jump: up and down as a body falls, for the time it has. Not higher than a grown-up hops from standing (0.3 m, estimate).
+			const double In = !bAnimal && B.O.State == EState::Slide && B.HopS > 0.0 ? (NowS - B.StateS) / B.HopS : 1.0;
+			B.O.HopM = static_cast<float>(In > 0.0 && In < 1.0 ? std::min(9.81 * B.HopS * B.HopS / 8.0, 0.3) * 4.0 * In * (1.0 - In) : std::max(0.0, B.O.HopM - 2.0 * Dt));
 			if (Speed > 0.05) B.O.MoveYaw = static_cast<float>(Turn(B.O.Yaw, std::atan2(B.V.Y, B.V.X)));
 			const double LeanTo = bAnimal ? 0.0 : Clamp(0.05 * Speed, 0.0, 0.14); // up to 8 degrees (estimate)
 			B.O.Lean = static_cast<float>(B.O.Lean + Clamp(LeanTo - B.O.Lean, -0.8 * Dt, 0.8 * Dt));
@@ -1092,7 +1098,7 @@ namespace OsdsBeings
 
 		static bool Differs(const FLook& A, const FLook& B)
 		{
-			return A.P.X != B.P.X || A.P.Y != B.P.Y || A.Yaw != B.Yaw || A.HeadYaw != B.HeadYaw || A.Lean != B.Lean || A.BobM != B.BobM
+			return A.P.X != B.P.X || A.P.Y != B.P.Y || A.Yaw != B.Yaw || A.HeadYaw != B.HeadYaw || A.Lean != B.Lean || A.BobM != B.BobM || A.HopM != B.HopM
 				|| A.Stride != B.Stride || A.StridePhase != B.StridePhase || A.Show != B.Show || A.Pose != B.Pose;
 		}
 	};

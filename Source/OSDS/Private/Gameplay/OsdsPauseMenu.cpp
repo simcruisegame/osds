@@ -127,7 +127,7 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 	static const TArray<FRowInfo> DriveWithTrafficUpdate = [&]() { TArray<FRowInfo> R = DriveWithTraffic; R.Add(Update); return R; }();
 	static const TArray<FRowInfo> DriveUpdate = [&]() { TArray<FRowInfo> R = Drive; R.Add(Update); return R; }();
 	static const TArray<FRowInfo> Car = {
-		Row(EOsdsMenuRow::Car, EKind::Value, EIcon::Car, TEXT("Car"), TEXT("Change the car you drive"), TEXT("Change to the next car. You keep your place on the road.")),
+		Row(EOsdsMenuRow::Car, EKind::Value, EIcon::Car, TEXT("Car"), TEXT("Change the car you drive"), TEXT("Pick from the list; only the car you pick is loaded. You keep your place on the road.")),
 		Row(EOsdsMenuRow::Transmission, EKind::Value, EIcon::Gearbox, TEXT("Gearbox"), TEXT("Automatic, manual, or manual with your clutch"), TEXT("Manual: shift with {pad:ShiftUp} and {pad:ShiftDown} ({key:ShiftUp} and {key:ShiftDown}); the game works the clutch and blips the throttle on a downshift. Manual with your clutch: hold {pad:Clutch} ({key:Clutch}) to shift.")),
 		Row(EOsdsMenuRow::Stability, EKind::Value, EIcon::Car, TEXT("Stability control"), TEXT("ESC, on the cars that have it"), TEXT("Brakes one wheel and eases the engine when the car starts to slide, as the real car's system does. Off: you catch the slides yourself. A 2001 Miata and a 1965 Mustang never had it.")),
 		Row(EOsdsMenuRow::Tune, EKind::Action, EIcon::Wrench, TEXT("Tune car"), TEXT("Springs, dampers, brakes and steering"), TEXT("Change the setup of this car in workshop units. Stop the car first.")),

@@ -493,6 +493,7 @@ The full list of sources and licences is in [data-sources.md](data-sources.md) a
 |---|---|
 | Install folder (`%LOCALAPPDATA%\Programs\OSDS` or Program Files) | `OSDS.exe`, the packaged game, `tools\atlas.exe`, `data\` (cars, bundled Ocean Drive tiles, start pool, climate grid, fonts, the two AI models), `licenses\`, credits, and the Microsoft installers in `Engine\Extras\Redist\en-us` |
 | `%LOCALAPPDATA%\OSDS\map-cache` | The helper's cache (near 100 MB) |
+| `%LOCALAPPDATA%\OSDS\Saved\WorldCache` | Finished tiles (`World/OsdsSavedTiles`), checked when read, thrown away by an update |
 | `%LOCALAPPDATA%\OSDS\Saved\Live`, `NeuralDetail`, `Knowledge`, `Scan`, `Logs` | Live data, sharper aerial photos, eye answers, place facts, logs |
 | `%LOCALAPPDATA%\OSDS\Saved\OSDS` | `preferences.json` and `tuning-<car>.json` |
 

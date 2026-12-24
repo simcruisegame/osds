@@ -51,6 +51,18 @@ namespace OsdsShaping
 	constexpr double CountersteerRateRadPerS = 40.0 * UE_DOUBLE_PI / 180.0;
 	constexpr double CountersteerMinBetaRad = 2.0 * UE_DOUBLE_PI / 180.0;
 	constexpr double BetaMinForwardSpeedMps = 5.0;
+	// osds.Steer.SlideFollow (estimates, fitted on a drift bench with slow stick and key drivers).
+	constexpr double SlideFollowStartRad = 7.0 * UE_DOUBLE_PI / 180.0;
+	constexpr double SlideFollowFullRad = 15.0 * UE_DOUBLE_PI / 180.0;
+	constexpr double SlideFollowInputRad = 16.0 * UE_DOUBLE_PI / 180.0;
+	/** Short of the slide's own direction by this much the front tyres pull just enough to keep the car turning. */
+	constexpr double SlideFollowHoldRad = 9.0 * UE_DOUBLE_PI / 180.0;
+	constexpr double SlideFollowAngleRad = 32.0 * UE_DOUBLE_PI / 180.0;
+	constexpr double SlideFollowAngleGain = 0.4;
+	constexpr double SlideFollowLeadS = 0.2;
+	constexpr double SlideFollowRateSmoothS = 0.04;
+	constexpr double SlideFollowRimDegPerS = 1200.0;
+	constexpr double SlideFollowRateRadPerS = 130.0 * UE_DOUBLE_PI / 180.0;
 	// The hand on the rim: how fast a driver turns a real steering wheel (deg/s of the rim). Parking
 	// and slow corners take it up to about 450 deg/s (a turn and a quarter a second, hand over hand),
 	// at speed about 300; letting the wheel unwind through the hands is quicker (600 / 400), and a
@@ -164,5 +176,7 @@ private:
 	double Clutch = 0.0;
 	double RangeLeft = 0.0;
 	double RangeRight = 0.0;
+	double LastBeta = 0.0;
+	double SmoothedBetaRate = 0.0;
 	bool bUsingThumbstick = false;
 };

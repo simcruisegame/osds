@@ -22,6 +22,7 @@
 #include "Gameplay/OsdsLogbook.h"
 #include "Gameplay/OsdsStartScreen.h"
 #include "Gameplay/OsdsPreflight.h"
+#include "Gameplay/OsdsCarParade.h"
 #include "Gameplay/OsdsCockpitTest.h"
 #include "Gameplay/OsdsPadReview.h"
 #include "Gameplay/OsdsVehicleControl.h"
@@ -466,6 +467,7 @@ void AOsdsGameMode::BeginWorldDrive()
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		World->SpawnActor<AOsdsPadReview>(AOsdsPadReview::StaticClass(), FTransform::Identity, Params);
 	}
+	OsdsCarParade::StartIfAsked(World);
 	if (FParse::Param(Cmd, TEXT("OsdsCockpitTest")))
 	{
 		FActorSpawnParameters Params;

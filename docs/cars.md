@@ -1,16 +1,23 @@
 # Cars
 
-Ten cars to drive: four road cars and six race cars.
+Twelve cars to drive: five road cars, six race cars and a drift car. We made all of them ourselves, except the GT1. They have no maker, team or badge.
 
-| 2001 Miata, with a turbo | 2015 MINI Cooper S | Porsche 911 Carrera S |
-|---|---|---|
-| ![Green Miata on the Tail of the Dragon](images/release-4.2.0/dragon.jpg) | ![Red MINI Cooper S beside a river](images/release-4.1.0/03.jpg) | ![Red 911 in Manhattan](images/release-4.2.0/manhattan.jpg) |
+![Eleven of the cars, each with its name](images/release-4.5.0/cars.jpg)
 
-![Race cars on a banked oval](images/release-4.2.0/daytona-stands.jpg)
+| Car | What it is |
+|---|---|
+| **Green Bean** | A small roadster with a turbo |
+| **Biggie** | A small front-wheel-drive hatchback |
+| **Danke** | A rear-engine sports car |
+| **Carbon Coupe** | A two-seater with a turbo engine behind the seats |
+| **Forge Stallion** | An electric crossover with all-wheel drive |
+| **Slide Dish** | A drift car with a lot of steering lock |
+| **Otto**, **Racecar** | An older and a newer stock car |
+| **Lefty**, **E2** | Open-wheel racers for ovals and for road courses |
+| **All-Nighter** | An endurance prototype |
+| **GT1 Race Car** | A GT car, still with an older model |
 
-**Carbon Coupe (new in 4.4):** a small two-seater with a carbon tub and a turbo engine behind the seats. We made the whole car ourselves, so it has no maker and no badge.
-
-**Race cars:** Stock Car, **Stock Car 2026 (new in 4.2)**, Open-Wheel Car, Endurance Prototype, GT1 and Formula Car. They are generic: no real maker, team or series. Stock Car 2026 follows the current US stock car rules.
+**To drift:** take a rear-wheel-drive car above about 45 mph, break the rear loose, stay on the gas and keep steering into the turn.
 
 ## How they compare
 
@@ -18,7 +25,7 @@ Ten cars to drive: four road cars and six race cars.
 
 These are the numbers we aim for. Three are not there yet:
 
-- The Miata takes about 6.0 s to 60 mph in our test, not 5.
+- Green Bean (the turbo Miata in the chart) takes about 6.0 s to 60 mph in our test, not 5.
 - The Carbon Coupe is new and has not been measured in our tests yet.
 - Real formula cars need about 2.6 s. Ours takes 3.27 s.
 

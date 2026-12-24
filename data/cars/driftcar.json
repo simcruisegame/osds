@@ -1,0 +1,293 @@
+{
+ "_comment": "Slide Dish: our own generic professional drift car. A two-door coupe of the 2000s in size and proportions, rebuilt the way the top US drift cars are: lowered, over-fenders, cage, a turbocharged inline six of about 1,000 hp, a four-speed manual, a spool rear end, about 62 degrees of steering lock and a hand brake that locks the rear wheels. No maker, series, team or sponsor is named and the car is not linked to any. Published figures are named as such under sources; everything else is an estimate.",
+ "id": "driftcar",
+ "name": "Slide Dish",
+ "make": "",
+ "body": "coupe",
+ "seats": 1,
+ "drivable": true,
+ "picker_order": 13,
+ "mass_kg": 1315,
+ "front_weight": 0.515,
+ "cg_height_m": 0.45,
+ "inertia": [
+  2050,
+  2250,
+  470
+ ],
+ "collision_box": [
+  1.9,
+  0.5,
+  4.52
+ ],
+ "collision_box_y": 0.58,
+ "wheelbase_m": 2.731,
+ "track_front_m": 1.62,
+ "track_rear_m": 1.64,
+ "mount_height_m": 0.478,
+ "static_length_m": 0.15,
+ "unsprung_corner_kg": 45,
+ "wheel_rate_n_m": [
+  90000,
+  42000
+ ],
+ "reference_corner_load_n": 3225,
+ "max_contact_load_n": 22000,
+ "coil_lb_in": [
+  0.0,
+  0.0
+ ],
+ "lever_ratio": [
+  1.0,
+  1.0
+ ],
+ "bar_diameter_m": [
+  0.0,
+  0.0
+ ],
+ "bar_rate_n_m": [
+  15000.0,
+  0.0
+ ],
+ "damper": [
+  "ratio",
+  "ratio"
+ ],
+ "damper_dyno": [
+  [],
+  []
+ ],
+ "damper_ratio_rebound": [
+  0.6,
+  0.65
+ ],
+ "damper_ratio_compression": [
+  0.35,
+  0.4
+ ],
+ "damper_knee_mps": [
+  0.12,
+  0.12
+ ],
+ "damper_knee_slope": [
+  0.45,
+  0.45
+ ],
+ "tire_width_m": 0.285,
+ "tire_width_by_axle_m": [
+  0.255,
+  0.285
+ ],
+ "tire_aspect_ratio": 0.35,
+ "rim_in": 18,
+ "tyre_pressure_psi": [
+  30,
+  24
+ ],
+ "tyre_model": "tmeasy",
+ "static_mu": 1.12,
+ "mu_min": 0.7,
+ "mu_max": 1.4,
+ "lateral_grip_scale": 1.0,
+ "load_sensitivity": 0.095,
+ "tmeasy_peak_mu_x": 1.2,
+ "tmeasy_slide_mu_x": 1.02,
+ "tmeasy_peak_mu_y": 1.18,
+ "tmeasy_slide_mu_y": 1.02,
+ "tmeasy_stiffness_y": 20,
+ "tyre_best_temp_c": 90,
+ "tyre_window_half_c": 40,
+ "tyre_cold_window_c": 80,
+ "tyre_hot_window_c": 250,
+ "tyre_tread_energy_mj": 120,
+ "tyre_worn_grip_loss": 0.05,
+ "wheel_inertia": 1.5,
+ "rolling_resistance": 0.013,
+ "relaxation_m": 0.3,
+ "drag_area_m2": 0.9,
+ "drag_height_m": 0.6,
+ "side_area_m2": 3.8,
+ "side_centre_x_m": -0.1,
+ "downforce_area_m2": [
+  0.15,
+  0.45
+ ],
+ "parking_rack_deg": 62,
+ "steering_turns_lock_to_lock": 3.1,
+ "road_reference_deg": 58,
+ "ackermann_blend": 0.05,
+ "assist_lateral_g": 1.1,
+ "limit_slip_surplus_deg": 8.0,
+ "brake_front_nm": 2300,
+ "brake_rear_nm": 1000,
+ "race_brake_front_share": 0.7,
+ "abs_enabled": false,
+ "parking_brake_nm": 2800,
+ "parking_brake_type": "lever",
+ "engine": "combustion",
+ "torque_curve": [
+  [
+   1200,
+   300
+  ],
+  [
+   2000,
+   420
+  ],
+  [
+   3000,
+   600
+  ],
+  [
+   3500,
+   720
+  ],
+  [
+   4000,
+   840
+  ],
+  [
+   4500,
+   930
+  ],
+  [
+   5000,
+   980
+  ],
+  [
+   5500,
+   1000
+  ],
+  [
+   6000,
+   995
+  ],
+  [
+   6500,
+   980
+  ],
+  [
+   7000,
+   955
+  ],
+  [
+   7500,
+   920
+  ],
+  [
+   8000,
+   881
+  ],
+  [
+   8500,
+   825
+  ],
+  [
+   8800,
+   780
+  ]
+ ],
+ "torque_past_curve_nm": 500,
+ "idle_rpm": 1200,
+ "idle_omega": 126,
+ "governor_rpm": 1225,
+ "fuel_cut_rpm": 8600,
+ "max_gear_rpm": 8700,
+ "max_omega": 915,
+ "min_omega_auto": 110,
+ "stall_omega": 45,
+ "engine_inertia": 0.2,
+ "engine_friction_nm": 20,
+ "engine_friction_per_rpm": 0.009,
+ "engine_pumping_nm": 16,
+ "engine_pumping_per_rpm": 0.0015,
+ "gears": [
+  2.43,
+  1.61,
+  1.23,
+  1.0
+ ],
+ "reverse_ratio": 2.35,
+ "final_drive": 4.11,
+ "driveline_efficiency": 0.87,
+ "shift_seconds": 0.18,
+ "upshift_rpm": 8200,
+ "downshift_rpm": 3600,
+ "upshift_min_omega": 780,
+ "clutch_capacity_nm": 1700,
+ "clutch_back_nm": 1500,
+ "clutch_stiffness": 14.0,
+ "manual_clutch_stiffness": 14.0,
+ "launch_rpm": 3500.0,
+ "launch_rpm_per_throttle": 2000.0,
+ "launch_foot": true,
+ "layout": "rwd",
+ "transmission": "manual",
+ "rear_diff_bias": 1000.0,
+ "rear_diff_coast_bias": 1000.0,
+ "static_camber_deg": [
+  -5.0,
+  -0.5
+ ],
+ "camber_per_m": [
+  15,
+  20
+ ],
+ "caster_deg": 7.0,
+ "toe_per_wheel_deg": 0.0,
+ "roll_centre_m": [
+  0.05,
+  0.09
+ ],
+ "traction_control": false,
+ "stability_control": false,
+ "targets_measured": false,
+ "target_0_60_s": 5.5,
+ "target_70_0_ft": 162,
+ "target_skidpad_g": 1.05,
+ "target_0_60_throttle_feed": true,
+ "exhaust_pops": 0.8,
+ "driver_eye": [
+  -0.36,
+  1.03,
+  0.25
+ ],
+ "aspiration": "turbo",
+ "turbo": {
+  "boost_psi": 31.0,
+  "onset_rpm": 2800.0,
+  "full_boost_rpm": 4800.0,
+  "lag_s": 0.35,
+  "off_boost_fraction": 0.32
+ },
+ "model_scene": "data/art/cars/driftcar/driftcar.glb",
+ "sources": {
+  "rules": "Mass 1,315 kg is 2,900 lb with the driver, ready to drive: the published 2026 rules of the top US drift series allow a rear tire of up to 280 mm measured width at that weight (2,700 lb: 260 mm; 3,000 lb: 290 mm; 3,400 lb: 330 mm). The same rules want tires of 200 treadwear or more on 18 in rear wheels, a manual gearbox worked by the driver's hand and foot, a single-speed rear axle, and a second brake that works on the rear wheels only. They leave the engine, the final drive and the steering parts free.",
+  "body": "Wheelbase 2.731 m, and as a base 4.49 m long, 1.78 m wide, 1.37 m high with tracks of 1.508 and 1.525 m: the published size of a sports coupe of the early 2000s. Tracks here 1.62 and 1.64 m and a body 1.90 to 1.94 m wide: wider arms, offset wheels and over-fenders (estimate).",
+  "weight": "Front share 0.515: published examples are 51 to 49 (a professional drift coupe) and 50 to 50 (the road car); the big iron-block six and a rear fuel cell and radiator about cancel (estimate). Centre of mass 0.45 m: a lowered shell with a cage (estimate). Inertia [pitch 2050, yaw 2250, roll 470]: yaw is close to mass x front arm x rear arm (2,450) less the stripped ends (estimate).",
+  "engine": "3.0 L turbocharged inline six. Published dynamometer figures of professional drift cars with this engine: 946 hp at the wheels at 8,600 rpm and, with a smaller turbo, 860 hp at the wheels at 8,000 rpm with almost 200 lb-ft more at 4,500 rpm, both at 31 psi. This curve follows the smaller turbo: 738 kW (990 hp) at 8,000 rpm at the crank, which is 860 hp at the wheels through a driveline of 0.87 (estimate), and a peak of 1,000 N m at 5,500 rpm (estimate). Fuel cut 8,600 rpm.",
+  "turbo": "31 psi (published for this engine and use). Boost starts at 2,800 rpm and is full at 4,800; lag 0.35 s with the engine kept on boost between throttle dabs; 0.32 of the torque off boost, a low-compression 3.0 L without its turbo (estimates).",
+  "engine_losses": "Friction 20 N m + 0.009 per rpm and pumping 16 N m + 0.0015 per rpm, scaled from the race V8 in this folder by displacement (estimate). Engine, flywheel and twin-disc clutch inertia 0.20 kg m2 (estimate).",
+  "gearbox": "Four forward gears 2.43, 1.61, 1.23, 1.00 and reverse 2.35: the published ratios of a common American four-speed racing gearbox. Four-speed dog boxes are the published choice of several professional drift cars. Shift time 0.18 s (estimate).",
+  "final_drive": "4.11: a common ratio for a quick-change rear axle, whose spur gears the teams swap for each track. Chosen so second and third cover rear wheel speeds of 25 to 54 m/s (estimate).",
+  "differential": "Bias 1000 both ways stands for a spool: the two rear wheels turn as one. The game's differential moves torque in proportion to the torque through it, so with the clutch open the wheels are not tied together (a small gap, see calibration_open).",
+  "steering": "Lock 62 degrees mean road-wheel angle: published drift steering kits for this size of car give over 60 degrees. 3.1 turns lock to lock (published for one such kit), so 9.0 to 1. Ackermann 0.05: kits run from near parallel to a few percent. limit_slip_surplus_deg 8 and assist_lateral_g 1.1 set how far keys and stick turn the wheels when the car is not sliding (estimate).",
+  "suspension": "Coil springs of 10 to 12 kg/mm front and 6 to 10 rear are usual in published drift setups: 10 and 8 with motion ratios of about 0.96 and 0.7 give wheel rates of 90 and 42 N/mm (ratios are estimates). A small front bar, no rear bar (published by private builders). Dampers: estimate.",
+  "alignment": "Front camber -5 degrees, rear -0.5, caster 7, no toe: inside published drift setup guides (front -4 to -7, rear near 0). The game has one toe value for all four wheels.",
+  "tires": "Front 255/40R18 on a 9.5 in rim, rear 285/35R18 on an 11 in rim (rim widths: estimate); a 285/35R18 tire of 200 treadwear is on the published list for the series. The game uses one rolling radius, 0.328 m: the front would be 0.331. Pressures 30 psi front and 24 rear: published advice is 28 to 32 hot, and the low 20s at the rear of high-power cars.",
+  "tire_grip": "Peak 1.20 and sliding 1.02 forward, 1.18 and 1.02 sideways at 3,225 N: a wide 200-treadwear tire that keeps most of its grip when it slides (estimates; no measurement).",
+  "tire_heat": "Best at 90 C, full grip from 50 to 130 C, 10 % less at 380 C, so the car keeps its grip through a long smoky slide (estimate, chosen for play). Tread energy 120 MJ, about 20 minutes of full smoke. Real rear tires last about two runs, about 6 MJ (derived: 100 kW a tire for about 30 s a run), which would be no fun on an open road.",
+  "brakes": "Front 2,300 and rear 1,000 N m a wheel, set from this mass and grip (estimate). Hand brake 2,800 N m a rear wheel: about 2.5 times what locks a rear tire (3,200 N x 1.1 x 0.328 m = 1,150 N m), for a lever with its own rear calipers (estimate; no published torque found).",
+  "aero": "Drag area 0.90 m2 with a tall wing, a splitter and wide fenders; downforce areas 0.15 front and 0.45 rear (estimates).",
+  "estimates": "Front weight share, centre of mass, inertia, torque curve between its published points, boost build-up, losses, clutch, final drive, wheel rates, dampers, tire grip and heat, brakes, aero, shift points, driver eye, and all three targets.",
+  "calibration": "No instrumented test of such a car was found. The three targets are what the game's own model gives in a bench outside the editor (0-60 mph 5.5 s with a simple throttle foot: it is all wheelspin; 70-0 mph 162 ft; 1.05 g)."
+ },
+ "card": {
+  "turning_circle_m": 7.1,
+  "curb_mass_kg": 1315,
+  "steering_ratio": 9.0,
+  "handling": "Made to go sideways. The rear tires spin in the first three gears, the front wheels turn about 62 degrees, and the hand brake locks the rear wheels at once. Start with the hand brake, a clutch kick or full throttle, steer into the slide, and hold the angle with about half to three quarters throttle. No ABS, no traction control, no stability control.",
+  "sources": "Mass: the published minimum weight for its tire size. Turning circle, steering ratio and handling: from this file's own steering lock and a calculation, not a test."
+ },
+ "calibration_open": "All targets are estimates. Not driven in the game yet. Open: a spool that also ties the rear wheels with the clutch open; separate front and rear toe; a faster catch for keys and stick (they turn the front wheels at 40 degrees a second at most in a slide, hands on a real steering wheel at 700 degrees a second give about 78; calculated)."
+}

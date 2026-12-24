@@ -82,7 +82,7 @@ The list in `data/knowledge/channels.json` of every per-cell or per-vertex chann
 _Avoid_: mask list
 
 **World cache**:
-The generated results for each Tile (Place recipe, cleaned Aerial imagery, AI-made surface detail) saved on the player's disk and reused on later visits.
+The generated results for each Tile (the finished Tile itself, Place recipe, cleaned Aerial imagery, AI-made surface detail) saved on the player's disk and reused on later visits.
 _Avoid_: map cache (that holds raw downloads)
 
 **Data pack**:

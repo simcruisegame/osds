@@ -938,19 +938,32 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 	// 4. Wheel centres, by name or by the ground contacts.
 	FVector Centres[4];
 	bool bNamed = false;
+	// A wheel's middle is its tyre's: the brake, its hose and its duct sit inboard, and with them in the box the
+	// pivots of our own cars stood up to 6.5 cm inside their tyres (every one of the four has a tyre, or none is asked).
+	bool bNamedTyres = false;
 	{
 		FBox ByName[4] = {FBox(ForceInit), FBox(ForceInit), FBox(ForceInit), FBox(ForceInit)};
-		int32 NamedCount = 0;
+		FBox NamedTyre[4] = {FBox(ForceInit), FBox(ForceInit), FBox(ForceInit), FBox(ForceInit)};
+		int32 NamedCount = 0, TyreCount = 0;
 		for (const FJob& Job : Context.Jobs)
 		{
 			if (Job.NamedWheel == INDEX_NONE) continue;
-			for (const FVector& P : Job.Pos) ByName[Job.NamedWheel] += P;
+			for (const FVector& P : Job.Pos)
+			{
+				ByName[Job.NamedWheel] += P;
+				if (Job.Role == EOsdsCarMaterialRole::Tyre) NamedTyre[Job.NamedWheel] += P;
+			}
 		}
-		for (int32 W = 0; W < 4; ++W) NamedCount += ByName[W].IsValid ? 1 : 0;
+		for (int32 W = 0; W < 4; ++W)
+		{
+			NamedCount += ByName[W].IsValid ? 1 : 0;
+			TyreCount += NamedTyre[W].IsValid ? 1 : 0;
+		}
 		bNamed = NamedCount == 4;
+		bNamedTyres = TyreCount == 4;
 		if (bNamed)
 		{
-			for (int32 W = 0; W < 4; ++W) Centres[W] = ByName[W].GetCenter();
+			for (int32 W = 0; W < 4; ++W) Centres[W] = (bNamedTyres ? NamedTyre[W] : ByName[W]).GetCenter();
 		}
 	}
 	double TyreRadiusModel = 0.0;
@@ -1103,7 +1116,7 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 		for (const FJob& Job : Context.Jobs)
 		{
 			// Named wheels: the tyre (or whole wheel) height gives the radius.
-			if (Job.NamedWheel == INDEX_NONE) continue;
+			if (Job.NamedWheel == INDEX_NONE || (bNamedTyres && Job.Role != EOsdsCarMaterialRole::Tyre)) continue;
 			for (const FVector& P : Job.Pos) Sum = FMath::Max(Sum, P.Y - Centres[Job.NamedWheel].Y);
 		}
 		TyreRadiusModel = Sum;
@@ -1311,7 +1324,14 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 		{
 			if (Job.NamedWheel != INDEX_NONE)
 			{
-				const bool bUpright = Job.Role == EOsdsCarMaterialRole::BrakeCaliper;
+				// What holds the caliper stands still with it: parts named for it (a race car's upright and duct), and
+				// brake parts that are not round the axle (hose, pads, bolts: the middle over 5 cm off it, estimate).
+				bool bUpright = Job.Role == EOsdsCarMaterialRole::BrakeCaliper || Job.Label.Contains(TEXT("caliper"));
+				if (!bUpright && Job.Label.Contains(TEXT("brake")))
+				{
+					const FVector Off = FBox(Job.Pos).GetCenter() - Hub[Job.NamedWheel];
+					bUpright = FMath::Sqrt(Off.Y * Off.Y + Off.Z * Off.Z) > 0.05;
+				}
 				Job.Dest[(bUpright ? DestUpright0 : DestWheel0) + Job.NamedWheel] = MoveTemp(Job.Dest[DestBody]);
 				Job.Dest[DestBody].Reset();
 			}
@@ -1695,6 +1715,18 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 			Ring.Normal = UnrealMToGodot(Profile.SteeringWheelAxis).GetSafeNormal();
 			Ring.Radius = Profile.SteeringWheelRadiusM;
 			How = TEXT("set in the presentation profile");
+			// A node named beside the ring: those meshes are the wheel, turned on the profile's own centre and axis.
+			if (!Profile.SteeringWheelNode.IsEmpty())
+			{
+				for (int32 J : BodyJobs)
+				{
+					FJob& Job = Context.Jobs[J];
+					if (!Job.Label.Contains(Profile.SteeringWheelNode.ToLower())) continue;
+					Job.Dest[DestSteering].Append(Job.Dest[DestBody]);
+					Job.Dest[DestBody].Reset();
+					bTakenByNode = true;
+				}
+			}
 		}
 		else
 		{

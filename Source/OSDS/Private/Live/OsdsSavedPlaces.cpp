@@ -4,6 +4,7 @@
 
 #include "Atlas/OsdsAtlasClient.h"
 #include "Gameplay/OsdsPreferences.h"
+#include "World/OsdsSavedTiles.h"
 
 #include "Async/Async.h"
 #include "HAL/FileManager.h"
@@ -45,17 +46,22 @@ namespace OsdsSavedPlaces
 			FPlatformMisc::SetEnvironmentVar(TEXT("OSDS_MAP_CACHE_GB"), *FString::FromInt(SpaceGB(GetSpaceChoice())));
 		}
 
+		/** The folders this program fills itself, not the map helper. */
+		TArray<FString> MadeHere() { return { FPaths::ProjectSavedDir() / TEXT("NeuralDetail"), OsdsSavedTiles::Folder() }; }
+
 		void RemoveInBackground(const FDateTime& CutoffUtc)
 		{
 			const TArray<FString> Where = Folders();
-			// The map helper keeps the downloads within the space; the sharpened pictures are ours to keep within it.
-			const FString Pictures = Where.Last();
+			// The map helper keeps the downloads within the space; the sharpened pictures and the finished tiles are ours to keep within it.
+			const TArray<FString> Ours = MadeHere();
 			const int64 Space = static_cast<int64>(SpaceGB(GetSpaceChoice())) << 30;
-			Async(EAsyncExecution::Thread, [Where, Pictures, Space, CutoffUtc]()
+			Async(EAsyncExecution::Thread, [Where, Ours, Space, CutoffUtc]()
 			{
-				int32 Removed = 0;
+				int32 Removed = OsdsSavedTiles::RemoveOld(OsdsSavedTiles::Folder());
+				if (Removed > 0) UE_LOG(LogTemp, Display, TEXT("Saved places: %d finished tiles of another version removed"), Removed);
+				Removed = 0;
 				for (const FString& Folder : Where) Removed += RemoveUnused(Folder, CutoffUtc);
-				Removed += TrimTo(Pictures, Space, SessionStartUtc);
+				Removed += TrimTo(Ours, Space, SessionStartUtc);
 				if (Removed > 0) UE_LOG(LogTemp, Display, TEXT("Saved places: %d files not used since %s removed"), Removed, *CutoffUtc.ToString());
 				RefreshSize();
 			});
@@ -92,7 +98,9 @@ namespace OsdsSavedPlaces
 
 	TArray<FString> Folders()
 	{
-		return { FOsdsAtlasConfig::ResolveDefault().CacheDir, FPaths::ProjectSavedDir() / TEXT("NeuralDetail") };
+		TArray<FString> Out = { FOsdsAtlasConfig::ResolveDefault().CacheDir };
+		Out.Append(MadeHere());
+		return Out;
 	}
 
 	void Start()
@@ -142,12 +150,21 @@ namespace OsdsSavedPlaces
 #endif
 	}
 
-	int32 TrimTo(const FString& Folder, int64 Bytes, const FDateTime& KeepSinceUtc)
+	void KeepTilesWithinSpace()
+	{
+		if (!OsdsPreferences::IsEnabled()) return;
+		const int64 Space = static_cast<int64>(SpaceGB(GetSpaceChoice())) << 30;
+		Async(EAsyncExecution::Thread, [Ours = MadeHere(), Space]() { TrimTo(Ours, Space, SessionStartUtc); });
+	}
+
+	int32 TrimTo(const FString& Folder, int64 Bytes, const FDateTime& KeepSinceUtc) { return TrimTo(TArray<FString>{ Folder }, Bytes, KeepSinceUtc); }
+
+	int32 TrimTo(const TArray<FString>& Where, int64 Bytes, const FDateTime& KeepSinceUtc)
 	{
 		struct FOld { FString File; int64 Size; FDateTime Used; };
 		TArray<FOld> Files;
 		int64 Sum = 0;
-		ForEachFile(Folder, [&](const FString& File, const FFileStatData& Stat)
+		for (const FString& Folder : Where) ForEachFile(Folder, [&](const FString& File, const FFileStatData& Stat)
 		{
 			const int64 Size = FMath::Max<int64>(Stat.FileSize, 0);
 			Files.Add({ File, Size, FMath::Max(Stat.ModificationTime, Stat.AccessTime) });

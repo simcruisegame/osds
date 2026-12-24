@@ -161,6 +161,32 @@ namespace OsdsBeingScenes
 		return Out;
 	}
 
+	/** A jump aside leaves the ground and comes back to it: before 4.5 it slid along the ground like a skate. */
+	inline std::vector<FCheck> JumpClear()
+	{
+		double Top = 0.0, After = 0.0;
+		int Jumped = 0;
+		for (uint32_t Seed = 1; Seed <= 100; ++Seed)
+		{
+			FBrain B;
+			const FSpawn S = At(EKind::Person, { 0.0, 0.0 }, Seed);
+			const int Id = B.Add(S);
+			const double V = 30.0 * Mph;
+			FCar C = Car({ -V * 4.0, 3.0 }, 0.0, V);
+			double High = 0.0;
+			Play(B, { Id }, { S }, C, 8.0, [&](FCar& K, double)
+			{
+				High = std::max(High, static_cast<double>(B.Get(Id).HopM));
+				if (K.V.Y == 0.0 && Length(K.P) - K.HalfLenM < 0.35 * V) { K.Face = Unit(Vec{} - K.P); K.V = K.Face * V; } // turns at them 0.35 s away
+			});
+			Top = std::max(Top, High);
+			After = std::max(After, static_cast<double>(B.Get(Id).HopM));
+			if (High > 0.02) ++Jumped;
+		}
+		return { { Top <= 0.3 && After == 0.0, Say("highest jump %.2f m, %.2f m above the ground at the end; %d of 100 jumped", Top, After, Jumped) },
+			{ Jumped > 0, "somebody jumps" } };
+	}
+
 	/** Round a bend, backwards, and sideways in a slide. */
 	inline std::vector<FCheck> OddWays()
 	{
@@ -853,7 +879,7 @@ namespace OsdsBeingScenes
 	inline const std::vector<FScene>& Scenes()
 	{
 		static const std::vector<FScene> S = {
-			{ "CarStraightAtPerson", CarAtPerson }, { "CarStraightAtAnimal", CarAtAnimal }, { "LateSwerve", LateSwerve }, { "BendReverseSlide", OddWays },
+			{ "CarStraightAtPerson", CarAtPerson }, { "CarStraightAtAnimal", CarAtAnimal }, { "LateSwerve", LateSwerve }, { "JumpClear", JumpClear }, { "BendReverseSlide", OddWays },
 			{ "WallAndRoad", WallAndRoad }, { "NoWayOut", NoWayOut }, { "Pack", Pack }, { "OtherCar", OtherCar }, { "SlowFrames", SlowFrames },
 			{ "StepBackAndSettle", StepBackAndSettle }, { "TrafficAndParkedLeftAlone", LeftAlone }, { "Looking", Looking }, { "CrowdCheers", Cheering }, { "PlaceTaken", PlaceTaken },
 			{ "CowMovesOff", CowMovesOff }, { "FrozenStands", FrozenStands }, { "DeerRuns", DeerRuns }, { "HerdFollows", HerdFollows },

@@ -88,7 +88,7 @@ private:
 	struct FRoadUser
 	{
 		TWeakObjectPtr<AActor> Actor;
-		double YawDeg = 0.0, YawRate = 0.0, Mps = 0.0, SlowMps2 = 0.0;
+		double YawDeg = 0.0, YawRate = 0.0, Mps = 0.0, SlowMps2 = 0.0, Loud = 0.0;
 		bool bTraffic = false, bSeen = false;
 	};
 
@@ -110,7 +110,7 @@ private:
 	TArray<uint32> ChangedAt;
 	TSet<TWeakObjectPtr<UInstancedStaticMeshComponent>> Known;
 	uint32 Frame = 1;
-	double NextScanS = 0.0, NextUsersS = 0.0, PlayerLoud = 0.0;
+	double NextScanS = 0.0, NextUsersS = 0.0;
 	double ReportS = 0.0, StepMs = 0.0, WorstMs = 0.0;
 	int32 StepFrames = 0;
 	bool bAwake = false, bWasOn = false;

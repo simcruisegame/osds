@@ -1,0 +1,17 @@
+{
+ "_comment": "The race field's paints: row N is livery N (<picture>-livery<N>.png beside it), its number and its colour word as on the race board, and the colours of plain surfaces (sRGB) by material name.",
+ "liveries": [
+  {"number": 7, "colour": "tan", "materials": {"car_paint": "#c79d68", "accent_one": "#4a2814", "carbon_gloss": "#2b2c2e"}},
+  {"number": 12, "colour": "green", "materials": {"car_paint": "#0c7a38", "accent_one": "#f3efd2", "carbon_gloss": "#0a3f20"}},
+  {"number": 23, "colour": "yellow", "materials": {"car_paint": "#f4c60d", "accent_one": "#ffffff", "carbon_gloss": "#17181b"}},
+  {"number": 31, "colour": "black", "materials": {"car_paint": "#17181c", "accent_one": "#a6dd2b", "carbon_gloss": "#2b2c2e"}},
+  {"number": 44, "colour": "white", "materials": {"car_paint": "#eeeeea", "accent_one": "#d11f68", "carbon_gloss": "#2a2c31"}},
+  {"number": 58, "colour": "blue", "materials": {"car_paint": "#1b74dd", "accent_one": "#e9f1fa", "carbon_gloss": "#10131c"}},
+  {"number": 66, "colour": "grey", "materials": {"car_paint": "#80868d", "accent_one": "#dfe639", "carbon_gloss": "#2b2c2e"}},
+  {"number": 88, "colour": "orange", "materials": {"car_paint": "#ef6c12", "accent_one": "#1c2b57", "carbon_gloss": "#f6f1e6"}},
+  {"number": 9, "colour": "purple", "materials": {"car_paint": "#602596", "accent_one": "#2c0f49", "carbon_gloss": "#f0a9d2"}},
+  {"number": 17, "colour": "teal", "materials": {"car_paint": "#0a9196", "accent_one": "#f4f3ea", "carbon_gloss": "#2b2c2e"}},
+  {"number": 71, "colour": "red", "materials": {"car_paint": "#c3151d", "accent_one": "#f4f2ec", "carbon_gloss": "#50080c"}},
+  {"number": 52, "colour": "pink", "materials": {"car_paint": "#f277ae", "accent_one": "#ffffff", "carbon_gloss": "#262a33"}}
+ ]
+}

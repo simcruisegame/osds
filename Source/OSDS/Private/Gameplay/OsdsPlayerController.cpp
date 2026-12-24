@@ -128,6 +128,7 @@ void AOsdsPlayerController::BeginPlay()
 
 void AOsdsPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	++CarSwitchSerial; // a car still loading is given up
 	CloseOverlays();
 	ShowStartScene(false);
 	StopMenuInput();
@@ -1041,13 +1042,7 @@ void AOsdsPlayerController::OpenRoadAtlas()
 		.OnChoose_Lambda([this](const FOsdsPlace& Place) { ChoosePlace(Place); })
 		.OnSurprise_Lambda([this]() { return SurpriseMe(); })
 		.OnFindPlace_Lambda([this]() { OpenPlaceSearch(bUsingGamepad, true); })
-		.OnCycleCar_Lambda([this]()
-		{
-			if (AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr)
-			{
-				Mode->CycleCar(this);
-			}
-		})
+		.OnCycleCar_Lambda([this]() { OpenCarList(); })
 		.OnToggleTransmission_Lambda([this]() { OnToggleTransmission(); })
 		.OnSetting_Lambda([this](int32 Index) { ChangeSetting(Index); })
 		.OnClose_Lambda([this]() { LeaveSubScreen(); });

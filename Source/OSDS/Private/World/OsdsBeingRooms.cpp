@@ -148,6 +148,7 @@ void OsdsBeingRooms::Bake(const OsdsTileDetail::FContext& X)
 		CutAll(R.Room, Things, PersonRadiusM, PersonM);
 		return R;
 	};
+	const FOsdsPersonSpot* Before = nullptr;
 	for (FOsdsPersonSpot& Q : X.B.PeopleSpots)
 	{
 		if (Q.bOnStand)
@@ -156,6 +157,10 @@ void OsdsBeingRooms::Bake(const OsdsTileDetail::FContext& X)
 			continue;
 		}
 		Q.Room = Person(Q.LocationCm, Q.Back);
+		if (Q.PathCm.IsEmpty()) continue;
+		// Several go round the same way: its rooms are made once.
+		if (Before && Before->PathCm == Q.PathCm) { Q.PathRooms = Before->PathRooms; continue; }
+		Before = &Q;
 		Q.PathRooms.Reset(Q.PathCm.Num());
 		for (const FVector3f& P : Q.PathCm) Q.PathRooms.Add(Person(FVector(P), FVector2f::ZeroVector));
 	}

@@ -8,6 +8,7 @@
 
 class UTexture2D;
 struct FOsdsBuiltCar;
+struct FOsdsGltfModel;
 struct FOsdsRigSection;
 
 /**
@@ -80,10 +81,10 @@ namespace OsdsCarTextures
 	OSDS_API EState Want(const FString& Owner, const TArray<FWanted>& Pictures, bool bFirst = false);
 	/** Whether a car can be shown now; what is missing of it (its model, its pictures) is started. Always Ready when the switch is off. */
 	OSDS_API EState WantCar(const FString& CarId);
-	/** The same for race livery Index of a car that is built. */
+	/** The same for the pictures of race livery Index of a car that is built (none: Ready). */
 	OSDS_API EState WantLivery(const FOsdsBuiltCar& Car, int32 Index);
-	/** The file of race livery Index of a body picture. */
-	OSDS_API FString LiveryFile(const FString& File, int32 Index);
+	/** The file of race livery Index of one of the model's pictures, "<picture>-livery<Index>.<ext>" beside it (a .glb's own pictures: beside the .glb, by their names); empty when there is no such file. */
+	OSDS_API FString LiveryFile(const FOsdsGltfModel& Model, int32 Image, int32 Index);
 	/** The owner needs its pictures no more: what no other owner wants is dropped, also while it loads. */
 	OSDS_API void Cancel(const FString& Owner);
 	/** A car's pictures and liveries (its files may have changed). */

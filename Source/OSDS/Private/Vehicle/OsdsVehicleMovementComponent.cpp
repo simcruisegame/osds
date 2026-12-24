@@ -21,6 +21,7 @@
 #include "Vehicle/OsdsUnits.h"
 #include "Vehicle/OsdsVehicleDynamics.h"
 #include "World/OsdsTracks.h"
+#include "World/OsdsPuddles.h"
 #include "World/OsdsWorldTile.h"
 #include "HAL/IConsoleManager.h"
 
@@ -595,7 +596,8 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 		}
 	}
 	const float WetShare = FOsdsWeather::WetGripShare(Wetness);
-	auto Ground = [World, Channel, &QueryParams, WetShare, &Track](const FVector3d& StartM, const FVector3d& EndM, FOsdsGroundHit& OutHit)
+	const bool bPuddles = Wetness > 0.4f && OsdsPuddles::IsOn();
+	auto Ground = [World, Channel, &QueryParams, WetShare, Wetness, bPuddles, &Track](const FVector3d& StartM, const FVector3d& EndM, FOsdsGroundHit& OutHit)
 	{
 		if (World == nullptr)
 		{
@@ -665,7 +667,11 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 		{
 			OutHit.WaterDepthM = Tile->WaterDepthM(Hit.ImpactPoint);
 		}
-		OutHit.WetShare = OutHit.WaterDepthM > 0.0 ? 1.0 : WetShare;
+		if (Tile && bPuddles && (OutHit.SurfaceKind == static_cast<uint8>(EOsdsSurfaceKind::Asphalt) || OutHit.SurfaceKind == static_cast<uint8>(EOsdsSurfaceKind::Concrete)))
+		{
+			OutHit.PuddleM = Tile->PuddleDepthM(Hit.FaceIndex, Hit.ImpactPoint, Hit.ImpactNormal, Wetness);
+		}
+		OutHit.WetShare = OutHit.WaterDepthM > 0.0 || OutHit.PuddleM > 0.0005 ? 1.0 : WetShare;
 		OutHit.SurfaceGrip = 1.0;
 		// A race track: the rubbered line, the marbles beside it.
 		if (Track.IsValid() && (Type == static_cast<uint8>(EOsdsSurfaceType::TrackAsphalt) || Type == static_cast<uint8>(EOsdsSurfaceType::TrackConcrete)))
