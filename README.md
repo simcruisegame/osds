@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <b>Drive any road in the US. Race at 36 real tracks.</b><br>
+  <b><a href="https://osdsonline.com">Play Online for $5 a month</a> Drive any road in the US. Race at 36 real tracks.</b><br>
   Free and open source, for Windows. <a href="https://ko-fi.com/osdsthegame">Support us on Ko-fi</a> if you enjoy it.
 </p>
 
